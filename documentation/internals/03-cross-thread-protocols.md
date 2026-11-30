@@ -212,11 +212,12 @@ export interface EngineToClient {
     notice(notice: EngineNotice): void
     deviceMessage(uuid: string, message: string): void
     fetchAudio(uuid: UUID.Bytes): Promise<AudioData>
-    fetchSoundfont(uuid: UUID.Bytes): Promise<SoundFont2>
+    fetchSample?(uuid: UUID.Bytes): Promise<PcmData>
+    fetchSoundfont(uuid: UUID.Bytes): Promise<SoundfontBank.Bank>
     fetchNamWasm(): Promise<ArrayBuffer>
     fetchWclapBundle(url: string): Promise<WclapBundle>
     wclapSend(uuid: string, bytes: ArrayBuffer): void
-    wclapState(uuid: string, bytes: ArrayBuffer, url: string, clapId: string): void
+    wclapState(uuid: string, bytes: ArrayBuffer, url: string, clapId: string, cause: WclapSaveCause): void
     wclapParams(uuid: string, params: ReadonlyArray<WclapParamInfo>): void
     wclapParam(uuid: string, paramId: number, value: number, gesture: WclapParamGesture): void
     wclapHovered(uuid: string, paramId: number): void

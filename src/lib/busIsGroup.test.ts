@@ -54,12 +54,25 @@ describe("a hand-built bus is a group", () => {
 
   it("does not read the retired flag", () => {
     const { boxGraph, instrument } = emptyProject();
+    // a write of a deprecated field throws, so the flag is set the way an old project's stored value
+    // arrives (a migration's `writeDeprecated`), the only path left that puts `true` there
     const flagged = transact(boxGraph, () => {
       const unit = instrument("Flagged");
-      unit.isGroup.setValue(true);
+      unit.isGroup.writeDeprecated(true);
       return unit;
     });
+    expect(flagged.isGroup.getValue()).toBe(true);
     expect(AudioUnitGroups.isGroup(flagged)).toBe(false);
+  });
+
+  it("refuses a write of the retired flag", () => {
+    const { boxGraph, instrument } = emptyProject();
+    transact(boxGraph, () => {
+      const unit = instrument("Flagged");
+      expect(() => unit.isGroup.setValue(true)).toThrow(/deprecated/);
+      expect(unit.isGroup.getValue()).toBe(false);
+      return unit;
+    });
   });
 
   it("owns the unit routed into it, and only that one", () => {

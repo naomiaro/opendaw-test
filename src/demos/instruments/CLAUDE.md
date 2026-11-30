@@ -74,11 +74,17 @@
   `release` (0.001–8 s, exponential), `sampleStart` / `sampleEnd` (0..1),
   `loop` (boolean), `loopFade` (0.001–1 s, exponential), `loopStart` / `loopEnd` (0..1),
   `panning` (label "Pan", bipolar −1..1, prints the mixer's pan law, unit 0.5 = centre),
-  `polyphone` (label "Mode", boolean, prints Mono / Poly, default Poly), `oneShot` and
-  `fixedPitch` (booleans, default off). The four play-mode fields are bound by the demo's
+  `polyphone` (label "Mode", boolean, prints Mono / Poly, default Poly), `oneShot`,
+  `fixedPitch` and `tail` (booleans, default off). `tail` decides what the end of the sample's
+  PLAYED PART does — `sampleEnd`, or `sampleStart` when reversed; the page's "Region" card and the
+  manual's "Waveform → Tail" call that part the region, NOT the timeline region (`voice.rs:150-198`):
+  off, a note stops dead there; on, a one-shot starts its release there and plays on into the rest
+  of the sample, and with the loop off a held note fades out over the last 5 ms before it
+  (`gated_tail`, `voice.rs:183`). Playfield pads create their Nano with it on.
+  The five play-mode fields are bound by the demo's
   Play mode card and Pan slider and are part of `NanoParams`, so every preset carries them
-  (`applyParams` writes all sixteen; the coverage test compares the preset's keys with
-  `namedParameter`'s).
+  (`applyParams` writes all seventeen; the coverage test compares the preset's keys with
+  `namedParameter`'s). The play-modes audit has no Tail row: it renders with Tail off.
 - **Play modes, measured** (`nano-play-modes-debug-demo.html`, offline renders of a 440 Hz
   sine, both page rates; rows and readers `src/lib/audit/nanoPlayModes.ts`, note
   `debug/2026-11-04-nano-play-modes/note.md`): Mono fades the sounding voice out when a

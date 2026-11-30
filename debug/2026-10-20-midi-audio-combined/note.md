@@ -237,6 +237,37 @@ cell. Calibration: round trip 86.80 ms (spread 0.00), input part 63.80 ms at out
   this run, or did not change the delay; the multi-mic recording sweep is the one that watches nodes.
 - The jitter the 0.0.176 cells carried (7–10 ms, all the MIDI recorder's) is gone: max deviation 0.01 ms.
 
+## SDK 0.0.192 (2026-11-30)
+
+`combined-summary-1796064840985.json`: `?scenario=all&bpm=120`, a real click in the user's Chrome (through the claude-in-chrome
+extension), Chrome 158, the MacBook Pro built-in microphone and speakers, the IAC Driver Bus 1, a 44 100 Hz context, the Mac's
+output device at 44.1 kHz, 3 repeats per cell, the tab visible from load. Calibration: round trip 86.58 ms, **spread 0.00**
+(the three clicks back at 3818 frames each, 80 dB over the floor), input part 63.58 ms at output latency 23.0 ms; no step in
+the microphone path this time. The range touches neither recorder's timing (a refused input now disarms the capture, which
+this page does not provoke). (0.0.189 was not run on this register.)
+
+| scenario | state | parts apart (per repeat) | MIDI median | audio median | max dev | clicks found / missing / extra |
+|---|---|---|---|---|---|---|
+| nominal-start | default | −63.56 / −63.57 / −63.58 | 0.00 | 63.56…63.58 | 0.02 | 144 / 0 / 0 |
+| nominal-start | calibrated | 0.01 / 0.01 / −0.00 | 0.00 | −0.01…0.00 | 0.05 | 144 / 0 / 0 |
+| countin-start | default | −63.58 ×3 | 0.00 | 63.58 | 0.02 | 144 / 0 / 0 |
+| countin-start | calibrated | −0.00 ×3 | 0.00 | 0.00 | 0.05 | 144 / 0 / 0 |
+| janked-mid | default | −63.58 / −63.57 / −63.57 | 0.00 | 63.57…63.58 | 0.05 | 144 / 0 / 0 |
+| janked-mid | calibrated | −0.00 / 0.00 / −0.00 | 0.00 | 0.00 | 0.02 | 144 / 0 / 0 |
+
+**Reading:** the 0.0.184 reading (its visible run). Calibrated `together` in every scenario, default `matches-known-defect`
+(the key on the beat, the sound late by the input part the SDK was not told); the round trip 0.23 ms longer than on 0.0.184
+(86.35), the room and the device's path, not either recorder.
+
+### SDK 0.0.192 on the 48 kHz device
+
+the Mac's output device switched to **48 kHz** (a bare `new AudioContext().sampleRate` read 48000), the user's Chrome 158 through
+claude-in-chrome, real clicks, the tab visible, the built-in microphone and speakers, a 48 000 Hz context: `combined-summary-1796068323892.json`. Calibration: round trip
+**69.60 ms**, spread 0.00 (3341 frames on each click), input part 47.60 ms at output latency 22.0 ms. Calibrated `together` in all
+three scenarios (0.00 ms), default `matches-known-defect` at −47.60 ms, 144 of 144 clicks per cell. The microphone path is 17 ms
+shorter than on the 44.1 kHz device (86.58 ms, above): the device rate sets it, and the calibration follows it. The first run of
+this register on a 48 kHz device.
+
 ## SDK 0.0.184 (2026-11-10)
 
 `combined-summary-1794338205300.json`: `?scenario=all&bpm=120`, a real click in the user's Chrome (through

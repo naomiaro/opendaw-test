@@ -1,7 +1,7 @@
 # Arming a capture whose input is refused leaves it armed with no stream
 
-**Status: measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23.
-[openDAW#579](https://github.com/andremichelle/openDAW/issues/579) filed 2026-11-23, open; the body as posted:
+**Status: fixed in 0.0.192** (closed upstream 2026-11-25; see "Fixed in 0.0.192" at the end). Measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23.
+[openDAW#579](https://github.com/andremichelle/openDAW/issues/579) filed 2026-11-23; the body as posted:
 [`drafts/posted-openDAW-579-capture-armed-without-input.md`](./drafts/posted-openDAW-579-capture-armed-without-input.md).**
 Noticed while reading the capture path for
 [the monitor pan note](../2026-11-23-monitor-pan-doubles-at-hard-pan/note.md).
@@ -94,3 +94,17 @@ capture reads disarmed, or a notice is shown. Anything else reads INCONCLUSIVE a
 - Catch the failed open in the `armed` observer, set `armed` back to false and send a
   `RuntimeNotifier.notify` / `info`.
 - Give `Project.startRecording` a handler that notifies, or return its promise.
+
+## Fixed in 0.0.192
+
+`8a6c874d3` ("Input monitoring and capture fixes"), shipped in `@opendaw/studio-sdk@0.0.192` (published 2026-11-30): a refused input (an `Errors.Warning`) disarms the capture and is reported once through
+`RuntimeNotifier.info` (headline "Warning") and a `console.warn`; the monitoring mode is kept; a recording start and a
+latency measurement report it once (`CaptureAudio.#openArmed`, read from the checkout at the tag).
+
+**Measured** (`capture-armed-without-input-debug-demo.html`, 2026-11-30, the Playwright browser, the installed 0.0.192):
+`data-verdict` **FIXED**, `data-after-refusal` `disarmed`, `data-signal` `notice`, `data-retry` `no-retry`,
+`data-monitoring` `disarmed, none`, `data-recording-start` `recording, none`. The refused row: armed false, no stream,
+`getUserMedia` called twice (by id, then without a device), no unhandled rejection; the page's notifier showed
+"Warning. NotAllowedError: Permission denied". Both controls (the input opens before and after) ok. Monitoring with
+the input refused: `monitoringMode` stays `direct`, the capture disarmed. A recording started with the input refused
+runs (`isRecording` true) with the capture disarmed and no stream (what it records was not read).

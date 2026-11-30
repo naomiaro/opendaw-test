@@ -1,6 +1,6 @@
 # Effects monitoring is silent after the engine worklet is replaced
 
-**Status: measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23. Filed 2026-11-23, open.**
+**Status: fixed in 0.0.192** (closed upstream 2026-11-25; see "Fixed in 0.0.192" at the end). Measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23. Filed 2026-11-23.
 
 **Issue:** [openDAW#576](https://github.com/andremichelle/openDAW/issues/576); the body as filed is
 [`drafts/posted-openDAW-576-fx-monitor-lost-on-engine-restart.md`](./drafts/posted-openDAW-576-fx-monitor-lost-on-engine-restart.md).
@@ -61,3 +61,11 @@ zeros. An idle machine; not run under load.
 ## After a fix
 
 The page's `data-restart` reads `kept`. Record the release here.
+
+## Fixed in 0.0.192
+
+`8a6c874d3` ("Input monitoring and capture fixes"), shipped in `@opendaw/studio-sdk@0.0.192` (published 2026-11-30): `EngineFacade` keeps the monitoring sources and registers them with every new worklet.
+
+**Measured** (`monitoring-mono-return-debug-demo.html`, its restart rows, 2026-11-30, the Playwright browser, the
+installed 0.0.192): `data-restart` **`kept`** ("the monitored source survives an engine restart"); it read `lost` on
+0.0.189.

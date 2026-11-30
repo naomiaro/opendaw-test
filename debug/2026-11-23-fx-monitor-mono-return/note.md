@@ -1,6 +1,6 @@
 # Effects monitoring: the return of a mono source is the strip's left channel on both sides
 
-**Status: measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23. Filed 2026-11-23, open.**
+**Status: fixed in 0.0.192** (closed upstream 2026-11-24; see "Fixed in 0.0.192" at the end). Measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23. Filed 2026-11-23.
 
 **Issue:** [openDAW#575](https://github.com/andremichelle/openDAW/issues/575); the body as filed is
 [`drafts/posted-openDAW-575-fx-monitor-mono-return.md`](./drafts/posted-openDAW-575-fx-monitor-mono-return.md).
@@ -116,3 +116,14 @@ Give a one-channel source two worklet channels and connect its one input to both
 two-channel entry whose inputs are identical: `MonitorMix` adds the same signal as now, and
 `copy_monitor_outputs` returns both strip channels. Nothing changes in the engine, the worklet or the map
 format. The cost is capacity: 4 sources in the 8 channels, where 8 one-channel sources fit now.
+
+## Fixed in 0.0.192
+
+`8a6c874d3` ("Input monitoring and capture fixes"), shipped in `@opendaw/studio-sdk@0.0.192` (published 2026-11-30): every effects-monitoring source takes two engine channels, a mono input on both, so the strip's stereo output
+returns; monitoring channels go from 8 to 16 (`MAX_MONITORING_CHANNELS`, eight sources of any kind).
+
+**Measured** (`monitoring-mono-return-debug-demo.html`, 2026-11-30, the Playwright browser, the Mac's output device at
+44.1 kHz, the dev server on the installed 0.0.192): `data-verdict` **FIXED**: "the mono source's return follows the pan
+like the stereo source's (pan +1: L 0.0000, R 0.1770)". The main output stayed silent while monitoring (the #528 rows
+ok). Through `CaptureAudio` with a one-channel synthetic input: `data-capture-default` `follows`, `data-capture-mono`
+`follows` (it read `left-only` on 0.0.189). Every control row ok.

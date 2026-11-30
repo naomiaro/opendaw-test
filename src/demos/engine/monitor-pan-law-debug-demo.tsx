@@ -28,7 +28,8 @@ import { Theme, Container, Heading, Text, Flex, Card, Badge, Button, Code, Table
 //     remains keeps the centre level).
 //  3. The two pans stacked in effects mode: every combination of strip pan and monitor pan, read after the
 //     monitor's pan. `data-stack` is "as-composed" when each cell is the strip's row put through a pan that
-//     folds the far side into the near one.
+//     folds the far side into the near one (0.0.189), "balance-in-series" when it is the strip's row put through
+//     the strip's own balance law (the far side removed, the near side kept; 0.0.192), "other" for any other shape.
 //  4. The monitor's pan in DIRECT mode, a one-channel stream, at `requestChannels` 2 and 1:
 //     `data-monitor-law` / `data-monitor-law-mono`, and how many channels reach the pan node
 //     (`data-channels-reaching`), which is what selects a StereoPannerNode's law. On the synthetic input the
@@ -38,7 +39,8 @@ import { Theme, Container, Heading, Text, Flex, Card, Badge, Button, Code, Table
 //  5. A one-sided input (two channels, the signal on the left only, as from an interface with a microphone on
 //     its first input): the monitor's pan in direct mode, then the strip's pan in effects mode.
 //     `data-one-sided` is "monitor-moves-strip-removes" when the monitor's pan at +1 carries the signal to the
-//     right while the strip's pan at +1 removes it.
+//     right while the strip's pan at +1 removes it (0.0.189), "both-remove" when both pans keep it on the left at −1
+//     and 0 and remove it at +1 (0.0.192), "other" for any other shape.
 //  5b. The same one-sided stream with `requestChannels` 1 (a browser that hands over two channels although one
 //     was asked for): what is recorded against what is monitored. `data-mono-direct` is "not-mixed-down" when
 //     the recorded signal is the mono mixdown (×0.5) while direct monitoring carries the raw left channel.
@@ -61,8 +63,8 @@ type Sweep = Record<Pan, Levels>;
 type Row = { step: string; expected: string; got: string; ok: boolean | null };
 type Verdict = "BUG PRESENT" | "FIXED" | "INCONCLUSIVE" | "HUNG" | "THREW";
 type Law = "doubles" | "unity" | "equal-power" | "other" | "not-measurable" | "failed" | "not-run";
-type Stack = "as-composed" | "other" | "failed" | "not-run";
-type OneSided = "monitor-moves-strip-removes" | "other" | "failed" | "not-run";
+type Stack = "as-composed" | "balance-in-series" | "other" | "failed" | "not-run";
+type OneSided = "monitor-moves-strip-removes" | "both-remove" | "other" | "failed" | "not-run";
 type Outcomes = {
   stripLaw: Law; monitorLaw: Law; monitorLawMono: Law; channelsReaching: string;
   stack: Stack; oneSided: OneSided; monoDirect: string; micLaw: Law; micLawMono: Law; micChannels: string;
@@ -306,6 +308,7 @@ async function run(onStage: (stage: string, rows: Row[]) => void): Promise<Outco
     try {
       enter("effects mode: strip pan × monitor pan");
       let composed = true;
+      let inSeries = true;
       for (const stripPan of PANS) {
         project.editing.modify(() => unit.panning.setValue(stripPan));
         const cells: string[] = [];
@@ -317,13 +320,16 @@ async function run(onStage: (stage: string, rows: Row[]) => void): Promise<Outco
           const s = strip[stripPan];
           const expected: Levels = monitorPan < 0 ? { left: s.left + s.right, right: 0 } : monitorPan > 0 ? { left: 0, right: s.left + s.right } : s;
           if (!cell(got, expected.left, expected.right)) composed = false;
+          // the strip's balance law applied a second time: the far side scaled by 1 − |pan|, the near side kept
+          const balanced: Levels = { left: s.left * (1 - Math.max(monitorPan, 0)), right: s.right * (1 + Math.min(monitorPan, 0)) };
+          if (!cell(got, balanced.left, balanced.right)) inSeries = false;
           cells.push(`monitor ${panLabel(monitorPan)}: ${gain(got)}`);
         }
         row({ step: `effects mode, strip pan ${panLabel(stripPan)}, monitor pan −1 / 0 / +1 (after both pans, over the input)`, expected: "", got: cells.join("; "), ok: null });
       }
       capture.monitorPan = 0;
       project.editing.modify(() => unit.panning.setValue(0));
-      outcomes.stack = composed ? "as-composed" : "other";
+      outcomes.stack = composed ? "as-composed" : inSeries ? "balance-in-series" : "other";
     } catch (error) {
       outcomes.stack = "failed";
       row({ step: stage, expected: "", got: failureOf(error), ok: false });
@@ -364,7 +370,8 @@ async function run(onStage: (stage: string, rows: Row[]) => void): Promise<Outco
       row({ step: "the strip's pan, effects, monitor pan 0, the same input", expected: "", got: lawText(stripOneSided), ok: null });
       const monitorMoves = cell(monitor[-1], 1, 0) && cell(monitor[0], 1, 0) && cell(monitor[1], 0, 1);
       const stripRemoves = cell(stripOneSided[-1], 1, 0) && cell(stripOneSided[0], 1, 0) && cell(stripOneSided[1], 0, 0);
-      outcomes.oneSided = monitorMoves && stripRemoves ? "monitor-moves-strip-removes" : "other";
+      const monitorRemoves = cell(monitor[-1], 1, 0) && cell(monitor[0], 1, 0) && cell(monitor[1], 0, 0);
+      outcomes.oneSided = monitorMoves && stripRemoves ? "monitor-moves-strip-removes" : monitorRemoves && stripRemoves ? "both-remove" : "other";
     } catch (error) {
       outcomes.oneSided = "failed";
       row({ step: stage, expected: "", got: failureOf(error), ok: false });
@@ -488,8 +495,8 @@ function App() {
           <DebugLinkBar
             links={[
               { label: "debug/2026-11-23-monitor-pan-doubles-at-hard-pan/note.md", href: "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-23-monitor-pan-doubles-at-hard-pan/note.md", kind: "note" },
-              { label: "Upstream, open: openDAW#577 (monitor pan law)", href: "https://github.com/andremichelle/openDAW/issues/577", kind: "note" },
-              { label: "Upstream, open: openDAW#578 (mono request in direct monitoring)", href: "https://github.com/andremichelle/openDAW/issues/578", kind: "note" },
+              { label: "Upstream, fixed: openDAW#577 (monitor pan law)", href: "https://github.com/andremichelle/openDAW/issues/577", kind: "note" },
+              { label: "Upstream, fixed: openDAW#578 (mono request in direct monitoring)", href: "https://github.com/andremichelle/openDAW/issues/578", kind: "note" },
               { label: "monitoring-mono-return-debug-demo.html (the harness this came from)", href: "/monitoring-mono-return-debug-demo.html", kind: "demo" },
             ]}
           />

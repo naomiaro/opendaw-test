@@ -142,8 +142,8 @@ mappings. Positions are absolute pulses.
 | Zeitgeist | Every note starts where the groove warps its position to and ends where it warps its note-off to, so its duration changes with its place in the cell (`zeitgeist.md:53`, as corrected for openDAW#525). The warp is the cell's Möbius ease at the squashed amount (`0.01 + 0.98 × amount`), read through the device adapter's `groove()` and kept as a float pulse. | `device-zeitgeist/src/lib.rs:35-49` (`process`: warp each record, clamp into the block's range; the groove reached through the engine's registry) | `GrooveShuffleBoxAdapter.ts:23-26`, `CellGrooveBoxAdapter` (the cell) |
 | Note Filter | Only a note between min and max, both included, passes (`note-filter.md` §1: "The lowest key that passes, included", "The highest key that passes, included", "If Min is above Max, no note passes"); it then moves by the transpose semitones, or plays as the key when set is on (§2); a result outside 0..127 is ignored (§2). The 64 held-note cap (`MAX_HELD`) is not modelled; no pattern reaches it. | `device-note-filter/src/lib.rs:45-49` (`output_pitch`), `:105-118` (`transform`) | `NoteFilterDeviceBoxAdapter` (key and min/max 0..127, transpose −127..127) |
 
-A chain composes the rules in index order (`crates/engine/src/audio_unit/wiring.rs:1061-1066`); a
-disabled device is left out (`wiring.rs:1063`).
+A chain composes the rules in index order (`crates/engine/src/audio_unit/wiring.rs:1066-1071`); a
+disabled device is left out (`wiring.rs:1068`).
 
 ## Known deviations
 

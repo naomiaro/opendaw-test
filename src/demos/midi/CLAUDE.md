@@ -77,8 +77,13 @@ region.flatten(regions, truncateNotesAtRegionEnd?) // Option<NoteRegionBox>; Non
 region.iterateActiveNotesAt(position)    // IterableIterator<NoteEvent> at a PPQN
 ```
 Read events via `region.optCollection.unwrap().events` (or guard with `hasCollection`).
-`NoteEventBoxAdapter.copyTo` copies every field (`playCurve` is typed `bipolar`, −1…+1), so a
-copied or duplicated note keeps fine tune, chance, play count and curve.
+`NoteEventBoxAdapter.copyTo` copies every field and the note's feature boxes (repeat, chance; a group
+through `groups`, a `NoteEventFeatures.GroupMapping`: without one each copy of a grouped note gets a group of its own,
+so copies meant to share a group pass one mapping to every `copyTo`), so a copied or duplicated note keeps fine tune,
+chance, play count and curve. `NoteEventBox.chance` / `.playCount` / `.playCurve` are deprecated: a write throws. Write
+through `NoteEventFeatures.writeChance` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`),
+which create or remove `NoteEventChanceBox` / `NoteEventRepeatBox`; `createEvent({…, chance: 100, playCount: 1})`
+writes nothing for the defaults.
 
 ### Programmatic Note Regions Need loopDuration (or they play silently)
 A hand-built `NoteRegionBox` schedules events within `[loopOffset, loopOffset+loopDuration]`;
@@ -125,20 +130,22 @@ Each MIDI note event:
 - `.pitch` — MIDI note number (`int`, 0-127)
 - `.cent` — microtuning offset (-50..+50 cents)
 - `.velocity` — note velocity (`float`, 0-1)
-- `.chance` — playback probability (`int`, 0-100)
-- `.playCount` — note-repeat count (`int`, 1-128)
-- `.playCurve` — repeat-velocity curve
+- `.chance` — playback probability (`int`, 0-100), read from the note's chance or group box
+- `.playCount` — note-repeat count (`int`, 1-128), from its `NoteEventRepeatBox`
+- `.playCurve` — repeat spacing curve
+- `.repeatLength` / `.velocityFade` — each part's length, the velocity walk across parts
+- `.group` — `Option<NoteEventGroupBox>`; `.parts()` — the parts a repeated note plays
 - `.collection` — `Option<NoteEventCollectionBoxAdapter>` (back-reference)
 - `.isSelected` — selection state
 - `.type` — event type discriminator (`"note-event"`)
-- `.copyTo({ position?, duration?, pitch?, playCount?, events? })` — copy with overrides
+- `.copyTo({ position?, duration?, pitch?, playCount?, playCurve?, velocity?, split?, groups?, events? })` — copy with overrides
 - `.normalizedPitch()` — `pitch / 127` as a `unitValue` (for UI lanes)
-- `.computeCurveValue(ratio)` — velocity at a playCurve ratio
+- `.computeCurveValue(ratio)` — a part's position ratio inside `duration` (the spacing curve); velocity across parts comes from `NoteEventFeatures.velocityGain`
 - `.canConsolidate()` / `.consolidate()` — fold repeat events into separate adapters
 
 Move via `box.position.setValue()` in `editing.modify()`. Delete via
-`adapter.box.delete()` — `NoteEventBox` accepts a mandatory `NoteEventRepeatBox`
-dependent, which bare `unstageBox` would orphan.
+`adapter.box.delete()` — a `NoteEventBox`'s feature boxes (`NoteEventRepeatBox`, `NoteEventChanceBox`)
+are mandatory dependents, which bare `unstageBox` would orphan.
 
 ### MIDI Effect Adapters (Pre-Instrument Processing)
 MIDI effects sit between capture and instrument in the signal chain.

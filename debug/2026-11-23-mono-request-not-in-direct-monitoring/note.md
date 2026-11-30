@@ -1,7 +1,7 @@
 # A mono request is applied to the take and to effects monitoring, not to direct monitoring
 
-**Status: measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23, with a synthetic two-channel stream.
-[openDAW#578](https://github.com/andremichelle/openDAW/issues/578) filed 2026-11-23, open; the body as posted
+**Status: fixed in 0.0.192** (closed upstream 2026-11-25; see "Fixed in 0.0.192" at the end). Measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23, with a synthetic two-channel stream.
+[openDAW#578](https://github.com/andremichelle/openDAW/issues/578) filed 2026-11-23; the body as posted
 ([`drafts/posted-openDAW-578-mono-request-direct-monitoring.md`](./drafts/posted-openDAW-578-mono-request-direct-monitoring.md)).
 Whether a browser hands over two channels for a real input when one is asked for is NOT measured, and the
 finding only shows then.** Found while reading the direct path for
@@ -64,3 +64,13 @@ are over the tone's own level.
 ## Fix ideas (internal, not for the issue)
 
 - Tap direct monitoring from the monitoring mixdown node instead of the source node.
+
+## Fixed in 0.0.192
+
+`8a6c874d3` ("Input monitoring and capture fixes"), shipped in `@opendaw/studio-sdk@0.0.192` (published 2026-11-30): direct monitoring taps the monitoring mixdown (`BrowserAudioInput`: a gain at the capture's channel count,
+`channelInterpretation` `speakers`, after the channel mapping), the same signal as the take and as effects monitoring.
+
+**Measured** (`monitor-pan-law-debug-demo.html`, 2026-11-30, the Playwright browser, the installed 0.0.192):
+`data-mono-direct` **`mixed-down`**: with `requestChannels` 1 and a two-channel stream carrying the signal on the left
+only, "the monitor carries the mono mixdown that is recorded (×0.50 on both sides)". It read `not-mixed-down` on
+0.0.189. A real input (`&input=mic`) was not run.

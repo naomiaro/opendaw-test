@@ -406,6 +406,12 @@ const isMonitoring = capture.isMonitoring; // boolean
 
 **Where "effects" is heard**: only through the engine's monitor output. While a track is monitored this way it feeds neither its output bus, nor its aux sends, nor an audio sink, so nothing of it reaches the main mix or the master meters; a frozen track keeps its routes, and when monitoring ends everything is routed as before.
 
+**What both modes carry**: the input after its channel mapping, mixed down to the capture's channel count, the same signal the take records before the recording gain, so a mono request (`requestChannels = 1`) is heard mono in both modes. In "effects" mode a one-channel source reaches the engine on both of its two monitoring channels, so the track's pan works on it as on any stereo signal. A monitored source keeps monitoring when the engine's worklet is replaced (`engine.releaseWorklet()` then `project.startAudioWorklet()`).
+
+**The monitor's own controls** — `capture.monitorVolumeDb`, `capture.monitorPan` (−1…1) and `capture.monitorMuted` — are plain setters, no transaction. `monitorPan` follows the channel strip's balance law: the far side is turned down linearly and the near side keeps its level, so a mono input reads the same level at the centre and at hard left or right. `capture.monitorPanNode` is the chain's output node and stays at pan 0; pan through `monitorPan`.
+
+**A refused input**: when the browser refuses the input (`getUserMedia` rejects), the capture disarms again, the refusal is reported once through the `RuntimeNotifier` (`info`, headline "Warning") and the monitoring mode is kept; a refusal met at a recording start disarms the capture and the record call rejects with an `Errors.Warning`. `capture.armed` falling back to `false` once the open fails is how an app learns of it (subscribe to it).
+
 **Note**: Unlike `captureBox.deviceId`/`gainDb`/`requestChannels`, `monitoringMode` is not a box graph field — it manipulates Web Audio nodes directly. Do **not** set it inside `editing.modify()`.
 
 ## Loop Recording & Takes
@@ -569,10 +575,11 @@ engine.setPosition(position + duration);
 | `duration` | Int32 | Note length in PPQN |
 | `pitch` | Int32 | MIDI note number (0-127) |
 | `velocity` | Float32 | Note velocity (0.0-1.0) |
-| `playCount` | Int32 | Number of repetitions (1-128) |
-| `playCurve` | Float32 | Velocity curve (-1.0 to 1.0) |
 | `cent` | Float32 | Fine tuning (-50 to +50 cents) |
-| `chance` | Int32 | Probability of playing (0-100%) |
+
+Repeats and chance are not fields of the recorded note: they live in optional `NoteEventRepeatBox`,
+`NoteEventChanceBox` and `NoteEventGroupBox`es written through `NoteEventFeatures`
+([MIDI](./16-midi.md)). The note's own `playCount`, `playCurve` and `chance` fields are deprecated, and a write throws.
 
 ## Recording Preferences Reference
 

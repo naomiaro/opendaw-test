@@ -125,9 +125,9 @@ function MidiOverview() {
             </p>
             <NoteDataLink />
             <p>
-              A real note has more fields that the block doesn&apos;t draw, such as{" "}
-              <code>cent</code> for fine tuning, <code>chance</code> for how likely it is to
-              play, and <code>playCount</code> for repeats. The handbook&apos;s{" "}
+              A real note carries more than the block draws: <code>cent</code> for fine tuning
+              on the note itself, and a chance of playing and a repeat count in boxes of their
+              own beside it. The handbook&apos;s{" "}
               <a href="/docs/16-midi.html">MIDI deep dive</a> has the full list.
             </p>
           </section>

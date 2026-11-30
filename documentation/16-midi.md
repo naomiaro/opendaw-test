@@ -51,12 +51,28 @@ The actual MIDI note. Fields:
 | `duration` | `Int32Field` | 240 | Length in PPQN (240 = one 16th note) |
 | `pitch` | `Int32Field` | 60 | MIDI pitch (0–127, 60 = C3 in the SDK's names, `MidiKeys.toFullString`) |
 | `velocity` | `Float32Field` | ≈0.787 | 0.0–1.0 |
-| `playCount` | `Int32Field` | 1 | Repeat the note 1–128 times across `duration` |
-| `playCurve` | `Float32Field` | 0 | −1.0 to 1.0 — curve applied to velocity across repeats |
 | `cent` | `Float32Field` | 0 | Fine-tune in cents (±50) |
-| `chance` | `Int32Field` | 100 | Probability the note plays at all (0–100%) |
 
-Note positions are **region-local** (PPQN from the region's `position`, not from the timeline origin). A note at `position: 0` plays when the region itself starts. The `playCount` + `playCurve` combo is how openDAW expresses things like "ratcheted hi-hat" without inflating the note list — one note plays `playCount` times within its `duration`, with velocity walked along `playCurve`.
+`NoteEventBox` still carries `playCount`, `playCurve` and `chance`, but they are deprecated: a project saved before
+the feature boxes existed is migrated out of them on load, and a write throws ("… is deprecated, a write would not be
+saved"). Repeats and chance live in optional boxes: a repeat box and a chance box point at their note, and a grouped
+note points at its group box (`NoteEventBox.group`):
+
+| Box | Fields | Meaning |
+|---|---|---|
+| `NoteEventRepeatBox` | `count` (1–128), `curve` (−1…1), `length` (0…1), `velocityFade` (−1…1) | The note plays `count` times across its `duration`; `curve` bends the spacing, `length` sets each part's length, `velocityFade` walks the velocity across the parts |
+| `NoteEventChanceBox` | `chance` (0–100) | Probability the note plays at all; the decision is seeded by the timeline (`TimelineBox.seed`), the note and its position, so a pass is repeatable |
+| `NoteEventGroupBox` | `chance`, `mode` (`NoteEventFeatures.GroupMode.PlayAll` / `.PlayOne`) | Several notes that share one chance; Play One sounds one of them per pass. A grouped note's own chance box is removed |
+
+Read and write them through `NoteEventFeatures` (`@opendaw/studio-adapters`) — `readChance` / `writeChance`,
+`readPlayCount` / `writePlayCount`, `readPlayCurve` / `writePlayCurve`, `readRepeatLength` / `writeRepeatLength`,
+`readVelocityFade` / `writeVelocityFade`, `group(notes, mode)`, `clearRandom(note)` — inside `editing.modify()`. A
+write that leaves a box at its defaults removes it rather than storing it (chance 100 on an ungrouped note; one play,
+curve 0, length 1 and fade 0 for a repeat). The adapter reads them too:
+`.chance`, `.playCount`, `.playCurve`, `.repeatLength`, `.velocityFade`, `.group`, and `.parts()` lists the parts a
+repeated note plays.
+
+Note positions are **region-local** (PPQN from the region's `position`, not from the timeline origin). A note at `position: 0` plays when the region itself starts. A repeat box is how openDAW expresses things like "ratcheted hi-hat" without inflating the note list — one note plays `count` times within its `duration`, with velocity walked along `velocityFade`.
 
 ## Creating notes programmatically
 
