@@ -70,6 +70,7 @@ describe("a hand-built bus is a group", () => {
     transact(boxGraph, () => {
       const unit = instrument("Flagged");
       expect(() => unit.isGroup.setValue(true)).toThrow(/deprecated/);
+      expect(unit.isGroup.getValue()).toBe(false);
       return unit;
     });
   });

@@ -637,8 +637,8 @@ const App: React.FC = () => {
                       region to its end whatever the note length; with the loop on, the note-off still stops it.
                       Fixed pitch plays every key at the root key, with Octave and Tune still applied. Tail
                       decides what the region's end does: off, a note stops dead there; on, a one-shot starts its
-                      release at the end and plays on into the sample behind it, and a held note fades out over
-                      the region's last 5 ms.
+                      release at the end and plays on into the rest of the sample, and with the loop off a held
+                      note fades out over the region's last 5 ms.
                     </Text>
                   </Flex>
                 </Card>

@@ -39,8 +39,9 @@ export interface NanoParams {
   /** true plays every key at the root key; octave and tune still apply */
   readonly fixedPitch: boolean;
   /**
-   * false stops a note dead at the region end; true lets a one-shot start its release there and play on into the
-   * sample behind the region, and fades a held note out over the region's last 5 ms
+   * false stops a note dead at the region end (the sample's played part, as Start / End set it); true lets a one-shot
+   * start its release there and play on into the rest of the sample, and with the loop off fades a held note out over
+   * the region's last 5 ms
    */
   readonly tail: boolean;
 }

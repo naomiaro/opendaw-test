@@ -38,7 +38,10 @@ describe("applyParams", () => {
 
   it("leaves nothing behind from the preset that was applied before", () => {
     const { adapter, box, project } = samplerFixture();
-    project.editing.modify(() => applyParams(adapter, { ...NANO_PRESETS.pad.params, panning: -0.5, polyphone: false, oneShot: true, fixedPitch: true }));
+    project.editing.modify(() => applyParams(adapter, { ...NANO_PRESETS.pad.params, panning: -0.5, polyphone: false, oneShot: true, fixedPitch: true, tail: true }));
+    // every boolean the first preset set away from its default must read so before the second apply, or the
+    // assertions below would hold without applyParams writing them (the fields default to the kick's values)
+    for (const key of ["oneShot", "fixedPitch", "tail"] as const) expect(box[key].getValue(), key).toBe(true);
 
     project.editing.modify(() => applyParams(adapter, NANO_PRESETS.kick.params));
 

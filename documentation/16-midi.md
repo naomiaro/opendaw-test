@@ -55,7 +55,8 @@ The actual MIDI note. Fields:
 
 `NoteEventBox` still carries `playCount`, `playCurve` and `chance`, but they are deprecated: a project saved before
 the feature boxes existed is migrated out of them on load, and a write throws ("… is deprecated, a write would not be
-saved"). Repeats and chance live in optional boxes that point at the note:
+saved"). Repeats and chance live in optional boxes: a repeat box and a chance box point at their note, and a grouped
+note points at its group box (`NoteEventBox.group`):
 
 | Box | Fields | Meaning |
 |---|---|---|

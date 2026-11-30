@@ -78,8 +78,9 @@ region.iterateActiveNotesAt(position)    // IterableIterator<NoteEvent> at a PPQ
 ```
 Read events via `region.optCollection.unwrap().events` (or guard with `hasCollection`).
 `NoteEventBoxAdapter.copyTo` copies every field and the note's feature boxes (repeat, chance; a group
-through `groups`, a `NoteEventFeatures.GroupMapping`), so a copied or duplicated note keeps fine tune, chance,
-play count and curve. `NoteEventBox.chance` / `.playCount` / `.playCurve` are deprecated: a write throws. Write
+through `groups`, a `NoteEventFeatures.GroupMapping`: without one each copy of a grouped note gets a group of its own,
+so copies meant to share a group pass one mapping to every `copyTo`), so a copied or duplicated note keeps fine tune,
+chance, play count and curve. `NoteEventBox.chance` / `.playCount` / `.playCurve` are deprecated: a write throws. Write
 through `NoteEventFeatures.writeChance` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`),
 which create or remove `NoteEventChanceBox` / `NoteEventRepeatBox`; `createEvent({…, chance: 100, playCount: 1})`
 writes nothing for the defaults.
@@ -139,7 +140,7 @@ Each MIDI note event:
 - `.type` — event type discriminator (`"note-event"`)
 - `.copyTo({ position?, duration?, pitch?, playCount?, playCurve?, velocity?, split?, groups?, events? })` — copy with overrides
 - `.normalizedPitch()` — `pitch / 127` as a `unitValue` (for UI lanes)
-- `.computeCurveValue(ratio)` — velocity at a playCurve ratio
+- `.computeCurveValue(ratio)` — a part's position ratio inside `duration` (the spacing curve); velocity across parts comes from `NoteEventFeatures.velocityGain`
 - `.canConsolidate()` / `.consolidate()` — fold repeat events into separate adapters
 
 Move via `box.position.setValue()` in `editing.modify()`. Delete via

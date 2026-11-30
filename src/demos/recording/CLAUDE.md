@@ -302,7 +302,9 @@ manipulates Web Audio nodes), so set it outside the transaction. As of SDK 0.0.1
 `monitoringMode` is properly typed — no `(capture as any)` cast needed.
 Setting any non-`"off"` monitoring mode auto-arms the capture (`armed.setValue(true)`). An input the
 browser refuses (`getUserMedia` rejecting, an `Errors.Warning`) disarms the capture again and is reported once
-through `RuntimeNotifier.info` (headline "Warning") and a `console.warn`; the monitoring mode is kept. So
+through `RuntimeNotifier.info` (headline "Warning") and a `console.warn`; the monitoring mode is kept. A
+refusal met at a recording start (`prepareRecording`) disarms and the record call rejects with an
+`Errors.Warning` instead (`RecordingSession`). So
 `capture.armed` reading `false` after an arm is how a page learns the microphone was refused.
 `captureBox.recordMode` (`"normal" | "replace" | "punch"`) exists in the schema but
 has no runtime consumer — don't build on it.

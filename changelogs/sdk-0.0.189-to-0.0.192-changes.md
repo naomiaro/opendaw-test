@@ -22,9 +22,10 @@ commit** (`8a6c874d3`: openDAW#574 to #579). What matters for this repo:
    - openDAW#576: `EngineFacade` keeps the monitoring sources and registers them with every new worklet.
    - openDAW#577: the monitor pan applies the channel strip's balance after an explicit two-channel upmix; the
      `StereoPannerNode` stays at pan 0 as the public output node.
-   - openDAW#578: direct monitoring taps the monitoring mixdown, the same signal as the take.
-   - openDAW#579: a refused input disarms the capture and is reported once through the `RuntimeNotifier`; the monitoring mode is
-     kept.
+   - openDAW#578: direct monitoring taps the monitoring mixdown, the same signal as the take before the recording gain.
+   - openDAW#579: a refused input disarms the capture; met while arming or opening for monitoring, it is reported once through
+     `RuntimeNotifier.info`, and the monitoring mode is kept; met at a recording start, the record call rejects with an
+     `Errors.Warning` (read from `CaptureAudio` / `RecordingSession` at the tag).
    - openDAW#574: `RuntimeNotifier.installed` (new). Without a notifier the unstored-recording offer, `approvedRetry` and the
      cloud-sync retry make one attempt: `UnstoredRecording.offerDownload` tries one save, `console.warn`s a refusal and resolves
      `false`.
@@ -40,9 +41,10 @@ commit** (`8a6c874d3`: openDAW#574 to #579). What matters for this repo:
    `.velocityFade`, `.group`, `.parts()`; `copyTo` takes `playCurve`, `velocity`, `split`, `groups`. Chance is decided by a hash of
    the new `TimelineBox.seed`, the note and its position. Repeated notes play every part once whatever the block size
    (`3906bb23d`). No demo uses chance or repeats; docs corrected (below).
-4. **Nano has a Tail switch (`b7bbf0c86`).** `NanoDeviceBox.tail` (key 32, default `false`) and `namedParameter.tail`. Off, a note
-   stops dead at the region end, as before; on, a one-shot starts its release there and plays on into the sample behind the
-   region, and a held note fades out over the region's last 5 ms (Playfield pads have it on). The Nano demo's parameter set
+4. **Nano has a Tail switch (`b7bbf0c86`).** `NanoDeviceBox.tail` (key 32, default `false`) and `namedParameter.tail`. It
+   decides what the end of the sample's played part does (`sampleEnd`, `sampleStart` when reversed; the manual's "region"): off, a
+   note stops dead there, as before; on, a one-shot starts its release there and plays on into the rest of the sample, and with the
+   loop off a held note fades out over the last 5 ms before it (`voice.rs:182-183`; Playfield pads have it on). The Nano demo's parameter set
    (`nanoPresets.ts`, `applyParams`) covers every adapter parameter and its test failed on the bump; Tail is added, default off,
    with a switch beside Mode / One-shot / Fixed pitch.
 5. **An offline render that reaches its length limit fades out (`fdde1269f`).** A render that reaches `maxDurationSeconds` (range
@@ -88,7 +90,8 @@ commit** (`8a6c874d3`: openDAW#574 to #579). What matters for this repo:
       mapping, #571 / #572).
 11. **Playfield pads are cells (`b7bbf0c86`, `d7417ce3b`, `13e731ec7`).** Each pad is an `InstrumentCompositeCellBox` under
     `PlayfieldDeviceBox.pads` with its own MIDI effects, an instrument (a Nano for a sample pad) and audio effects, and a strip on
-    the cell (gain, pan, mute, solo, exclude); old slots are migrated, `PlayfieldDeviceBoxAdapter.cells` is deprecated. No demo
+    the cell (gain, pan, mute, solo, exclude); old slots are migrated, `PlayfieldDeviceBoxAdapter.cells` lists the pads and the
+    old slots' `samples` is deprecated (empty once a project has loaded). No demo
     builds a Playfield.
 
 ## Sub-package versions
@@ -106,7 +109,7 @@ commit** (`8a6c874d3`: openDAW#574 to #579). What matters for this repo:
 | `lib-midi` | 0.0.83 | 0.0.84 | 11 files differ (MIDI 2.0 Clip Files) |
 | `lib-box` | 0.0.105 | 0.0.107 | 10 files differ (`writeDeprecated`, `replayValue`, `isUnsaved`) |
 | `lib-std` | 0.0.89 | 0.0.90 | 8 files differ (`RuntimeNotifier.installed`, `Errors.isTimeout`) |
-| `lib-dom` | 0.0.96 | 0.0.97 | 5 files differ (`Events.subscribeDblDwn` / `subscribeDblUp` removed) |
+| `lib-dom` | 0.0.96 | 0.0.97 | 5 files differ (`Events.subscribeDblDwn` / `subscribeDblUp` count a second press only on the same spot, listener `Procedure<PointerEvent>`) |
 | `lib-fusion` | 0.0.115 | 0.0.117 | 2 files differ (OPFS open timeout) |
 | `lib-runtime` | 0.0.90 | 0.0.91 | 1 file differs (`approvedRetry` without a notifier) |
 | `studio-sdk` | 0.0.189 | 0.0.192 | `version.js` / `.d.ts` |
@@ -157,7 +160,7 @@ touch `packages/app`).
   new test pins that `setValue` throws); `src/lib/unstoredRecordingPrompt.test.ts` (openDAW#574 fixed: inverted, flip proven
   against the 0.0.189 dist); `src/demos/instruments/nano/nanoContent.test.ts` (Nano's `tail`: added to `NanoParams`,
   `applyParams`, the presets' defaults and a switch on the Nano demo with a line of help, checked in the browser: the switch
-  reads Off → On → Off and `aria-checked` follows). 2606 of 2606 afterwards.
+  reads Off → On → Off and `aria-checked` follows). 2605 of 2605 afterwards (the PR review merged two of the unstored-offer tests and pinned the warning each logs, the Tail write and the refused `isGroup` write).
 - **Found by reading the release:** the `wiring.rs` citations of the MIDI effect semantics audit (moved five lines); the
   `stretch.rs` citation of the stretch placement note (moved one); the docs below.
 - **The monitor pan-law page names the fixed shapes** (`data-stack` `balance-in-series`, `data-one-sided` `both-remove`) instead
