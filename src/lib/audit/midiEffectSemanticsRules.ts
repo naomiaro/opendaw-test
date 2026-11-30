@@ -178,7 +178,7 @@ export function clipToRange(notes: readonly RuleNote[], range: { from: number; t
     .map((note) => (note.position + note.duration > range.to ? { ...note, duration: range.to - note.position } : note));
 }
 
-/** Index 0 first: the engine folds the chain so the highest index sits nearest the instrument (`crates/engine/src/audio_unit/wiring.rs:1061-1066`). */
+/** Index 0 first: the engine folds the chain so the highest index sits nearest the instrument (`crates/engine/src/audio_unit/wiring.rs:1066-1071`). */
 export function composeRules(
   chain: readonly DeviceSetting[], context: RuleContext, _deviations: ReadonlySet<DeviationName>, notes: readonly RuleNote[]
 ): RuleNote[] {

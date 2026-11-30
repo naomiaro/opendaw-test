@@ -362,7 +362,7 @@ export function rowNotes(row: SemanticsRow): RuleNote[] {
   }));
 }
 
-/** The rule's prediction under every subset of the deviations that apply to the enabled devices; a disabled device is skipped (`wiring.rs:1063`). */
+/** The rule's prediction under every subset of the deviations that apply to the enabled devices; a disabled device is skipped (`wiring.rs:1068`). */
 export function predictedVariants(row: SemanticsRow, context: RuleContext): { deviations: ReadonlySet<DeviationName>; notes: RuleNote[] }[] {
   const enabled = row.chain.filter((stage) => stage.enabled).map((stage) => stage.setting);
   const devices = new Set(enabled.map((stage) => stage.device));

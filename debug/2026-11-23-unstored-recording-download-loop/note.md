@@ -1,6 +1,6 @@
 # A recording that cannot be stored: the download offer loops when no notifier is installed
 
-**Status:** the repeated request measured in Node and in the Playwright browser, the missing exit read from the code; **filed as [openDAW#574](https://github.com/andremichelle/openDAW/issues/574)** on 2026-11-23 ([the body as posted](./drafts/posted-openDAW-574-unstored-recording-offer-without-notifier.md)). The demos install a notifier since the same day. Not run in a normal Chrome window.
+**Status: fixed in 0.0.192** (closed upstream 2026-11-25; see "Fixed in 0.0.192" at the end). Before: the repeated request measured in Node and in the Playwright browser, the missing exit read from the code; **filed as [openDAW#574](https://github.com/andremichelle/openDAW/issues/574)** on 2026-11-23 ([the body as posted](./drafts/posted-openDAW-574-unstored-recording-offer-without-notifier.md)). The demos install a notifier since the same day. Not run in a normal Chrome window.
 **SDK:** `@opendaw/studio-sdk@0.0.189` (`studio-core` 0.3.5, `lib-std` 0.0.89, `lib-dom` 0.0.96). The code arrived in 0.0.189 (`c882bdccc`).
 **Repro:** `src/lib/unstoredRecordingPrompt.test.ts` (four tests, jsdom, no browser).
 
@@ -100,3 +100,16 @@ a click on Download WAV made **1** request (aborted by Playwright); the bar came
 offer `false` with 1 request in total and no bar left. (The 201-request run above imported the SDK by a second URL, a
 module instance of its own with nothing installed, which is why it still stands as the no-notifier measurement.)
 `src/lib/unstoredRecordingPrompt.test.ts` keeps pinning the SDK's behaviour without a notifier.
+
+## Fixed in 0.0.192
+
+`8a6c874d3` ("Input monitoring and capture fixes"), shipped in `@opendaw/studio-sdk@0.0.192` (published 2026-11-30). `RuntimeNotifier.installed` (lib-std, new) says whether a notifier is installed; `offerDownload` checks it
+after a failed save and, without one, logs the refusal with `console.warn` and resolves `false`
+(`studio-core/dist/UnstoredRecording.js`, read from the installed 0.0.192). `approvedRetry` and the cloud-sync retry do
+the same (read from the commit).
+
+**Measured** (`src/lib/unstoredRecordingPrompt.test.ts`, Node, jsdom): on 0.0.192 the two "no notifier" tests failed
+with 1 picker call where they pinned 51. Inverted, they pin the fix: one picker call, one `console.warn`, the offer
+resolved `false`, for an `AbortError` and for a `SecurityError`. Against the 0.0.189 `UnstoredRecording.js` swapped in,
+the inverted tests fail (both time out on the parked loop); restored, they pass. The control (a notifier answering yes,
+then no) reads as before: two questions, one picker, `false`. The demos keep their notifier.

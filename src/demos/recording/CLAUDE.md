@@ -137,14 +137,24 @@ resolved seconds; the result feeds the recording's first take's `waveformOffset`
 - Set directly: `capture.armed.setValue(false)` — do NOT wrap in `editing.modify()`
 - Same as `monitoringMode` — runtime observable, not persisted in the box graph
 
-### Monitor Signal Chain (SDK 0.0.133+)
-Direct monitoring taps from `sourceNode` (before recording gain), allowing independent
-control of recording level vs monitoring level:
+### Monitor Signal Chain
+Monitoring taps the input AFTER channel mapping and BEFORE the recording gain, through a mixdown node at the
+capture's channel count, so a mono request (`requestChannels = 1`) is heard mono in both modes:
 ```
-sourceNode → monitorGainNode → monitorPanNode → destination (or custom output device)
-         ↘ recordGainNode → RecordingWorklet (recording path)
-         ↘ keep-alive gain (0) → destination (keeps the source pulled)
+sourceNode → [channel mapping] → recordGainNode → RecordingWorklet (recording path)
+                              ↘ monitorMixdown (channelCount = the capture's) ─┬─ direct ──→ monitorGainNode
+                                                                              └─ effects → engine (two channels per
+                                                                                 source, the strip) → monitorGainNode
+monitorGainNode (2 ch, explicit) → splitter → left / right balance gains → merger → monitorPanNode (pan 0) → destination
+sourceNode ↘ keep-alive gain (0) → destination (keeps the source pulled)
 ```
+`monitorPan` is the channel strip's balance law, applied after an explicit two-channel upmix: left gain
+`1 − max(pan, 0)`, right gain `1 + min(pan, 0)`, so centre and hard pan read unity on the near side.
+`capture.monitorPanNode` (the `StereoPannerNode`) stays at pan 0 as the chain's public output node; writing its
+`pan` directly bypasses the balance. In "effects" mode every source takes two engine monitoring channels (a mono
+input on both, 16 channels in all, eight sources of any kind), so the strip's stereo output returns; the engine
+facade keeps the sources and registers them again with a new worklet (`engine.releaseWorklet()` +
+`project.startAudioWorklet()` keeps monitoring).
 The nodes live in the SDK's `BrowserAudioInput` / `BrowserMonitor` (`CaptureAudio.input`);
 `CaptureAudio`'s getters read through them. The source node is REBUILT on the same stream
 250 ms after another stream opens or closes, the device list changes or the context resumes
@@ -195,12 +205,12 @@ Finalization barriers must count `"error"` as terminal AND keep a safety timeout
 `RecordingWorklet` (the loader during recording) goes to `"error"` (`reason`, `cause`)
 when the take cannot be stored. `RecordAudio` then deletes the take's `AudioFileBox`
 with its regions and asks through `RuntimeNotifier.approve` whether to download the
-take as a WAV (`UnstoredRecording.offerDownload`). **Without a notifier `approve` resolves yes:**
-nobody is asked, the save picker is requested at once, and a refused save is requested
-again for as long as it is refused (`debug/2026-11-23-unstored-recording-download-loop/note.md`,
-test `src/lib/unstoredRecordingPrompt.test.ts`). `initializeOpenDAW` therefore installs one
+take as a WAV (`UnstoredRecording.offerDownload`). **Without a notifier nobody is asked:**
+the save picker is requested once, and a refused save ends the offer with a `console.warn`
+(`debug/2026-11-23-unstored-recording-download-loop/note.md`, test
+`src/lib/unstoredRecordingPrompt.test.ts`). `initializeOpenDAW` installs one
 (`src/lib/runtimeNotifier.ts`): the offer shows as a bar with "Download WAV" and "Discard",
-and Discard ends it. The state changes first and the delete
+a refused save asks again, and Discard ends it. The state changes first and the delete
 follows in the same call, so the box is still attached inside the `"error"` callback and gone
 once it returns: a barrier that saw `"error"` must not expect the region afterwards. `"error"` also fires on `DefaultSampleLoader` paths
 (post-reload loads, decode failures). The timeout stays for a finalization that
@@ -290,7 +300,10 @@ underlying `captureBox.requestChannels` (Int32Field) and zeroes `leftInputs` / `
 box graph mutation; so is `capture.channelMapping = …` (the three fields). All need `editing.modify()`. `capture.monitoringMode` is NOT a box graph field (it
 manipulates Web Audio nodes), so set it outside the transaction. As of SDK 0.0.133,
 `monitoringMode` is properly typed — no `(capture as any)` cast needed.
-Setting any non-`"off"` monitoring mode auto-arms the capture (`armed.setValue(true)`).
+Setting any non-`"off"` monitoring mode auto-arms the capture (`armed.setValue(true)`). An input the
+browser refuses (`getUserMedia` rejecting, an `Errors.Warning`) disarms the capture again and is reported once
+through `RuntimeNotifier.info` (headline "Warning") and a `console.warn`; the monitoring mode is kept. So
+`capture.armed` reading `false` after an arm is how a page learns the microphone was refused.
 `captureBox.recordMode` (`"normal" | "replace" | "punch"`) exists in the schema but
 has no runtime consumer — don't build on it.
 

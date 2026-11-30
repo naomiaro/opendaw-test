@@ -1044,8 +1044,9 @@ Everything above builds a group by hand: a plain `AudioUnitType.Bus` and re-rout
 group: every unit of type `AudioUnitType.Bus` is a group bus (`AudioUnitGroups.isGroup(unitBox)`), and the openDAW
 studio shows it with its members nested under it. Membership is not stored anywhere: a unit belongs to a group when
 its primary `output` points at the bus of a `Bus` unit. An `Aux` unit is not a group, and an aux send makes no
-member. The `isGroup` and `groupCollapsed` fields still on `AudioUnitBox` are deprecated: nothing reads `isGroup`, and only the load
-migration reads `groupCollapsed`.
+member. The `isGroup` and `groupCollapsed` fields still on `AudioUnitBox` are deprecated: nothing reads `isGroup`, only the load
+migration reads `groupCollapsed`, and writing either throws ("AudioUnitBox:isGroup is deprecated, a write would not be
+saved").
 
 Two consequences for a hand-built bus:
 

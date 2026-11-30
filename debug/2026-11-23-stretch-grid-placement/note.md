@@ -29,8 +29,17 @@ A row whose audio is not processed (no play mode, varispeed, Signalsmith with st
 within one frame on every burst. A processed Signalsmith row is judged for a constant offset only: the median centroid
 within a quarter of the stretcher's hop (256 frames) and no burst's centroid further than half its block (2048 frames).
 The engine's preset is a 4096-frame block every 1024 frames at any sample rate (`preset_default`,
-`crates/signalsmith/src/stretch.rs:102-105`); the C++ original's default is a block of 0.12 s every 0.03 s
+`crates/signalsmith/src/stretch.rs:103-106` at the 0.0.192 tag, 102-105 at 0.0.189); the C++ original's default is a block of 0.12 s every 0.03 s
 (`presetDefault`, `signalsmith-stretch.h:63-64`).
+
+## Re-run on 0.0.192 (2026-11-30)
+
+The release rewrote the region player's read path and the stretcher's input to read 16-bit or float frames through one view
+(`audio_region_player.rs` +314/−, `time_stretch.rs`, `crates/signalsmith/src/stretch.rs` 9 lines; "Sample bits", `ee7431eac` and
+its review rounds), float unchanged expression for expression by the commit's claim; these demos store float32. Chrome, the
+Playwright browser, the Mac's output device at 44.1 kHz: **12 of 12 `as-expected`** at both page rates
+(`stretch-placement-summary-1796060958905.json`, `…1796060961331.json`), the unprocessed Signalsmith rows within a frame on every
+burst. Not compared row by row against the 0.0.189 figures below.
 
 ## Result on 0.0.189
 

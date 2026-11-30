@@ -192,6 +192,20 @@ before the devices reset; the recorder's stop stamp is netted before the fade, s
 
 The rows read as on 0.0.177 and 0.0.179.
 
+### SDK 0.0.192 (2026-11-30): the three `modal` rows, re-run
+
+Same page, Chrome 158 (Playwright's), `driver=hidden-safe` (the page's default), 48 000 Hz, 120 bpm, the alert dismissed through
+the tooling's dialog handler five seconds after it opened (0.0.182 to 0.0.189 were not run on this register):
+
+| row | take 1 (interrupted) | take 2 (control) | hidden span | finalized in (take 1) |
+|---|---|---|---|---|
+| `modal`, `hideAt=start` (`hiddenrec-summary-1796063457063.json`) | `intact`, 31 / 31, median 1.17 ms | `intact`, 31 / 31 | 4.9 s | 55 ms |
+| `modal`, `hideAt=mid` (`…1796063499258.json`) | `intact`, 31 / 31, median 1.17 ms | `intact`, 31 / 31 | 3.0 s | 52 ms |
+| `modal`, `hideAt=stop` (`…1796063531256.json`) | `intact`, 31 / 31, median 1.17 ms | `intact`, 31 / 31 | 5.0 s | 5 042 ms (the dialog's span, as before) |
+
+The rows read as on 0.0.181. Shorter spans than that run's (the handler here answers at five seconds); the `mid` row's take did not
+run on under the dialog this time (31 beats).
+
 ### SDK 0.0.181 (2026-11-04): the `cover` row, by the user's hand
 
 `hiddenrec-summary-1793815815529.json`: `?driver=hidden-safe&interrupt=cover&hideAt=start`, the user's own

@@ -266,7 +266,7 @@ function App() {
           <DebugLinkBar
             links={[
               { label: "debug/2026-11-23-capture-armed-without-input/note.md", href: "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-23-capture-armed-without-input/note.md", kind: "note" },
-              { label: "Upstream, open: openDAW#579", href: "https://github.com/andremichelle/openDAW/issues/579", kind: "note" },
+              { label: "Upstream, fixed: openDAW#579", href: "https://github.com/andremichelle/openDAW/issues/579", kind: "note" },
             ]}
           />
           <MoisesLogo />

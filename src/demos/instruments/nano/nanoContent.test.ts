@@ -13,7 +13,7 @@ const NUMERIC_KEYS = [
   "rootKey", "octave", "tune", "volume", "attack", "release",
   "sampleStart", "sampleEnd", "loopFade", "loopStart", "loopEnd", "panning",
 ] as const;
-const BOOLEAN_KEYS = ["loop", "polyphone", "oneShot", "fixedPitch"] as const;
+const BOOLEAN_KEYS = ["loop", "polyphone", "oneShot", "fixedPitch", "tail"] as const;
 
 describe("applyParams", () => {
   it("covers every parameter a preset holds", () => {

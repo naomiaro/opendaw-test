@@ -76,6 +76,7 @@ export function applyParams(adapter: NanoDeviceBoxAdapter, params: NanoParams): 
   writeChecked(named.polyphone, params.polyphone);
   writeChecked(named.oneShot, params.oneShot);
   writeChecked(named.fixedPitch, params.fixedPitch);
+  writeChecked(named.tail, params.tail);
 }
 
 /**

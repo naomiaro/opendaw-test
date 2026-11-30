@@ -63,6 +63,8 @@ export const cut = <REGION extends AnyRegionBoxAdapter>(
 - Creates two regions: one from start to cut point, another from cut point to end
 - For loopable regions, properly handles `loopOffset` and `loopDuration` to maintain loop integrity
 - The `consolidate` parameter determines if the new region should share or copy the underlying event collection
+- An audio region's fades stay on the outer edges: the left piece keeps the fade-in and gets no fade-out, the right
+  piece gets no fade-in and keeps the fade-out, each clamped to its piece's duration (`RegionEditing.clip` does the same)
 - Generic over the input region type — the returned region (when present) has the same concrete adapter type as the input (e.g. `AudioRegionBoxAdapter` in, `AudioRegionBoxAdapter` out)
 - Returns `Option<REGION>`:
   - `Option.wrap(rightHandRegion)` when the cut succeeds — the **newly created** region (the right-hand piece). The original region is mutated in place to be the left-hand piece.
@@ -295,7 +297,7 @@ Each audio region has the following editable properties:
     duration: Float32Field      // Timeline duration — PPQN in Musical timeBase, seconds in Seconds
     loopOffset: Float32Field    // Audio file offset — same unit as duration
     loopDuration: Float32Field  // Audio playback duration — same unit as duration
-    gain: Float32Field          // Region gain in dB (decibel constraint)
+    gain: Float32Field          // Region gain in dB (decibel constraint, −∞…+24, 0 = unity)
     mute: BooleanField          // Mute state
     label: StringField          // Region name
     hue: Int32Field             // Color

@@ -219,7 +219,7 @@ API: `.isEmpty()`, `.nonEmpty()`, `.unwrap()`, `.unwrapOrNull()`, `.unwrapOrUnde
   write: re-resolve with `boxGraph.findBox(uuid)`.
 - `box.delete()` on a DETACHED box (`isAttached() === false`) returns silently — no throw. A helper
   that must report a failed removal checks `isAttached()` before and after the delete itself.
-- AudioRegionBox gain: field is `gain` (dB, decibel constraint), NOT `volume`, NOT a 0-1 range
+- AudioRegionBox gain: field is `gain` (dB, decibel constraint −∞…+24, 0 = unity), NOT `volume`, NOT a 0-1 range
 - Option API: `isEmpty()` / `nonEmpty()` — NOT `isSome()` / `isNone()`
 - Disconnect pointer: `pointerField.defer()` — NOT `unrefer()` (doesn't exist)
 - Copy region: `adapter.copyTo({ target: field })` — parameter is `target`, NOT `track`
@@ -608,12 +608,12 @@ creation failure so the whole transaction (deletions included) aborts.
 
 ### RuntimeNotifier: The Demos Install One, Because the Default Answers Yes
 The SDK asks the app questions through `RuntimeNotifier` (`@opendaw/lib-std`): `approve`, `info`, `notify`,
-`progress`. An app answers by calling `RuntimeNotifier.install(notifier)` once (a second call asserts). With nothing
-installed `approve` resolves `true` and the others do nothing, and an SDK loop that runs "while the user approves"
-has no exit while its action keeps failing: the WAV download offer for a recording that could not be stored
-(`UnstoredRecording.offerDownload`) requests the save picker again and again when a save is refused
-(openDAW#574, `debug/2026-11-23-unstored-recording-download-loop/note.md`, flips-when-fixed test
-`src/lib/unstoredRecordingPrompt.test.ts`).
+`progress`. An app answers by calling `RuntimeNotifier.install(notifier)` once (a second call asserts);
+`RuntimeNotifier.installed` says whether one is. With nothing installed `approve` resolves `true` and the others do
+nothing. The SDK's "while the user approves" loops check `installed` and make one attempt without a notifier: the WAV
+download offer for a recording that could not be stored (`UnstoredRecording.offerDownload`) tries one save, logs a
+refusal with `console.warn` and resolves `false` (openDAW#574, `debug/2026-11-23-unstored-recording-download-loop/note.md`;
+`src/lib/unstoredRecordingPrompt.test.ts` pins it). With a notifier the offer asks again after every refused save.
 - `initializeOpenDAW` calls `installRuntimeNotifier(window)` (`src/lib/runtimeNotifier.ts`) before its first await: a
   plain-DOM notifier in `#sdk-notices` at the bottom of the page. `approve` is a bar with two buttons and waits for a
   click (`false` on the request's abort or Escape; the same question asked while it is open shares the bar and the
@@ -932,38 +932,38 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `node scripts/audit/recording-alignment/one-quantum-events.ts` for the per-release tally.
 - After SDK upgrades, also run `monitoring-mono-return-debug-demo.html` once (real click, about fifty seconds,
   one run per load; the tone is not played, a metronome clicks for 1.6 s). It registers a tone as an effects-monitoring source and reads the monitor return per
-  pan. Expect BUG PRESENT (the whole signature: silent at pan +1, the signal on both sides at −1 and 0; a mono return
-  silent at every pan reads INCONCLUSIVE) while a one-channel source returns the strip's left channel on both sides (measured on
-  0.0.189, openDAW#575, `debug/2026-11-23-fx-monitor-mono-return/note.md`); FIXED is the fix landing. Its two main-output rows
+  pan. Expect FIXED: a one-channel source's return follows the pan like a stereo source's (openDAW#575, fixed in 0.0.192;
+  `debug/2026-11-23-fx-monitor-mono-return/note.md`). BUG PRESENT is the defect back (silent at pan +1, the signal on both
+  sides at −1 and 0); a mono return silent at every pan reads INCONCLUSIVE. Its two main-output rows
   guard openDAW#528 and must read ok: a FAIL there is the monitored unit back in the main mix.
-  Its last three rows replace the engine worklet under a monitored source: `data-restart` on `#verdict` reads `lost`
-  while a new worklet's router starts empty (openDAW#576, `debug/2026-11-23-fx-monitor-lost-on-engine-restart/note.md`); `kept` is the fix,
-  `failed` the restart itself throwing or hanging.
-  Between the main-output rows and the restart rows a capture is monitored with a synthetic one-channel input: expect `data-capture-default="follows"`,
-  `data-capture-mono="left-only"` (openDAW#575 through `CaptureAudio`, which needs `requestChannels = 1`; `follows` is
-  the fix) and `data-monitor-pan="doubles"`, `data-monitor-pan-mono="doubles"` (the monitor's own pan at hard left or right reads twice the centre
-  level, `debug/2026-11-23-monitor-pan-doubles-at-hard-pan/note.md`; another value is a changed pan law). `?input=mic` runs the capture rows on the real default microphone
+  Its last three rows replace the engine worklet under a monitored source: expect `data-restart="kept"` (openDAW#576,
+  fixed in 0.0.192, `debug/2026-11-23-fx-monitor-lost-on-engine-restart/note.md`); `lost` is the defect back, `failed` the
+  restart itself throwing or hanging.
+  Between the main-output rows and the restart rows a capture is monitored with a synthetic one-channel input: expect
+  `data-capture-default="follows"`, `data-capture-mono="follows"` (`left-only` is #575 back through `CaptureAudio`) and
+  `data-monitor-pan="unity"`, `data-monitor-pan-mono="unity"` (`doubles` is openDAW#577 back,
+  `debug/2026-11-23-monitor-pan-doubles-at-hard-pan/note.md`; another value is a changed pan law). `?input=mic` runs the capture rows on the real default microphone
   (the browser asks; make steady noise; nothing reaches the speakers).
 - After SDK upgrades, also run `monitor-pan-law-debug-demo.html` once (real click, about thirty-five seconds, silent, no
-  hardware). It reads the capture's own monitor pan (`capture.monitorPan`, a `StereoPannerNode`) against the strip's
-  pan as gains. Expect BUG PRESENT with `data-strip-law="unity"`, `data-monitor-law="doubles"`,
-  `data-monitor-law-mono="doubles"`, `data-channels-reaching="2"`, `data-stack="as-composed"`,
-  `data-one-sided="monitor-moves-strip-removes"`, `data-mono-direct="not-mixed-down"` (a separate finding: a mono
-  request is not applied in direct monitoring, openDAW#578, `debug/2026-11-23-mono-request-not-in-direct-monitoring/note.md`)
-  while the monitor's pan folds the far side into the near one (centre
-  ×1, hard ×2 for a mono input; measured on 0.0.189, openDAW#577, `debug/2026-11-23-monitor-pan-doubles-at-hard-pan/note.md`, which
-  also holds the survey of every pan in the SDK). FIXED is the monitor reading the strip's law. In Chrome a
-  `MediaStreamAudioSourceNode` delivers two identical channels for a one-channel track, which is what selects the
-  node's stereo algorithm (Chromium 589817009, filed from here, and the earlier 40774165; vendor register; Firefox and Safari deliver one channel: SDK-free probe
+  hardware). It reads the capture's own monitor pan (`capture.monitorPan`) against the strip's pan as gains. Expect
+  FIXED with `data-strip-law="unity"`, `data-monitor-law="unity"`, `data-monitor-law-mono="unity"`,
+  `data-channels-reaching="2"`, `data-stack="balance-in-series"` (each effects-mode cell is the strip's row put through the
+  strip's balance law), `data-one-sided="both-remove"` (with the signal on the left only, the monitor's pan and the strip's
+  both silence it at +1) and `data-mono-direct="mixed-down"` (openDAW#578,
+  `debug/2026-11-23-mono-request-not-in-direct-monitoring/note.md`). openDAW#577 and #578 are fixed in 0.0.192: BUG PRESENT
+  (`doubles`: the monitor's pan folding the far side into the near one, centre ×1, hard ×2) or `not-mixed-down` is a
+  defect back (`debug/2026-11-23-monitor-pan-doubles-at-hard-pan/note.md`, which also holds the survey of every pan in the
+  SDK). In Chrome a
+  `MediaStreamAudioSourceNode` delivers two identical channels for a one-channel track, which is what selects a
+  `StereoPannerNode`'s stereo algorithm (Chromium 589817009, filed from here, and the earlier 40774165; vendor register; Firefox and Safari deliver one channel: SDK-free probe
   `stream-source-channels-debug-demo.html`, which runs through `scripts/audit/loudness/drive-firefox.ts` /
-  `drive-safari.ts`); `?input=mic` repeats the direct rows on the real microphone (the browser asks; a built-in mono microphone read
-  `doubles` too).
+  `drive-safari.ts`); `?input=mic` repeats the direct rows on the real microphone (the browser asks).
 - After SDK upgrades, also run `capture-armed-without-input-debug-demo.html` once (real click, about twenty seconds,
-  silent, no microphone). It arms a capture with `getUserMedia` patched to reject. Expect BUG PRESENT with
-  `data-after-refusal="armed-no-stream"`, `data-signal="unhandled-rejection-only"`, `data-retry="no-retry"` while a
-  refused input leaves the capture armed with no stream and the only signal is an unhandled rejection carrying an
-  `Errors.Warning` (measured on 0.0.189, openDAW#579, `debug/2026-11-23-capture-armed-without-input/note.md`). So a demo that arms
-  a Tape cannot learn of a denied microphone from `capture.armed`: compare it with `capture.stream` after the open.
+  silent, no microphone). It arms a capture with `getUserMedia` patched to reject. Expect FIXED with
+  `data-after-refusal="disarmed"`, `data-signal="notice"`, `data-retry="no-retry"`: a refused input disarms the capture
+  and is reported once through the `RuntimeNotifier` (openDAW#579, fixed in 0.0.192,
+  `debug/2026-11-23-capture-armed-without-input/note.md`). BUG PRESENT (`armed-no-stream`, `unhandled-rejection-only`) is
+  the defect back. So a demo that arms a Tape learns of a denied microphone from `capture.armed` reading `false`.
 - A recording-alignment cell that reads `investigate` on a TAIL deficit is a stop-path
   finding, not placement: the stop is stamped by the engine and netted, so `tailMissingMs`
   reads 0 on every row and a deficit is NEW (the closed one is openDAW#479). Judge placement

@@ -1,7 +1,7 @@
 # The monitor's own pan follows a different law from every other pan in the SDK
 
-**Status: measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23.
-[openDAW#577](https://github.com/andremichelle/openDAW/issues/577) filed 2026-11-23, open; the body as posted:
+**Status: fixed in 0.0.192** (closed upstream 2026-11-25; see "Fixed in 0.0.192" at the end). Measured on `@opendaw/studio-sdk@0.0.189`, 2026-11-23.
+[openDAW#577](https://github.com/andremichelle/openDAW/issues/577) filed 2026-11-23; the body as posted:
 [`drafts/posted-openDAW-577-monitor-pan-law.md`](./drafts/posted-openDAW-577-monitor-pan-law.md).** Two findings came out of this one and have their own notes:
 [the browser's channel count](../2026-11-23-stream-source-channel-count/note.md) (a vendor behaviour) and
 [a mono request in direct monitoring](../2026-11-23-mono-request-not-in-direct-monitoring/note.md)
@@ -207,3 +207,20 @@ channel count is fixed explicitly before the node.
 The first reading (2026-11-23, on `monitoring-mono-return-debug-demo.html`, PR #240): gains through the pan
 node of ×2.00 / ×1.00 / ×2.00 at both requests, two channels reaching the pan; before that, levels of 0.354 /
 0.177 / 0.354 on a scratch probe that was not kept.
+
+## Fixed in 0.0.192
+
+`8a6c874d3` ("Input monitoring and capture fixes"), shipped in `@opendaw/studio-sdk@0.0.192` (published 2026-11-30): the monitor pan applies the channel strip's balance after an explicit two-channel upmix (`BrowserMonitor`:
+a two-channel gain, a splitter, left gain `1 − max(pan, 0)`, right gain `1 + min(pan, 0)`, a merger); the
+`StereoPannerNode` stays at pan 0 as the chain's public output node.
+
+**Measured** (`monitor-pan-law-debug-demo.html`, 2026-11-30, the Playwright browser, the Mac's output device at 44.1 kHz,
+the installed 0.0.192): `data-verdict` **FIXED**, `data-strip-law` `unity`, `data-monitor-law` `unity` and
+`data-monitor-law-mono` `unity` (centre L ×1.00 R ×1.00, hard left L ×1.00 R ×0.00, hard right L ×0.00 R ×1.00 at
+requestChannels 2 and 1; both read `doubles` on 0.0.189), `data-channels-reaching` `2`. The two descriptive labels
+had names only for the 0.0.189 shapes and read `other` on the first run; the page has since named the fixed shapes
+(`balance-in-series`, `both-remove`; a later `other` is a shape it has no name for): `data-stack` (effects mode, strip pan × monitor pan, over a
+one-channel input) now reads as two balance laws in series (strip −1 with monitor +1, or strip +1 with monitor −1:
+silent on both sides; otherwise the near side at ×1.00), and `data-one-sided` (an input with the signal on the left
+only) has both the monitor and the strip drop the left at hard right (centre L ×1.00 R ×0.00, hard left L ×1.00
+R ×0.00, hard right silent). Both are what one balance law at each stage gives. The `&input=mic` rows were not run.

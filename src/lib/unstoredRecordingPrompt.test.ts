@@ -5,16 +5,12 @@
  * until a save succeeds or the answer is no, so with no notifier a save that is refused is asked for again at once,
  * with nothing in between and no way out. This repo installs no notifier.
  *
- * FLIPS WHEN FIXED (openDAW#574): these tests assert the loop as measured. When the SDK ends the offer without a notifier (or after
- * a cancelled picker), the "keeps asking" tests fail, and so does "opens the save picker" if the fix is to ask nothing
- * without a notifier: invert them to pin the fixed behaviour and note the release in
- * debug/2026-11-23-unstored-recording-download-loop/note.md.
- *
- * What the count shows: every one of the stub's 50 refusals was answered by another request. The stub parks the 51st
- * call, so that the offer has not settled afterwards is the stub's doing; that nothing in the loop would end it is
- * read from the SDK's code, not measured.
+ * Fixed upstream in 0.0.192 (openDAW#574, `8a6c874d3`): without a notifier `offerDownload` makes one attempt, logs the
+ * refusal with `console.warn` and resolves `false`. These tests were "flips when fixed" and asserted the loop as
+ * measured on 0.0.189 (every one of 50 refusals answered by another picker, `debug/2026-11-23-unstored-recording-download-loop/note.md`);
+ * inverted, they pin the fix: one picker, the offer settled, `false`. On 0.0.189 they fail with 51 picker calls.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RuntimeNotifier, type RuntimeNotification } from "@opendaw/lib-std";
 import { AudioData } from "@opendaw/lib-dsp";
 // by relative path, as `midiEffectChain.test.ts` does: the one module, without loading the whole package index
@@ -50,23 +46,24 @@ describe("the download offer for a recording that could not be stored, with no n
     expect(picker.calls()).toBeGreaterThanOrEqual(1);
   });
 
-  it("keeps asking after the picker is cancelled: 50 pickers and no end", async () => {
+  it("gives up after the picker is cancelled: one picker, resolved false", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const picker = pickerRefusing(() => new DOMException("The user aborted a request.", "AbortError"), 50);
-    let settled = false;
-    void UnstoredRecording.offerDownload(take(), "Recording", new Error("storage full")).then(() => { settled = true; }, () => { settled = true; });
-    await settle(200);
-    // 50 refusals, each followed by another request; the 51st is the one the stub parks, so `settled` only shows the park
-    expect(picker.calls()).toBe(51);
-    expect(settled).toBe(false);
+    const outcome = await UnstoredRecording.offerDownload(take(), "Recording", new Error("storage full"));
+    expect(outcome).toBe(false);
+    expect(picker.calls()).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
-  it("keeps asking after a refusal that is neither a cancel nor NotAllowedError", async () => {
+  it("gives up after a refusal that is neither a cancel nor NotAllowedError", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const picker = pickerRefusing(() => new DOMException("Must be handling a user gesture to show a file picker.", "SecurityError"), 50);
-    let settled = false;
-    void UnstoredRecording.offerDownload(take(), "Recording", new Error("storage full")).then(() => { settled = true; }, () => { settled = true; });
-    await settle(200);
-    expect(picker.calls()).toBe(51);
-    expect(settled).toBe(false);
+    const outcome = await UnstoredRecording.offerDownload(take(), "Recording", new Error("storage full"));
+    expect(outcome).toBe(false);
+    expect(picker.calls()).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 });
 

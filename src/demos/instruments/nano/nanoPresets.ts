@@ -38,10 +38,15 @@ export interface NanoParams {
   readonly oneShot: boolean;
   /** true plays every key at the root key; octave and tune still apply */
   readonly fixedPitch: boolean;
+  /**
+   * false stops a note dead at the region end; true lets a one-shot start its release there and play on into the
+   * sample behind the region, and fades a held note out over the region's last 5 ms
+   */
+  readonly tail: boolean;
 }
 
 /** The parameters a preset holds as true / false */
-export type NanoBooleanParam = "loop" | "polyphone" | "oneShot" | "fixedPitch";
+export type NanoBooleanParam = "loop" | "polyphone" | "oneShot" | "fixedPitch" | "tail";
 
 /**
  * The ranges the sampler's parameters map over, for reading. The authority is
@@ -101,6 +106,7 @@ const DEFAULTS: NanoParams = {
   polyphone: true,
   oneShot: false,
   fixedPitch: false,
+  tail: false,
 };
 
 const held = (position: number, pitch: number, velocity = 0.8): NanoPatternNote => ({
