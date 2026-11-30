@@ -374,6 +374,49 @@ the MIDI output rows are read in the user's Chrome from here on (root CLAUDE.md)
 as a failure, not as a known defect); `MIDI_OUT_KNOWN_DEFECTS` is empty, and the test file pins the
 2026-10-23 figures as `investigate` and run B's fixed figures as `on-time`.
 
+### SDK 0.0.192 (2026-11-30): Runs A, B and C again
+
+The release touches the MIDI Output device in one line: a note-on's velocity is clamped to 1…127 (was 0…255; a velocity of 0 reads
+as a note-off on external gear), `midi_output.rs`; its clock and timing are untouched. Same recipes, **the user's Chrome** (Chrome
+158, through claude-in-chrome, real clicks), a 44.1 kHz context, the Mac's output device at 44.1 kHz, the IAC bus,
+`frameDriver=hidden-safe`, the tab visible and focused. (0.0.189 was not run on this register. A first Run A in the
+Playwright-launched Chrome the same day, `1796064211635`, read one engine cell `investigate` on a live spread that tracked a
+−10.9 ms pair-drift excursion, as the recipe warns of that browser; it is not the register's reading.)
+
+**Run A** (`1796064526423`, `?bpm=140&density=32nd&transport=both&repeats=2&frameDriver=hidden-safe`):
+
+| arm | bpm | density | transport | status | median ms (r1 / r2) | max dev | late tail | inside blocks | live median (r1 / r2) | live max dev | pair drift ms | miss/extra/stuck/vel | transport msgs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| page | 140 | 32nd | on | `bus-true` | 0.00 / 0.00 | 0.00 | 0.00 | — | 0.02 / 0.03 | 0.02 | -0.01..0.05 | 0/0/0/0 | 5 |
+| engine | 140 | 32nd | on | `on-time` | 9.98 / 7.76 | 2.24 | 2.23 | — | 10.00 / 10.00 | 2.52 | -0.00..2.85 | 0/0/0/0 | 485 |
+| page | 140 | 32nd | off | `bus-true` | 0.00 / 0.00 | 0.00 | 0.00 | — | -0.07 / 0.01 | 0.71 | -0.78..0.57 | 0/0/0/0 | 3 |
+| engine | 140 | 32nd | off | `on-time` | 10.42 / 10.02 | 0.54 | 0.12 | — | 9.97 / 9.96 | 0.69 | -0.85..0.53 | 0/0/0/0 | 0 |
+
+**Run B** (`1796064606951`, `…&jank=mid`):
+
+| arm | bpm | density | transport | status | median ms (r1 / r2) | max dev | late tail | inside blocks | live median (r1 / r2) | live max dev | pair drift ms | miss/extra/stuck/vel | transport msgs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| page | 140 | 32nd | on | `bus-true` | 0.00 / 0.00 | 0.00 | 0.00 | -0.00 | 0.02 / 0.02 | 0.02 | -0.00..0.05 | 0/0/0/0 | 4 |
+| engine | 140 | 32nd | on | `on-time` | 9.98 / 7.79 | 2.21 | 2.20 | 9.97 | 10.00 / 10.00 | 2.87 | -0.00..2.90 | 0/0/0/0 | 486 |
+| page | 140 | 32nd | off | `bus-true` | 0.00 / 0.00 | 0.00 | 0.00 | -0.00 | -0.45 / -0.01 | 0.57 | -2.92..0.55 | 0/0/0/0 | 3 |
+| engine | 140 | 32nd | off | `on-time` | 10.05 / 9.86 | 0.49 | 0.16 | 10.04 | 9.98 / 10.00 | 0.76 | -0.54..0.67 | 0/0/0/0 | 0 |
+
+**Run C** (`1796064691475`, `?bpm=all&density=both&repeats=2&frameDriver=hidden-safe`):
+
+| arm | bpm | density | transport | status | median ms (r1 / r2) | max dev | late tail | inside blocks | live median (r1 / r2) | live max dev | pair drift ms | miss/extra/stuck/vel | transport msgs |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| page | 90 | both | on | `bus-true` | 0.00 / 0.00 | 0.00 | 0.00 | — | 0.05 / -0.67 | 0.70 | -1.24..2.19 | 0/0/0/0 | 2 |
+| engine | 90 | both | on | `on-time` | 9.95 / 9.97 | 0.48 | 0.07 | — | 10.00 / 10.00 | 0.52 | -0.74..0.57 | 0/0/0/0 | 485 |
+| page | 120 | both | on | `bus-true` | 0.00 / -0.00 | 0.00 | 0.00 | — | -11.58 / -0.01 | 11.41 | -14.66..0.55 | 0/0/0/0 | 4 |
+| engine | 120 | both | on | `on-time` | 9.98 / 10.06 | 5.86 | 5.74 | — | 10.00 / 9.99 | 0.64 | -6.06..0.59 | 0/0/0/0 | 486 |
+| page | 140 | both | on | `bus-true` | 0.00 / 0.00 | 0.00 | 0.00 | — | 0.03 / 0.10 | 0.46 | -0.66..0.58 | 0/0/0/0 | 4 |
+| engine | 140 | both | on | `on-time` | 10.22 / 10.04 | 0.53 | 0.10 | — | 10.02 / 9.98 | 0.59 | -6.15..0.49 | 0/0/0/0 | 486 |
+
+**Reading on 0.0.192:** every PAGE cell `bus-true`, every engine cell `on-time` on the live pair (live medians 9.96–10.02 ms on the
+10 ms delay), the janked cells too, with inside-block medians 9.97 and 10.04 ms (0.0.184: 9.98 and 10.02); 0 missing / extra / stuck /
+velocity on every row. The 120 bpm page row's live median −11.58 ms on one repeat sits on a −14.66 ms pair-drift excursion; the page
+cell judges against its one pair and reads `bus-true`. As on 0.0.184.
+
 ### SDK 0.0.184 (2026-11-10): Runs A, B and C again
 
 The release does not touch the MIDI Output device or its clock (`midi_output.rs` changed in a test only); it places a pulse inside a

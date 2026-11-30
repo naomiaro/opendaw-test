@@ -190,12 +190,16 @@ touch `packages/app`).
     max deviation 0.01 ms, 0 missing / extra / stuck, count-in 2 of 6 pickups per cell (#493 open) (run 1796062955862); loop-wrap
     five repeats `aligned` (1796063347451); effect arms `arpeggio` and `pitch` `aligned` (1796063405784, 1796063423252);
   - hidden-page recording, the three `modal` rows (`hideAt=start|mid|stop`, the dialog handler answering after five seconds; measured spans 4919, 3033 and
-    5003 ms): both takes **`intact`** on each, 31 of 31 beats, median 1.17 ms.
+    5003 ms): both takes **`intact`** on each, 31 of 31 beats, median 1.17 ms;
+  - **in the user's Chrome** (Chrome 158, claude-in-chrome, real clicks, the tab visible and focused): the MIDI output timing
+    audit, Runs A / B / C (`1796064526423`, `1796064606951`, `1796064691475`): every PAGE cell `bus-true`, every engine cell
+    `on-time` on the 10 ms delay (live medians 9.96–10.02 ms), the janked cells too (inside-block medians 9.97 and 10.04 ms),
+    0 missing / extra / stuck / velocity (the velocity clamp moves nothing the audit plays); the combined MIDI + audio sweep
+    (`1796064840985`, built-in microphone and speakers): calibrated `together` in all three scenarios (within 0.01 ms), default
+    `matches-known-defect` at −63.58 ms, 144 of 144 clicks per cell, round trip 86.58 ms with spread 0.00.
 - **Not run, the user's rule:** the vendor rows (`chromium-watched-issues-debug-demo.html`) and the vendor tracker re-read.
-- **Not run (the user's Chrome, hardware or a hand):** the MIDI output timing audit (the range touches `midi_output.rs`: a
-  note-on's velocity is clamped to 1…127; the audit plays fixed velocities inside that range, so its timing figures are not
-  expected to move, not measured), the combined MIDI + audio sweep, the hidden-page `cover` row, the 48 kHz device pass, the
-  monitoring pages' `?input=mic` rows, and the `audio-verify` scenarios.
+- **Not run (hardware or a hand):** the hidden-page `cover` row, the 48 kHz device pass, the monitoring pages' `?input=mic`
+  rows, and the `audio-verify` scenarios.
 - **Not provoked:** the OPFS open timeout and retry, the render length-limit fade-out, Tail on (no audit renders it), the
   16-bit sample path (the demos store float32), the Playfield pad migration.
 - **Docs:** `documentation/16-midi.md` and `08-recording.md` (note feature boxes; monitoring: what both modes carry, the monitor
