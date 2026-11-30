@@ -417,6 +417,14 @@ Playwright-launched Chrome the same day, `1796064211635`, read one engine cell `
 velocity on every row. The 120 bpm page row's live median −11.58 ms on one repeat sits on a −14.66 ms pair-drift excursion; the page
 cell judges against its one pair and reads `bus-true`. As on 0.0.184.
 
+### SDK 0.0.192 on the 48 kHz device: Runs A, B and C
+
+the Mac's output device switched to **48 kHz** (a bare `new AudioContext().sampleRate` read 48000), the user's Chrome 158 through
+claude-in-chrome, real clicks, the tab visible, the IAC bus, a 48 000 Hz context. Run A `1796068017239`, Run B (`jank=mid`) `1796068098276`, Run C `1796068179666`: every
+PAGE cell `bus-true`, every engine cell `on-time` on the live pair (live medians 9.94–10.10 ms), the janked cells too (inside-block
+medians 10.91 and 10.24 ms), 0 missing / extra / stuck / velocity. Pair drift reached −11.25 ms on one janked repeat and −10.72 on
+Run C's 140 bpm row, the clock relation the live pair removes. The first run of this register on a 48 kHz device.
+
 ### SDK 0.0.184 (2026-11-10): Runs A, B and C again
 
 The release does not touch the MIDI Output device or its clock (`midi_output.rs` changed in a test only); it places a pulse inside a

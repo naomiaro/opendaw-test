@@ -259,6 +259,15 @@ this page does not provoke). (0.0.189 was not run on this register.)
 (the key on the beat, the sound late by the input part the SDK was not told); the round trip 0.23 ms longer than on 0.0.184
 (86.35), the room and the device's path, not either recorder.
 
+### SDK 0.0.192 on the 48 kHz device
+
+the Mac's output device switched to **48 kHz** (a bare `new AudioContext().sampleRate` read 48000), the user's Chrome 158 through
+claude-in-chrome, real clicks, the tab visible, the built-in microphone and speakers, a 48 000 Hz context: `combined-summary-1796068323892.json`. Calibration: round trip
+**69.60 ms**, spread 0.00 (3341 frames on each click), input part 47.60 ms at output latency 22.0 ms. Calibrated `together` in all
+three scenarios (0.00 ms), default `matches-known-defect` at −47.60 ms, 144 of 144 clicks per cell. The microphone path is 17 ms
+shorter than on the 44.1 kHz device (86.58 ms, above): the device rate sets it, and the calibration follows it. The first run of
+this register on a 48 kHz device.
+
 ## SDK 0.0.184 (2026-11-10)
 
 `combined-summary-1794338205300.json`: `?scenario=all&bpm=120`, a real click in the user's Chrome (through

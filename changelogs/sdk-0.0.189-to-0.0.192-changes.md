@@ -198,8 +198,16 @@ touch `packages/app`).
     (`1796064840985`, built-in microphone and speakers): calibrated `together` in all three scenarios (within 0.01 ms), default
     `matches-known-defect` at −63.58 ms, 144 of 144 clicks per cell, round trip 86.58 ms with spread 0.00.
 - **Not run, the user's rule:** the vendor rows (`chromium-watched-issues-debug-demo.html`) and the vendor tracker re-read.
-- **Not run (hardware or a hand):** the hidden-page `cover` row, the 48 kHz device pass, the monitoring pages' `?input=mic`
-  rows, and the `audio-verify` scenarios.
+- **The 48 kHz device pass** (the Mac's output device switched to 48 kHz, the user's Chrome 158 through claude-in-chrome): the
+  sample-rate audit **240 of 240**, the family maxima as on the 44.1 kHz device but `audio-wrap-onsets` 0.06 ms (0.05) and the
+  wrapped hit −2.7…−2.9 dB; recording alignment at 48 000 **10 of 10**, the tally bucket for bucket, and at 44 100 (resampled)
+  **10 of 10** with 43 of 60 rows carrying sub-millisecond tail deficits (up to 1.06 ms), the resampled-context shape the register
+  recorded on 0.0.179 / 0.0.180; multi-mic +1.167 on all 32 rows; loudness **28 of 28** at both context rates, every judged metric
+  identical to the 44.1 kHz device; MIDI input **36 of 36** `aligned`; MIDI output Runs A / B / C every page cell `bus-true` and
+  every engine cell `on-time`; combined calibrated `together`, default −47.60 ms (the mic round trip 69.60 ms on this device
+  against 86.58 on 44.1 kHz). The offline-only audits need no device pass (their note's one-time proof).
+- **Not run (hardware or a hand):** the hidden-page `cover` row, the monitoring pages' `?input=mic` rows, and the `audio-verify`
+  scenarios.
 - **Not provoked:** the OPFS open timeout and retry, the render length-limit fade-out, Tail on (no audit renders it), the
   16-bit sample path (the demos store float32), the Playfield pad migration.
 - **Docs:** `documentation/16-midi.md` and `08-recording.md` (note feature boxes; monitoring: what both modes carry, the monitor

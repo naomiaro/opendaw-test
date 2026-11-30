@@ -821,6 +821,12 @@ integrated −24.45 (was −24.46).
 | `kweight-16000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
 | `kweight-20000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
 
+### SDK 0.0.192 on the 48 kHz device, 2026-11-30, Chrome 158 on macOS
+
+the Mac's output device switched to **48 kHz** (a bare `new AudioContext().sampleRate` read 48000), the user's Chrome 158 through
+claude-in-chrome, real clicks, the tab visible. `loudness-audit-1796066911030.json` (48 kHz context) and `…1796067605255.json` (44.1 kHz context, resampled): **28 of 28
+pass** on each, every judged metric the 44.1 kHz device's value for the same context rate (the sections above), to the hundredth.
+
 ### SDK 0.0.189, 48 kHz, 2026-11-23, Chrome on macOS
 
 `loudness-audit-1795457142171.json`, run from the Playwright browser with a real click, the tab

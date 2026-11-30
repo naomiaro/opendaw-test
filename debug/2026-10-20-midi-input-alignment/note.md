@@ -464,6 +464,13 @@ Run `1796063347451`: `?scenario=loop-wrap&bpm=120&repeats=5`, the same browser a
 `1796063423252`), 2 repeats each: both `aligned`, medians 0.00 / 0.01 (arpeggio) and 0.00 / 0.00 (pitch), max
 deviation 0.00 ms, 0 missing. As on 0.0.184.
 
+### SDK 0.0.192 on the 48 kHz device
+
+the Mac's output device switched to **48 kHz** (a bare `new AudioContext().sampleRate` read 48000), the user's Chrome 158 through
+claude-in-chrome, real clicks, the tab visible, the IAC bus, so the context ran at 48 000 Hz: `midiaudit-summary-1796067620962.json`, `?scenario=all&bpm=all`, **36 of 36
+`aligned`**, every median 0.00 ms, max deviation 0.01 ms, 0 missing / no-receipt / extra / stuck / collapsed, count-in 2 of 6 per
+cell (#493), heard lag 22.48–24.56 ms. The first run of this register on a 48 kHz device: the same reading as on 44.1 kHz.
+
 ## SDK 0.0.184 (2026-11-10)
 
 `midiaudit-summary-1794335107196.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,

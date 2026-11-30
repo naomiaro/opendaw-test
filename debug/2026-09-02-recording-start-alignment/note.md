@@ -6093,6 +6093,22 @@ As on 0.0.174 through 0.0.189. Netted +1.167 on every row. No tail deficit.
 `one-quantum-events.ts` after these runs: 0.0.192 **0 in 76** repeats (30 single-tape at 48 kHz, 30 at 44.1 kHz, 16 multi-mic), as on
 every release since 0.0.175 (forced runs left out).
 
+### Device at 48 kHz (the same day)
+
+the Mac's output device switched to **48 kHz** (a bare `new AudioContext().sampleRate` read 48000), the user's Chrome 158 through
+claude-in-chrome, real clicks, the tab visible:
+
+| file | context rate | rows | error rows | cells `aligned` | netted medians | tail deficit rows |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1796065237769.json` | 48000 (native) | 60 | 0 | 10 of 10 | +1.10…+1.17 ms (1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6) | 0 |
+| `recaudit-summary-1796065657723.json` | 44100 (resampled) | 60 | 0 | 10 of 10 | +1.09…+1.19 ms | 43 (up to 1.06 ms, median 0.43; 30 of them `loop-wrap`) |
+| `recaudit-mt-summary-1796066087096.json` | 48000 multi-mic | 32 | 0 | 2 of 2 | +1.167 every row | 0 |
+
+48 000 on the 48 kHz device reads as on the 44.1 kHz device, bucket for bucket. The resampled context carries the sub-millisecond
+tail deficits the 2026-10-30 device pass first recorded (0.0.179 15 of 60, 0.0.180 1 and 25 of 60, up to 1.08 ms), more rows this
+time and the same size; placement is untouched. Not an SDK finding on this evidence (the count moved from 1 to 25 between two runs
+of one release then).
+
 ### Reading
 
 Nothing moved. The release's capture changes sit on paths this sweep does not take (a refused input, the monitoring chain), and every
