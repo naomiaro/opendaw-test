@@ -983,11 +983,13 @@ upstream tracker, or are by design.
   were measured (40726491 above, and the entry on a context resampled to the device).
 - **Where it bites here:** every live audio measurement. "The device is at 44.1 kHz" in Audio MIDI Setup says
   nothing about the page if another output was the default when the page loaded: headphones left in the jack, a USB
-  interface or microphone with an output of its own, a Bluetooth headset. A speaker-to-microphone round trip
-  measured through the speakers read a few milliseconds longer on the resampled 48 000 Hz context than on a
-  44 100 Hz one (65 against 60 ms on the built-in microphone, 36 to 37 against 33 to 34 ms on two USB microphones).
-  That difference is NOT attributed: the two runs also differed in page load and in the capture's arming, which
-  moved the same figure by up to 3 ms by themselves.
+  interface or microphone with an output of its own, a Bluetooth headset.
+- **What the resampled output costs, measured.** One session, one 48 000 Hz context, the built-in speakers selected
+  with `setSinkId`, a speaker-to-microphone round trip measured four times over three armings of the capture
+  (built-in microphone): with the speakers at 44 100 Hz (resampled) 65, 65, 65, 64 ms; with the speakers switched to
+  48 000 Hz in Audio MIDI Setup (not resampled) 56, 56, 59, 56 ms. The round trip is 8 to 9 ms longer on the
+  resampled output, and the reported `outputLatency` barely says so: 23 ms resampled, 22 ms not. An arming moves
+  the figure by up to 3 ms by itself, which is the precision of the comparison.
 - **How to read the footing.** Three things, and they can all differ:
   the page's rate (`audioContext.sampleRate`, or a bare `new AudioContext().sampleRate`), the default output
   (the first `audiooutput` of `enumerateDevices()`, labelled "Default - …" once the page has device permission), and
