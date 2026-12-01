@@ -767,6 +767,13 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   note, and read a changed row against the device rate before the SDK; leave the device at 44.1 kHz between
   sessions so an unlabelled figure keeps its footing. The clock-drift probe records `deviceRateHz` in its
   envelope; the other harnesses do not yet (a follow-up: a bare `new AudioContext().sampleRate` per envelope).
+- **"The device" there means the DEFAULT output at the moment the page loads, not the speakers.** Every Mac
+  output has a format of its own, and plugging headphones into the jack (or a USB device with an output) makes
+  that the default: the next page load's context takes ITS rate (measured: 44 100 with the speakers as default,
+  48 000 after headphones went in, the speakers still at 44 100). `setSinkId` back to the speakers does not
+  change the context's rate, so the page then plays resampled. Before a live measurement unplug what is not
+  part of it, and read all three: `audioContext.sampleRate`, the default output, and each device's format
+  (`system_profiler SPAudioDataType | grep -E ":$|SampleRate|Default Output"`). Vendor register, Observations.
 - An OFFLINE-ONLY audit (rendered through `renderOfflineSlice`, its sample generated in memory) is
   independent of the device rate: the semantics audit measured bit-identical reference peaks and
   every row as-registered at both page rates with the device at 44.1 and at 48 kHz. Its standing
