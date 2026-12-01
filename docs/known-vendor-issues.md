@@ -967,6 +967,40 @@ upstream tracker, or are by design.
 - **Evidence:** `debug/2026-09-02-recording-start-alignment/note.md`, "Standing sweep on 0.0.180", "Device at 48 kHz".
 - **Last checked:** 2026-10-30, Chrome 156.0.8078.74, macOS 15.6.1.
 
+### Chrome — a context takes the rate of the DEFAULT output when it is created, so plugging in headphones changes the next page load's rate
+
+- **Tracker:** by design (the Web Audio default for `sampleRate`); not a bug.
+- **Symptom:** a page that creates its `AudioContext` without a rate gets the rate of whichever output is the
+  system default at that moment, and keeps it for the context's life. On a Mac every output has a format of its
+  own, and plugging wired headphones into the laptop's jack makes "External Headphones" the default output. Measured
+  in one Chrome session: with the built-in speakers as the default, the page's context ran at 44 100 Hz; after
+  headphones were plugged in, the next page load's context ran at 48 000 Hz. macOS reported the two devices side by
+  side at that point: MacBook Pro Speakers 44 100, External Headphones 48 000. The speakers' own format had not
+  moved; the page's rate had.
+- **`setSinkId` does not bring the rate back.** Selecting the built-in speakers on that 48 000 Hz context
+  (`audioContext.setSinkId(<speakers id>)`) left `sampleRate` at 48 000 with the device at 44 100: the context then
+  plays RESAMPLED, the configuration in which `getOutputTimestamp()`'s sawtooth and the stepping `outputLatency`
+  were measured (40726491 above, and the entry on a context resampled to the device).
+- **Where it bites here:** every live audio measurement. "The device is at 44.1 kHz" in Audio MIDI Setup says
+  nothing about the page if another output was the default when the page loaded: headphones left in the jack, a USB
+  interface or microphone with an output of its own, a Bluetooth headset.
+- **What the resampled output costs, measured.** One session, one 48 000 Hz context, the built-in speakers selected
+  with `setSinkId`, a speaker-to-microphone round trip measured four times over three armings of the capture
+  (built-in microphone): with the speakers at 44 100 Hz (resampled) 65, 65, 65, 64 ms; with the speakers switched to
+  48 000 Hz in Audio MIDI Setup (not resampled) 56, 56, 59, 56 ms. The round trip is 8 to 9 ms longer on the
+  resampled output, and the reported `outputLatency` barely says so: 23 ms resampled, 22 ms not. An arming moves
+  the figure by up to 3 ms by itself, which is the precision of the comparison.
+- **How to read the footing.** Three things, and they can all differ:
+  the page's rate (`audioContext.sampleRate`, or a bare `new AudioContext().sampleRate`), the default output
+  (the first `audiooutput` of `enumerateDevices()`, labelled "Default - …" once the page has device permission), and
+  each device's own format (`system_profiler SPAudioDataType`, "Current SampleRate" per device, with the default
+  output marked; or Audio MIDI Setup).
+- **Workaround:** before a live measurement, unplug what is not part of it, check the default output and the page's
+  rate, and write both beside the figures. A page that needs one rate whatever the default asks for it
+  (`new AudioContext({ sampleRate })`), and is then resampled whenever the device differs.
+- **Evidence:** this entry; measured during a round-trip latency session, not on a page of this repo.
+- **Last checked:** 2026-12-01, Chrome 158, macOS 15.6.1.
+
 ### Chrome — each `MediaStreamAudioSourceNode` delivers its stream with a delay of its own
 
 - **Tracker:** none; measured behaviour, not reported (a node's delay is set when it starts).
