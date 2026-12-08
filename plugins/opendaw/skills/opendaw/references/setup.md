@@ -126,7 +126,8 @@ Per AudioContext / project:
   (the template throws on a rate that differs from the shared context's).
 - Autoplay: the context starts `suspended`. `engine.play()` resumes a `"suspended"` context itself, then plays
   (`EngineFacade` `#play` through `AudioContexts.resume`, which raises a "Audio Device Unavailable" notice if the
-  resume is refused; measured: a direct `play()` on a suspended context left it `running` and the position moving).
+  resume is refused; measured under a real click with the context autoplay-blocked:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-08-skill-claims/note.md, claim 17).
   It checks only `"suspended"`, not Safari's `"interrupted"`. `scheduleClipPlay` does not resume the context: the
   launch waits and sounds only once it is resumed (measured). Resume inside the user gesture before a launch, and
   before `play()` too to cover the other states:
