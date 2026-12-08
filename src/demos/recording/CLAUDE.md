@@ -199,7 +199,9 @@ already in a terminal state ("loaded"/"error") and returns `Terminable.Empty`.
 subscriber that arrives after it went to `"error"` hears nothing — read `loader.state` first.
 `SampleLoader.loaded(loader)` (`@opendaw/studio-adapters`) wraps this in a promise that resolves
 on `"loaded"` and rejects on `"error"`, with the same blind spot for a late subscriber to an
-errored `RecordingWorklet` (read from the code: `packages/studio/core/src/RecordingWorklet.ts`,
+errored `RecordingWorklet` (measured: `skill-claims-debug-demo.html?row=recording-loader-late-subscriber`, a
+failed save: an early subscriber hears `error`, a late one nothing in 5 s and `loaded()` times out; a loaded take
+calls a late subscriber back at once, `debug/2026-12-08-skill-claims/note.md`; read from the code: `packages/studio/core/src/RecordingWorklet.ts`,
 `packages/studio/core/src/samples/DefaultSampleLoader.ts`,
 `packages/studio/adapters/src/sample/SampleLoader.ts`).
 Always read `loader.state.type` synchronously first and handle terminal states
@@ -370,7 +372,9 @@ families measure it (no step at the wrap; about 3 dB of dip, and a hit on the lo
 about 3 dB softer and 1 ms later, when what follows the loop end differs).
 
 **Playback audio read** (engine audio-region playback — Rust `render_region`
-in `crates/engine/src/audio_region_player.rs`, read from the code): the read position is
+in `crates/engine/src/audio_region_player.rs`; measured: `skill-claims-debug-demo.html?row=read-position-seating`,
+a 48 kHz file at 44.1 kHz reads at 1.0884354 with no drift over 8 s, a mid-region entry and each loop wrap land on
+the predicted frame within 0.06 frames, `debug/2026-12-08-skill-claims/note.md`): the read position is
 seated only at a discontinuity (region entry, loop wrap, transport jump) at
 `(elapsedSeconds + waveformOffset) * sourceRate`, where
 `elapsedSeconds = tempoMap.intervalToSeconds(cycle.rawStart, cycle.resultStart)`; between
@@ -385,8 +389,9 @@ sample) with linear interpolation. A warped region reads through its warp map in
 5. Call `engine.stop(true)` to reset, then `engine.play()`
 **Multi-device**: When recording multiple tracks, subscribe to ALL sampleLoaders and play the
 takes back after all have reached a terminal state — `"loaded"` or `"error"` (counting
-barrier pattern). Keep a safety timeout: a RecordingWorklet finalization failure emits
-no terminal state at all (see the SampleLoader section).
+barrier pattern). Subscribe while recording: a finalization failure reaches a subscriber that was
+already there as `"error"`, but one that arrives after it hears nothing (measured, see the SampleLoader
+section). Keep a safety timeout anyway.
 **Note**: `queryLoadingComplete()` resolves before `sampleLoader.data` is set — do NOT use it to detect recording data availability. It waits for the engine processor's own pending resource loads (`#pendingResources`), not for the main-thread `SampleLoader` that finalizes a recording.
 
 ### Stop Button Behavior

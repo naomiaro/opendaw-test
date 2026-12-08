@@ -218,7 +218,8 @@ const calibrate = async (capture: CaptureAudio) => {
   when the file cannot be stored.
 - `SampleLoader.loaded(loader)` (`@opendaw/studio-adapters`) resolves on `"loaded"` and rejects on `"error"`. The
   recording loader replays only `"loaded"` to a late subscriber — a loader already in `"error"` never notifies — so
-  check `loader.state.type` first, and keep a timeout.
+  check `loader.state.type` first, and keep a timeout (measured with a refused save: a subscriber attached while
+  recording hears `"error"`, a late one nothing).
 - Resolve the loaders BEFORE or right at the stop: a failed take's loader is removed from the manager, and a later
   `getOrCreate` makes a new loader that looks for a file that is not there.
 - `engine.queryLoadingComplete()` waits for the engine's own resource loads, NOT for the recording loader: it is no

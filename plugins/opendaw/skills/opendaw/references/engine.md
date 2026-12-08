@@ -53,7 +53,8 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - `engine.stop()` while playing is a PAUSE: the position stays, device state (voices, delay and reverb tails) is
   kept, held notes end through note-offs.
 - `engine.stop(true)`, or `stop()` while already stopped, is a RESET: after a faded quantum it rewinds to 0 and
-  resets every device (voices, tails, detectors). Scriptable devices get `reset()` only here.
+  resets every device (voices, tails, detectors). Scriptable devices get `reset()` here too (and when
+  disabled, or when their MIDI effect chain changes: instruments.md); a pause does not reset them.
   (upstream: packages/studio/core-wasm/src/processor.ts at the 0.0.192 tag, `#stop`)
 - Every pause and stop clears the metronome's sounding clicks (a click cut inside its ~52 ms body does not resume on
   the next play) and lifts every automation suspension. (upstream crate: crates/engine/src/lib.rs, metronome.rs)

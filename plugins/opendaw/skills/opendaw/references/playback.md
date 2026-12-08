@@ -23,7 +23,7 @@ How region edges sound · Overlapping regions · Draw a waveform · Markers · B
   waits on the processor's pending resources). Call it before `play()` after adding regions, or the first
   bars play silent while samples stream in. It does NOT wait for waveform peaks: `file.peaks` can still
   be `None` (see "Draw a waveform").
-- A `play()` sent while the `AudioContext` is suspended is lost: resume the context first (see core.md).
+- A `play()` sent while the `AudioContext` is suspended is lost: resume the context first (see setup.md, AudioContext).
 - PPQN: `PPQN.Quarter` = 960, `PPQN.Bar` = 3840 (a 4/4 bar), `PPQN.fromSignature(n, d)` for other bars
   (.d.ts: @opendaw/lib-dsp/dist/ppqn.d.ts). `PPQN.secondsToPulses()` returns a float; `Math.round` it before
   writing an Int32 field (`position`) or passing it to `RegionEditing.cut()` / `createTrackRegion()`.

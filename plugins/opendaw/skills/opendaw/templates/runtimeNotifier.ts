@@ -6,6 +6,9 @@
 // - approve(): waits for a click; false on Escape or when the request's abortSignal fires. The same question asked
 //   again while open shares the answer (the SDK asks once per capture when several prepare together).
 // - info(): resolves AT ONCE (as the default does) so no SDK flow that awaits it starts waiting for a click.
+// - A notice already on screen is not shown twice: the SDK's own repeat guards clear when info() resolves, so with
+//   info() resolving at once only this check keeps a repeated warning from stacking bars.
+// - progress(): visible, with its message and percentage kept current, and a Cancel button when the SDK offers one.
 // - "MIDI Blocked": the SDK answers a yes by opening /manuals/permissions, a page of the openDAW studio. Outside the
 //   studio, show that one without its approving button.
 import { RuntimeNotifier, type RuntimeNotification } from "@opendaw/lib-std";
@@ -15,8 +18,9 @@ const WITHOUT_APPROVE = new Set(["MIDI Blocked"]);
 export function createDomNotifier(doc: Document): RuntimeNotification.Notifier {
   const stack = doc.createElement("div");
   stack.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:10000;display:flex;flex-direction:column;font:14px system-ui";
-  doc.body.append(stack);
+  (doc.body ?? doc.documentElement).append(stack);
   const open = new Map<string, Promise<boolean>>();
+  const showing = new Set<string>();
 
   const bar = (headline: string | undefined, message: string, buttons: Array<[string, () => void]>): HTMLElement => {
     const element = doc.createElement("div");
@@ -42,7 +46,13 @@ export function createDomNotifier(doc: Document): RuntimeNotification.Notifier {
       if (abortSignal?.aborted) return Promise.resolve(false);
       const key = `${headline ?? ""}\n${message}`;
       const pending = open.get(key);
-      if (pending !== undefined) return pending;
+      if (pending !== undefined) {
+        // share the open question's answer, but honour this caller's own abort
+        return new Promise<boolean>((resolve) => {
+          pending.then(resolve);
+          abortSignal?.addEventListener("abort", () => resolve(false), { once: true });
+        });
+      }
       const asked = new Promise<boolean>((resolve) => {
         const answer = (value: boolean) => {
           abortSignal?.removeEventListener("abort", onAbort);
@@ -62,15 +72,36 @@ export function createDomNotifier(doc: Document): RuntimeNotification.Notifier {
       open.set(key, asked);
       return asked;
     },
-    info: ({ headline, message, okText }) => {
-      const element = bar(headline, message, [[okText ?? "OK", () => element.remove()]]);
+    info: ({ headline, message, okText, abortSignal }) => {
+      const key = `${headline ?? ""}\n${message}`;
+      if (showing.has(key) || abortSignal?.aborted) return Promise.resolve();
+      showing.add(key);
+      const close = () => { showing.delete(key); element.remove(); };
+      const element = bar(headline, message, [[okText ?? "OK", close]]);
+      abortSignal?.addEventListener("abort", close, { once: true });
       return Promise.resolve();
     },
     notify: ({ message }) => {
+      if (showing.has(message)) return;
+      showing.add(message);
       const element = bar(undefined, message, []);
-      setTimeout(() => element.remove(), 6000);
+      setTimeout(() => { showing.delete(message); element.remove(); }, 6000);
     },
-    progress: ({ headline }) => ({ set message(_: string) {}, terminate: () => console.debug(`${headline}: done`) }),
+    progress: ({ headline, message, progress, cancel }) => {
+      let text = message ?? "";
+      let percent = "";
+      const element = bar(headline, text, cancel === undefined ? [] : [["Cancel", () => cancel()]]);
+      const label = element.querySelector("span")!;
+      const render = () => { label.textContent = `${headline}. ${text}${percent}`; };
+      const subscription = progress?.catchupAndSubscribe(value => {
+        percent = ` ${Math.round(value.getValue() * 100)}%`;
+        render();
+      });
+      return {
+        set message(value: string) { text = value; render(); },
+        terminate: () => { subscription?.terminate(); element.remove(); },
+      };
+    },
   };
 }
 

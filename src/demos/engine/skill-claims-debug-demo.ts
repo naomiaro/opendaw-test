@@ -15,7 +15,7 @@ import {
   TransientMarkerBox, WerkstattDeviceBox, WerkstattParameterBox,
 } from "@opendaw/studio-boxes";
 import {
-  AudioContentFactory, EffectFactories, MidiDevices, OfflineEngineRenderer, type CaptureAudio, type Project,
+  AudioContentFactory, EffectFactories, MidiDevices, OfflineEngineRenderer, SampleStorage, type CaptureAudio, type Project,
 } from "@opendaw/studio-core";
 import WorkersUrl from "@opendaw/studio-core/workers-main.js?worker&url";
 import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
@@ -115,7 +115,7 @@ const fileFor = (buffer: AudioBuffer, name: string): { box: AudioFileBox; sample
     file.fileName.setValue(name);
     file.endInSeconds.setValue(buffer.duration);
   });
-  const sample: Sample = { uuid: UUID.toString(uuid), name, bpm: 120, duration: buffer.duration, sample_rate: rate, origin: "import" };
+  const sample: Sample = { uuid: UUID.toString(uuid), name, bpm: 120, duration: buffer.duration, sample_rate: buffer.sampleRate, origin: "import" };
   return { box, sample };
 };
 
@@ -128,8 +128,8 @@ const removeMasterMaximizer = (copy: Project): number => {
   copy.editing.modify(() => maximizers.forEach(box => box.delete()));
   return maximizers.length;
 };
-/** Renders `frames` from position 0 on a copy with only `keep` audible and no master Maximizer. */
-const renderOnly = async (keep: AudioUnitBox, frames: number, mutate?: (copy: Project) => void): Promise<Float32Array[]> => {
+/** Renders `frames` from `start` (default 0) on a copy with only `keep` audible and no master Maximizer. */
+const renderOnly = async (keep: AudioUnitBox, frames: number, mutate?: (copy: Project) => void, start: number = 0): Promise<Float32Array[]> => {
   const copy = project.copy();
   try {
     copy.editing.modify(() => {
@@ -142,7 +142,7 @@ const renderOnly = async (keep: AudioUnitBox, frames: number, mutate?: (copy: Pr
     mutate?.(copy);
     const renderer = await OfflineEngineRenderer.create(copy, Option.None, rate);
     try {
-      renderer.setPosition(0);
+      renderer.setPosition(start);
       await withDeadline(renderer.play().then(() => renderer.waitForLoading()), 30_000, "loading");
       const channels = await withDeadline(renderer.step(frames), 30_000, "step");
       if (channels.length !== renderer.numberOfChannels || channels[0].length !== frames) throw new Error("bad render shape");
@@ -720,6 +720,197 @@ async function midiPermissionRefused(): Promise<RowResult> {
   return { verdict: blocked(notAllowed) && blocked(security) && control.bar === null ? "holds" : "refuted", figures };
 }
 
+/** Records one take with the loop off and returns its loader, taken from the sample manager WHILE it records (a
+ *  failed save removes it from the manager afterwards). Waits for a terminal state, discarding the
+ *  "Recording Not Saved" offer if one shows. */
+async function recordHoldingLoader(ms: number): Promise<{ loader: SampleLoader; early: string[]; offerSeen: boolean } | string> {
+  const { audioUnitBox } = addInstrument("Tape");
+  const capture = tapeCapture(audioUnitBox);
+  capture.armed.setValue(true);
+  await sleep(500);
+  if (!capture.armed.getValue()) return "no-input";
+  project.editing.modify(() => project.timelineBox.loopArea.enabled.setValue(false));
+  project.engine.setPosition(0);
+  project.startRecording(false);
+  const startBy = performance.now() + 5000;
+  while (!project.engine.isRecording.getValue() && performance.now() < startBy) await sleep(20);
+  if (!project.engine.isRecording.getValue()) return "did-not-start";
+  const unit = project.boxAdapters.adapterFor(audioUnitBox, AudioUnitBoxAdapter);
+  let loader: SampleLoader | null = null;
+  const early: string[] = [];
+  const end = performance.now() + ms;
+  while (performance.now() < end) {
+    if (loader === null) {
+      const region = unit.tracks.values().flatMap(track => [...track.regions.adapters.values()]).filter(r => r.isAudioRegion())[0];
+      const file = region?.box.file.targetVertex;
+      if (file !== undefined && file.nonEmpty()) {
+        loader = project.sampleManager.getOrCreate(file.unwrap().box.address.uuid);
+        loader.subscribe(next => early.push(next.type));
+      }
+    }
+    await sleep(50);
+  }
+  project.stopRecording();
+  let offerSeen = false;
+  const doneBy = performance.now() + 15_000;
+  while (loader !== null && performance.now() < doneBy) {
+    for (const bar of noticeBars()) {
+      if (bar.textContent?.includes("Recording Not Saved")) offerSeen = true;
+      Array.from(bar.querySelectorAll("button")).find(button => button.textContent === "Discard")?.click();
+    }
+    const type = loader.state.type;
+    if ((type === "loaded" || type === "error") && (type === "loaded" || offerSeen)) break;
+    await sleep(50);
+  }
+  await sleep(300);
+  for (const bar of noticeBars()) Array.from(bar.querySelectorAll("button")).find(button => button.textContent === "Discard")?.click();
+  project.engine.stop(true);
+  capture.armed.setValue(false);
+  if (loader === null) return "no-loader";
+  return { loader, early, offerSeen };
+}
+
+/** Subscribes to a loader whose state is already terminal and races SampleLoader.loaded against a 5 s deadline. */
+async function lateSubscriber(loader: SampleLoader) {
+  const calls: string[] = [];
+  let threw = "no";
+  let sub: { terminate(): void } | null = null;
+  try { sub = loader.subscribe(next => calls.push(next.type)); } catch (error) { threw = String(error); }
+  const syncCalls = calls.length;
+  const t0 = performance.now();
+  const outcome = await Promise.race([
+    Promise.resolve().then(() => SampleLoader.loaded(loader)).then(() => "resolved", (error: unknown) => `rejected(${error instanceof Error ? error.message : String(error)})`),
+    sleep(5000).then(() => "timeout"),
+  ]);
+  const ms = performance.now() - t0;
+  sub?.terminate();
+  return { syncCalls, calls: [...calls], outcome, ms, threw,
+    text: `subscribe threw ${threw}, sync callbacks ${syncCalls}, callbacks within 5 s ${calls.length} [${calls.join(",")}], loaded() ${outcome} after ${ms.toFixed(0)} ms` };
+}
+
+/** 14. A RecordingWorklet replays only "loaded" to a late subscriber; an errored one never calls it back. */
+async function recordingLoaderLateSubscriber(): Promise<RowResult> {
+  const originalSave = SampleStorage.prototype.save;
+  let saveCalls = 0;
+  SampleStorage.prototype.save = async function () { saveCalls++; throw new Error("probe: storage write refused"); };
+  let failed: Awaited<ReturnType<typeof recordHoldingLoader>>;
+  try { failed = await recordHoldingLoader(1500); }
+  finally { SampleStorage.prototype.save = originalSave; }
+  if (typeof failed === "string") return { verdict: "inconclusive", figures: `failure take: ${failed}` };
+  const failedState = failed.loader.state;
+  const failedLate = failedState.type === "error" ? await lateSubscriber(failed.loader) : null;
+  const control = await recordHoldingLoader(1500);
+  if (typeof control === "string") return { verdict: "inconclusive", figures: `control take: ${control}` };
+  const controlState = control.loader.state.type;
+  const controlLate = controlState === "loaded" ? await lateSubscriber(control.loader) : null;
+  const figures = `failure (SampleStorage.save patched to throw, ${saveCalls} call(s)): loader ${String(failed.loader)}, state ${failedState.type}` +
+    `${failedState.type === "error" ? ` "${failedState.reason}"` : ""}, early subscriber saw [${failed.early.join(",")}], ` +
+    `"Recording Not Saved" offer ${failed.offerSeen}; late: ${failedLate?.text ?? "-"}. ` +
+    `Control: loader ${String(control.loader)}, state ${controlState}, early subscriber saw [${control.early.join(",")}]; late: ${controlLate?.text ?? "-"}`;
+  if (controlLate === null || controlLate.syncCalls < 1 || controlLate.outcome !== "resolved" || controlLate.ms > 100) {
+    return { verdict: "inconclusive", figures: figures + " (control: a late subscriber to a loaded take was not called back at once)" };
+  }
+  if (failedLate === null) return { verdict: "inconclusive", figures: figures + " (the failure was not provoked)" };
+  const holds = failedLate.threw === "no" && failedLate.calls.length === 0 && failedLate.outcome === "timeout";
+  return { verdict: holds ? "holds" : "refuted", figures };
+}
+
+/** 15. The native (NoStretch) read is seated at region entry, a loop wrap and a jump, then runs at sourceRate/engineRate. */
+async function readPositionSeating(): Promise<RowResult> {
+  const fileRate = rate === 48000 ? 44100 : 48000;
+  const seconds = 10;
+  // Left: a ramp 0.9·i/N; right: 0.5. Linear interpolation reads a ramp exactly, and L/R cancels every gain and
+  // fade the engine applies to both channels alike, so the read frame is (L/R)·(0.5/0.9)·N at every output sample.
+  const makeRamp = (sr: number) => {
+    const n = Math.round(seconds * sr);
+    const buffer = audioContext.createBuffer(2, n, sr);
+    const left = buffer.getChannelData(0), right = buffer.getChannelData(1);
+    for (let i = 0; i < n; i++) { left[i] = 0.9 * i / n; right[i] = 0.5; }
+    return buffer;
+  };
+  const readFrame = (channels: Float32Array[], n: number, frames: number) =>
+    Math.abs(channels[1][n]) < 0.05 ? NaN : (channels[0][n] / channels[1][n]) * (0.5 / 0.9) * frames;
+  const a = addInstrument("Tape"), b = addInstrument("Tape"), c = addInstrument("Tape");
+  const nFile = Math.round(seconds * fileRate), nSame = Math.round(seconds * rate);
+  const loopOffsetSeconds = 0.5, loopSeconds = 2;
+  project.editing.modify(() => {
+    const off = fileFor(makeRamp(fileRate), "ramp-off-rate");
+    AudioContentFactory.createNotStretchedRegion({ boxGraph: project.boxGraph, targetTrack: a.trackBox, audioFileBox: off.box, sample: off.sample, position: 0 });
+    const same = fileFor(makeRamp(rate), "ramp-same-rate");
+    AudioContentFactory.createNotStretchedRegion({ boxGraph: project.boxGraph, targetTrack: b.trackBox, audioFileBox: same.box, sample: same.sample, position: 0 });
+    const looped = fileFor(makeRamp(fileRate), "ramp-looped");
+    const region = AudioContentFactory.createNotStretchedRegion({ boxGraph: project.boxGraph, targetTrack: c.trackBox, audioFileBox: looped.box, sample: looped.sample, position: 0 });
+    region.duration.setValue(6);
+    region.loopDuration.setValue(loopSeconds);
+    region.loopOffset.setValue(PPQN.Bar / 4); // PPQN in both time bases: 1 beat = 0.5 s at 120 bpm
+  });
+  const r = fileRate / rate;
+  /** max |measured − expected| over [from, to) (valid samples only) and the values at the ends. */
+  const errors = (channels: Float32Array[], frames: number, from: number, to: number, expected: (n: number) => number) => {
+    let max = 0, first = NaN, last = NaN, skipped = 0;
+    for (let n = from; n < to; n++) {
+      const measured = readFrame(channels, n, frames);
+      if (Number.isNaN(measured)) { skipped++; continue; }
+      const err = measured - expected(n);
+      if (Number.isNaN(first)) first = err;
+      last = err;
+      max = Math.max(max, Math.abs(err));
+    }
+    return { max, first, last, skipped };
+  };
+  // (a) + control: 8.5 s from position 0
+  const long = Math.round(8.5 * rate);
+  const offRender = await renderOnly(a.audioUnitBox, long);
+  const sameRender = await renderOnly(b.audioUnitBox, long);
+  const n0 = Math.round(0.1 * rate), n1 = Math.round(8.0 * rate);
+  const slope = (channels: Float32Array[], frames: number) => (readFrame(channels, n1, frames) - readFrame(channels, n0, frames)) / (n1 - n0);
+  const offErr = errors(offRender, nFile, 0, n1 + 1, n => n * r);
+  const sameErr = errors(sameRender, nSame, 0, n1 + 1, n => n);
+  const offSlope = slope(offRender, nFile), sameSlope = slope(sameRender, nSame);
+  // (b) entry mid-region: render from 1 bar (2 s) in
+  const entry = await renderOnly(a.audioUnitBox, Math.round(0.5 * rate), undefined, PPQN.Bar);
+  const entryErr = errors(entry, nFile, 0, Math.round(0.5 * rate), n => 2 * fileRate + n * r);
+  let entryFirstValid = -1;
+  for (let n = 0; n < entry[0].length; n++) if (!Number.isNaN(readFrame(entry, n, nFile))) { entryFirstValid = n; break; }
+  let entryFade = 0;
+  while (entryFade < entry[1].length && entry[1][entryFade] < 0.4999) entryFade++;
+  // (c) loop wrap: content window is [0, 2 s) of the file, entered at 0.5 s (loopOffset); wraps at 1.5 s and 3.5 s
+  const loopRender = await renderOnly(c.audioUnitBox, Math.round(4 * rate));
+  const wraps: number[] = [];
+  let previous = readFrame(loopRender, 0, nFile);
+  for (let n = 1; n < loopRender[0].length; n++) {
+    const now = readFrame(loopRender, n, nFile);
+    if (now < previous - 1000) wraps.push(n);
+    if (!Number.isNaN(now)) previous = now;
+  }
+  const wrapExpected = [Math.round((loopSeconds - loopOffsetSeconds) * rate), Math.round((2 * loopSeconds - loopOffsetSeconds) * rate)];
+  const loopExpected = (n: number) => {
+    const t = n / rate;
+    if (t < loopSeconds - loopOffsetSeconds) return loopOffsetSeconds * fileRate + n * r;
+    const k = Math.floor((t - (loopSeconds - loopOffsetSeconds)) / loopSeconds);
+    return (n - Math.round((loopSeconds - loopOffsetSeconds + k * loopSeconds) * rate)) * r;
+  };
+  let loopFirstValid = 0;
+  while (loopFirstValid < loopRender[0].length && Number.isNaN(readFrame(loopRender, loopFirstValid, nFile))) loopFirstValid++;
+  let loopDeclick = 0;
+  while (loopDeclick < loopRender[1].length && loopRender[1][loopDeclick] < 0.4999) loopDeclick++;
+  const loopErr = errors(loopRender, nFile, 0, loopRender[0].length, loopExpected);
+  const afterWrap = wraps.map(n => [0, 1, 2].map(k => readFrame(loopRender, n + k, nFile).toFixed(3)).join("/"));
+  const fx = (x: number) => x.toFixed(4);
+  const figures = `render ${rate} Hz, file ${fileRate} Hz (ratio ${r.toFixed(6)}). ` +
+    `(a) 8 s from 0: read rate ${offSlope.toFixed(7)} (expected ${r.toFixed(7)}), error vs n·ratio first ${fx(offErr.first)} / at 8 s ${fx(offErr.last)} / max ${fx(offErr.max)} frames; ` +
+    `control same-rate file: rate ${sameSlope.toFixed(7)}, max error ${fx(sameErr.max)} frames. ` +
+    `(b) render started at 2 s inside the region: first valid sample ${entryFirstValid} reads ${readFrame(entry, entryFirstValid, nFile).toFixed(3)} (expected ${(2 * fileRate + entryFirstValid * r).toFixed(3)}), ` +
+    `max error over 0.5 s ${fx(entryErr.max)} frames, jump fade-in ${entryFade} samples (${(entryFade / rate * 1000).toFixed(2)} ms). ` +
+    `(c) loop 2 s, loopOffset 0.5 s: entry: first valid sample ${loopFirstValid} reads ${readFrame(loopRender, loopFirstValid, nFile).toFixed(3)} (expected ${(loopOffsetSeconds * fileRate + loopFirstValid * r).toFixed(3)}), region-start declick ${loopDeclick} samples; ` +
+    `wraps at samples ${wraps.join(",")} (expected ${wrapExpected.join(",")}), read just after each wrap ${afterWrap.join(" | ")} (expected 0/${r.toFixed(3)}/${(2 * r).toFixed(3)}), ` +
+    `max error over 4 s ${fx(loopErr.max)} frames`;
+  if (Math.abs(sameSlope - 1) > 1e-5 || sameErr.max > 0.5) return { verdict: "inconclusive", figures: figures + " (control: the same-rate read did not decode as n)" };
+  const holds = Math.abs(offSlope / r - 1) < 1e-5 && offErr.max < 0.5 && entryErr.max < 0.5
+    && wraps.length === 2 && wraps.every((n, i) => Math.abs(n - wrapExpected[i]) <= 1) && loopErr.max < 0.5;
+  return { verdict: holds ? "holds" : "refuted", figures };
+}
+
 // Order: the two rows that need a never-started transport / a suspended context come first.
 const ROWS: readonly Row[] = [
   { id: "modulation-before-play", run: modulationBeforePlay },
@@ -735,6 +926,8 @@ const ROWS: readonly Row[] = [
   { id: "adapter-subscribe-follows-engine", run: adapterSubscribeFollowsEngine },
   { id: "automation-mode-unread", run: automationModeUnread },
   { id: "midi-permission-refused", run: midiPermissionRefused },
+  { id: "recording-loader-late-subscriber", run: recordingLoaderLateSubscriber },
+  { id: "read-position-seating", run: readPositionSeating },
 ];
 
 const param = new URLSearchParams(location.search).get("row") ?? "all";

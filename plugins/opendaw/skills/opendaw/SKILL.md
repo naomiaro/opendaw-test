@@ -47,14 +47,15 @@ simple. Booting a page? Start from `templates/bootstrap.ts`, not from scratch.
 ## The rules that fail silently
 
 1. **Start the frame loop.** Call `AnimationFrame.start(window)` (`@opendaw/lib-dom`) once at boot. The SDK
-   never does, and the engine's main-thread view (`engine.position`, `isPlaying`, `isRecording`, take
-   finalization) only advances on frames: without it audio plays and every observable stands still.
+   never does, and the engine's main-thread view (`engine.position`, `isPlaying`, `isRecording`, meters) only
+   advances on frames: without it audio plays and every observable stands still. (Recording itself does not need
+   frames.)
 2. **`Option` is always truthy.** `if (!opt)`, `opt?.x` and `opt ?? y` never see `Option.None`. Use
    `isEmpty()` / `nonEmpty()` / `unwrap()`. `findBox`, `targetVertex`, `optFile`, `peaks`, effect chains and
    `editing.modify(...)` all return Options.
 3. **Every box write goes inside `project.editing.modify(() => …)`**, synchronously. It returns `Option<R>` of
-   the callback's value. An early `return` still commits; only a `throw` rolls back. One `modify` is one undo step;
-   `editing.append` adds a second commit to the same step. Never call `modify` inside `editing.subscribe`.
+   the callback's value. An early `return` still commits; only a `throw` rolls back. One `modify` is one undo step
+   (`modify(fn, false)` instead joins the next marked one); `editing.append` adds a second commit to the same step. Never call `modify` inside `editing.subscribe`.
 4. **What waits for the commit.** An adapter's collection does not list boxes created in the running transaction
    (even via the adapter's own `createEvent`), and `project.captureDevices.get(uuid)` does not know a new capture
    yet. Create in `modify`, then edit in `append` (same undo step) or a second transaction. Constructor-set

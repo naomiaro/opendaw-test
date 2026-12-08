@@ -52,6 +52,17 @@ describe("editing.modify(fn, false) and editing.mark()", () => {
   });
 });
 
+describe("undo() with unmarked writes pending", () => {
+  it("seals them as a step first, so one undo reverts only them", () => {
+    const { skeleton, editing } = world();
+    const bpm = skeleton.mandatoryBoxes.timelineBox.bpm;
+    editing.modify(() => bpm.setValue(100));
+    editing.modify(() => bpm.setValue(101), false);
+    expect(editing.undo()).toBe(true);
+    expect(bpm.getValue()).toBe(100);
+  });
+});
+
 describe("InputLatency.resolve", () => {
   it("inherits at or below -2, doubles the output latency at -1, clamps other negatives to 0", () => {
     expect(InputLatency.resolve(-2, 0.01, 0.03)).toBe(0.01);

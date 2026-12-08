@@ -242,7 +242,8 @@ API: `.isEmpty()`, `.nonEmpty()`, `.unwrap()`, `.unwrapOrNull()`, `.unwrapOrUnde
   terminal states ("loaded" and "error"; `RecordingWorklet`, the loader of a recording, replays only
   "loaded"), so a one-shot `sub.terminate()` inside the callback would hit the `const sub`
   binding while it is in the TDZ. `SampleLoader.loaded(loader)` (`@opendaw/studio-adapters`) is the
-  promise form: resolves on "loaded", rejects on "error" (read from the code,
+  promise form: resolves on "loaded", rejects on "error" (late subscriber to a failed recording measured:
+  `skill-claims-debug-demo.html?row=recording-loader-late-subscriber`; read from the code,
   `packages/studio/adapters/src/sample/SampleLoader.ts`). Use the adapter layer + CanvasPainter to avoid
   subscribing entirely when possible.
 

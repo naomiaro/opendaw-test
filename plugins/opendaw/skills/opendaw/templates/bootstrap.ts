@@ -9,10 +9,11 @@
 import { AnimationFrame } from "@opendaw/lib-dom";
 import { AudioData } from "@opendaw/lib-dsp";
 import { RuntimeNotifier, UUID } from "@opendaw/lib-std";
+import { installRuntimeNotifier } from "./runtimeNotifier";
 import { BpmDetector, type SampleMetaData } from "@opendaw/studio-adapters";
 import {
   AudioWorklets, GlobalSampleLoaderManager, GlobalSoundfontLoaderManager, Project, SampleService, Workers,
-  type SampleProvider, type SoundfontProvider, type SoundfontService,
+  type EngineWorklet, type SampleProvider, type SoundfontProvider, type SoundfontService,
 } from "@opendaw/studio-core";
 import { WasmEngine } from "@opendaw/studio-core-wasm";
 
@@ -30,15 +31,24 @@ export interface OpenDawUrls {
   wasmBase: string;
 }
 
+/** Rejects after `ms` with a message that names what did not answer. The SDK's boot promises never reject on
+ *  their own (a wrong URL or a processor error leaves them pending), so every boot await gets one. */
+function deadline(ms: number, what: string): Promise<never> {
+  return new Promise((_, reject) => setTimeout(() => reject(new Error(`${what}: no answer in ${ms / 1000} s`)), ms));
+}
+
 let installation: Promise<void> | null = null;
 
-/** Once per page: the SDK asserts on a second Workers.install. */
+/** Once per page: the SDK asserts on a second Workers.install, so a failed install needs a page reload. */
 export function installOpenDaw(urls: OpenDawUrls): Promise<void> {
   installation ??= (async () => {
     // The SDK never starts the frame loop; without it the engine's main-thread view (position, isPlaying,
-    // isRecording, recording finalization) never updates.
+    // isRecording, meters) never updates.
     AnimationFrame.start(window);
-    await Workers.install(urls.workers);
+    // Workers.install resolves on the worker's "ready" and never rejects: a wrong URL, an HTML fallback page or
+    // a COEP-blocked script leaves it pending.
+    await Promise.race([Workers.install(urls.workers),
+      deadline(15_000, `the SDK worker did not start from ${urls.workers} (reload the page after fixing it)`)]);
     AudioWorklets.install(urls.worklets);
     WasmEngine.install({ processorUrl: urls.wasmProcessor, offlineWorkerUrl: urls.wasmOfflineWorker, wasmUrl: urls.wasmBase });
   })();
@@ -79,30 +89,48 @@ export interface CreateProjectOptions {
   /** Leave unset to take the output device's rate (a forced rate is resampled by the browser) */
   sampleRate?: number;
   bpm?: number;
+  /** After an engine crash the SDK starts a new worklet: the node returned earlier is dead from then on. */
+  onEngineRestart?: (engineNode: EngineWorklet) => void;
 }
 
 export interface CreatedProject {
   project: Project;
   audioContext: AudioContext;
   /** The engine's AudioWorkletNode, already connected (output 0) to the destination. Tap output 0 to meter. */
-  engineNode: AudioWorkletNode;
+  engineNode: EngineWorklet;
+}
+
+/** One engine context per page: WasmEngine registers its processor on the first context only, so a second
+ *  AudioContext would have no engine. Every project of the page shares this one. */
+let engineContext: Promise<{ audioContext: AudioContext; audioWorklets: AudioWorklets }> | null = null;
+
+function contextFor(options: CreateProjectOptions) {
+  engineContext ??= (async () => {
+    const audioContext = new AudioContext(options.sampleRate === undefined
+      ? { latencyHint: 0 } : { latencyHint: 0, sampleRate: options.sampleRate });
+    try {
+      const audioWorklets = await Promise.race([AudioWorklets.createFor(audioContext), deadline(15_000, "worklet processors")]);
+      if (!await WasmEngine.ensureReady(audioContext)) {
+        throw new Error(`the WASM engine did not load: check ${options.urls.wasmProcessor} and ` +
+          `${options.urls.wasmBase}/wasm/engine.wasm (served as application/wasm), and the console's "WASM engine unavailable" warning`);
+      }
+      return { audioContext, audioWorklets };
+    } catch (error) {
+      await audioContext.close().catch(() => {});
+      engineContext = null;
+      throw error;
+    }
+  })();
+  return engineContext;
 }
 
 export async function createProject(options: CreateProjectOptions): Promise<CreatedProject> {
   if (!crossOriginIsolated) throw new Error("page is not cross-origin isolated: serve it with COOP same-origin + COEP require-corp");
+  // Without a notifier every SDK approve() answers yes and info()/notify() vanish. Install your own UI before
+  // this point to replace the template's.
+  if (!RuntimeNotifier.installed) installRuntimeNotifier(window);
   await installOpenDaw(options.urls);
-  if (!RuntimeNotifier.installed) {
-    // Without a notifier every SDK approve() answers yes and info()/notify() vanish. Install your own UI
-    // (templates/runtimeNotifier.ts) before this point; this only logs that none was installed.
-    console.warn("no RuntimeNotifier installed: SDK questions are answered yes");
-  }
-  const audioContext = new AudioContext(options.sampleRate === undefined
-    ? { latencyHint: 0 } : { latencyHint: 0, sampleRate: options.sampleRate });
-  const audioWorklets = await AudioWorklets.createFor(audioContext);
-  if (!await WasmEngine.ensureReady(audioContext)) {
-    await audioContext.close();
-    throw new Error(`the WASM engine did not load from ${options.urls.wasmBase}/wasm/ (it is the SDK's only engine)`);
-  }
+  const { audioContext, audioWorklets } = await contextFor(options);
   const project = Project.new({
     audioContext,
     audioWorklets,
@@ -111,17 +139,46 @@ export async function createProject(options: CreateProjectOptions): Promise<Crea
     sampleService: new SampleService(audioContext, BpmDetector.Unknown),
     soundfontService: soundfontServiceGuard,
   });
-  if (options.bpm !== undefined) {
-    const bpm = options.bpm;
-    project.editing.modify(() => project.timelineBox.bpm.setValue(bpm));
+  try {
+    if (options.bpm !== undefined) {
+      const bpm = options.bpm;
+      project.editing.modify(() => project.timelineBox.bpm.setValue(bpm));
+    }
+    // Without failedToStart a processor error before ready is only logged and the SDK restarts the worklet,
+    // while engine.isReady() waits forever on the first one.
+    let failed: (reason: unknown) => void = () => {};
+    const failure = new Promise<never>((_, reject) => { failed = reject; });
+    const engineNode = project.startAudioWorklet({
+      unload: async () => {},
+      load: worklet => options.onEngineRestart?.(worklet),
+      failedToStart: event => failed(new Error(`the engine failed to start: ${String((event as ErrorEvent).message ?? event)}`)),
+    }); // connects output 0 (main mix) to the destination
+    await Promise.race([project.engine.isReady(), failure, deadline(30_000, "the engine")]);
+    return { project, audioContext, engineNode };
+  } catch (error) {
+    project.terminate();
+    throw error;
   }
-  const engineNode = project.startAudioWorklet(); // connects output 0 (main mix) to the destination
-  await project.engine.isReady();
-  return { project, audioContext, engineNode };
 }
 
-/** Start the transport from a user gesture. engine.play() on a suspended context is lost without an error. */
+/** Start the transport from a user gesture. engine.play() on a suspended context is lost without an error,
+ *  and resume() can resolve before the context runs (iOS Safari): wait for "running", or throw. */
 export async function play(project: Project, audioContext: AudioContext): Promise<void> {
   if (audioContext.state !== "running") await audioContext.resume();
+  if (audioContext.state !== "running") {
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        audioContext.removeEventListener("statechange", onChange);
+        reject(new Error("the AudioContext did not start: tap Play again"));
+      }, 2_000);
+      const onChange = () => {
+        if (audioContext.state !== "running") return;
+        clearTimeout(timer);
+        audioContext.removeEventListener("statechange", onChange);
+        resolve();
+      };
+      audioContext.addEventListener("statechange", onChange);
+    });
+  }
   project.engine.play();
 }

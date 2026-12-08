@@ -45,10 +45,9 @@ Adapter reads: `isPlayModeNoStretch`, `asPlayModePitchStretch`, `asPlayModeTimeS
   segment is replayed when stretched.
 - `AudioSignalsmithBoxAdapter.transpose` (semitones) and `.cents` (`transpose × 100`) are NOT clamped;
   clamp to ±24 st yourself (upstream: packages/studio/adapters/src/audio/AudioSignalsmithBoxAdapter.ts).
-- TimeStretch at rate 1.0 plays transient-bounded segments; do not assume it equals the source for every signal.
-  (measured: a steady sine with four transients at rate 1 rendered bit-identical to NoStretch; with fewer than two
-  transients it is the plain reader, bit-identical and ignoring `playbackRate`.) For a sample-accurate A/B baseline
-  use NoStretch.
+- TimeStretch at rate 1.0 plays transient-bounded segments. Measured: a steady sine with four transients rendered
+  bit-identical to NoStretch. Material whose segments the transient play mode (Pingpong by default) would reorder
+  may differ (read from the code; not provoked). For a sample-accurate A/B baseline use NoStretch.
 - Signalsmith with an identity warp map and transpose 0 places a transient on its frame. With any stretch or
   transpose a short event is smeared across the stretcher's 4096-frame block (a 2 ms burst comes out up to
   ~32 ms wide, its centre up to ~18 ms from the warp map). Never time a single transient off a Signalsmith
@@ -122,8 +121,7 @@ project.editing.modify(() => {
 
 `TransientMarkerBox` lives on the **file** (`owner` → `audioFileBox.transientMarkers`, `position` in
 seconds), not on the region. With fewer than two, the engine does not run the granular stretcher for that
-region; it falls back to the plain varispeed reader, so the region does not get the independent pitch you
-asked for (upstream crate: crates/engine/src/audio_region_player.rs, the `transients.len() >= 2` branch).
+region: it plays as NoStretch, bit-identical, with `playbackRate` ignored (measured; upstream crate: crates/engine/src/audio_region_player.rs, the `transients.len() >= 2` branch).
 Detect with `Workers.Transients.detect(audioData): Promise<number[]>` (`@opendaw/studio-core`, worker,
 needs `Workers.install` first) or `TransientDetector.detect(audioData): number[]` (`@opendaw/lib-dsp`, main
 thread). Check the count yourself: detection can return fewer than two.
