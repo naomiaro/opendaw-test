@@ -18,18 +18,21 @@ export const FADE_PULSES = PPQN.Quarter;
 export const FADE_SECONDS = 0.5;
 export const SOURCE_PULSES = 2 * PPQN.Bar;
 
-export type FadeRowId = "direct" | "cut-then-fade" | "cut-and-fade" | "copy-then-fade";
+export type FadeRowId = "direct" | "cut-then-fade" | "cut-and-fade" | "copy-then-fade" | "cut-no-fade";
 
 export interface FadeRow {
   id: FadeRowId;
   label: string;
+  /** The verdict this row must read: every fade row "applied", the no-fade control "not-applied". */
+  expect: FadeStatus;
 }
 
 export const FADE_ROWS: readonly FadeRow[] = [
-  { id: "direct", label: "control: two regions built directly, the right one created with its fade-in" },
-  { id: "cut-then-fade", label: "RegionEditing.cut in one transaction, the fade-in on the right region in a second" },
-  { id: "cut-and-fade", label: "RegionEditing.cut and the fade-in on the right region in the same transaction" },
-  { id: "copy-then-fade", label: "copyTo() in one transaction, the fade-in on the copy in a second" },
+  { id: "direct", label: "control: two regions built directly, the right one created with its fade-in", expect: "applied" },
+  { id: "cut-then-fade", label: "RegionEditing.cut in one transaction, the fade-in on the right region in a second", expect: "applied" },
+  { id: "cut-and-fade", label: "RegionEditing.cut and the fade-in on the right region in the same transaction", expect: "applied" },
+  { id: "copy-then-fade", label: "copyTo() in one transaction, the fade-in on the copy in a second", expect: "applied" },
+  { id: "cut-no-fade", label: "control: RegionEditing.cut and no fade-in, so the reader must see none", expect: "not-applied" },
 ];
 
 export type FadeStatus = "applied" | "not-applied" | "investigate" | "unreadable";

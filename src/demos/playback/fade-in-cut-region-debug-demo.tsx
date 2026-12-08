@@ -50,6 +50,7 @@ interface Built {
 
 interface RowRecord extends FadeVerdict {
   id: string;
+  expect: FadeRow["expect"];
 }
 
 async function build(localAudioBuffers: Map<string, AudioBuffer>, onStatus: (s: string) => void): Promise<Built> {
@@ -144,6 +145,11 @@ function layOut(b: Built, row: FadeRow): void {
       project.editing.modify(() => setFadeIn(RegionEditing.cut(regionAdapter(project, whole), SPLIT_PULSES, true).unwrap("cut made no region")));
       return;
     }
+    case "cut-no-fade": {
+      const [whole] = replaceRegions(b, [{ position: 0, duration: SOURCE_PULSES, loopOffset: 0, fadeIn: 0 }]);
+      project.editing.modify(() => { RegionEditing.cut(regionAdapter(project, whole), SPLIT_PULSES, true).unwrap("cut made no region"); });
+      return;
+    }
     case "copy-then-fade": {
       const [left] = replaceRegions(b, [{ position: 0, duration: SPLIT_PULSES, loopOffset: 0, fadeIn: 0 }]);
       const copy = project.editing
@@ -198,14 +204,16 @@ const App: React.FC = () => {
       setStatus(`Rendering: ${row.label}`);
       layOut(b, row);
       const written = fadeInOnRight(b);
-      if (written !== FADE_PULSES) throw new Error(`${row.id}: the right region holds fade-in ${written}, not ${FADE_PULSES}`);
+      const wanted = row.expect === "applied" ? FADE_PULSES : 0;
+      if (written !== wanted) throw new Error(`${row.id}: the right region holds fade-in ${written}, not ${wanted}`);
       await awaitSampleLoaded(b.project, b.fileUuid);
       const { channels } = await renderOfflineSlice(b.project, 0, SOURCE_SECONDS, RATE);
-      out.push({ id: row.id, ...judgeFadeIn(channels[0], RATE) });
+      out.push({ id: row.id, expect: row.expect, ...judgeFadeIn(channels[0], RATE) });
       setRows([...out]);
     }
     console.log("[fade-in-cut-region] " + JSON.stringify({ sdk: OPENDAW_SDK_VERSION, rate: RATE, rows: out }));
-    setStatus("Done");
+    const off = out.filter((r) => r.status !== r.expect).map((r) => r.id);
+    setStatus(off.length === 0 ? `Done: every row as expected (${out.length})` : `Done: NOT as expected — ${off.join(", ")}`);
     setAuditState("done");
   }, []);
 
@@ -223,7 +231,7 @@ const App: React.FC = () => {
       .finally(() => setRunning(false));
   }, [built, running, runAudit]);
 
-  const color = (s: RowRecord["status"]): "green" | "amber" | "red" => (s === "applied" ? "green" : s === "investigate" ? "amber" : "red");
+  const color = (r: RowRecord): "green" | "amber" | "red" => (r.status === r.expect ? "green" : r.status === "investigate" ? "amber" : "red");
 
   return (
     <Theme appearance="dark" accentColor="orange" radius="medium">
@@ -237,7 +245,7 @@ const App: React.FC = () => {
           </Flex>
           <Text size="2" color="gray">
             A steady 440 Hz sine plays through one Tape. Each row leaves a region at 2 s with a one-beat (0.5 s) linear fade-in,
-            made a different way, renders offline and reads the level inside the fade against the level after it: a fade that
+            made a different way (plus one cut with no fade, which must read unfaded), renders offline and reads the level inside the fade against the level after it: a fade that
             applies reads about 0.08 early and 0.5 at its midpoint, one that does not reads about 1. Offline render at {RATE} Hz,{" "}
             {FADE_BPM} bpm, SDK {OPENDAW_SDK_VERSION}.
           </Text>
@@ -275,7 +283,7 @@ const App: React.FC = () => {
                           </Flex>
                         </Table.Cell>
                         <Table.Cell>
-                          {record === undefined ? <Badge color="gray">pending</Badge> : <Badge data-row={row.id} data-status={record.status} color={color(record.status)}>{record.status}</Badge>}
+                          {record === undefined ? <Badge color="gray">pending</Badge> : <Badge data-row={row.id} data-status={record.status} data-expect={row.expect} color={color(record)}>{record.status}</Badge>}
                         </Table.Cell>
                         <Table.Cell>{record?.figure ?? "—"}</Table.Cell>
                       </Table.Row>

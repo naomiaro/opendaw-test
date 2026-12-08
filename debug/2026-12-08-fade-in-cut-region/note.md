@@ -18,15 +18,19 @@ reads the RMS 30–50 ms into the fade (`early`) and at its midpoint, 240–260 
 page refuses to render a row whose right-hand region does not hold the fade-in in the box graph.
 
 Rows: `direct` (control: two regions built directly, the right one created with its fade), `cut-then-fade`,
-`cut-and-fade` (cut and fade in one transaction), `copy-then-fade`. Reader and verdict:
+`cut-and-fade` (cut and fade in one transaction), `copy-then-fade`, and `cut-no-fade` (control: a cut and no fade,
+which must read unfaded, so the engine itself shows the reader telling the two apart). Each row carries the
+verdict it must read; the status line names any row that does not. Reader and verdict:
 `src/lib/audit/fadeInCutRegion.ts`, tests beside it (a fade, no fade, a quarter-length fade, silence).
 
 ## Run — 2026-12-08, SDK 0.0.192, Playwright Chromium, offline
 
-| rate | direct | cut-then-fade | cut-and-fade | copy-then-fade |
-|---|---|---|---|---|
-| 48000 | applied (early 0.081, mid 0.504) | applied (same) | applied (same) | applied (same) |
-| 44100 | applied (early 0.081, mid 0.504) | applied (same) | applied (same) | applied (same) |
+| rate | direct | cut-then-fade | cut-and-fade | copy-then-fade | cut-no-fade |
+|---|---|---|---|---|---|
+| 48000 | applied (early 0.081, mid 0.504) | applied (same) | applied (same) | applied (same) | not-applied (early 1.003, mid 1.009) |
+| 44100 | applied (early 0.081, mid 0.504) | applied (same) | applied (same) | applied (same) | not-applied (early 1.003, mid 1.009) |
 
-Reference RMS 0.3536 on every row (0.5/√2). The four rows agree to every printed digit at each rate; the raw
+"Done: every row as expected (5)" at both rates.
+
+Reference RMS 0.3536 on every row (0.5/√2). The four fade rows agree to every printed digit at each rate; the raw
 values differ between the rates in the fifth decimal, so both are real renders.
