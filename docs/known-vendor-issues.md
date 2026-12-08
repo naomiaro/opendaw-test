@@ -754,7 +754,7 @@ by modified time): nothing new that reaches here.
 - **Where it bites here:** every demo that loads the bundled tracks; playback after a lock.
 - **Workaround:** `getAudioExtension()` in `src/lib/audioUtils.ts` picks m4a (AAC) on Apple devices by
   user-agent, not by feature detection; before `play()` check `audioContext.state` and wait for the
-  `statechange` event (root CLAUDE.md, "AudioContext Suspension").
+  `statechange` event (`plugins/opendaw/skills/opendaw/references/setup.md`, "AudioContext").
 - **Last checked:** 2026-10-22 (trackers read); never re-measured here, the Opus fallback is exercised on every Apple load.
 
 ### WebKit [259193](https://bugs.webkit.org/show_bug.cgi?id=259193) / [281978](https://bugs.webkit.org/show_bug.cgi?id=281978) — a mono microphone opened without echo cancellation arrives as two channels, the signal on the left only
@@ -883,8 +883,8 @@ by modified time): nothing new that reaches here.
 
 - **`AudioContext.setSinkId` is Chrome and Edge only.** Firefox: [1942786](https://bugzilla.mozilla.org/show_bug.cgi?id=1942786) (assigned, 2025; an `AudioContext.setSinkId` patch in review since 2026-10-26, read 2026-10-29); WebKit: [280303](https://bugs.webkit.org/show_bug.cgi?id=280303)
   (filed 2024-09, pull request [74675](https://github.com/WebKit/WebKit/pull/74675) landed as 325457@main on 2026-11-02, the bug resolved; still Chrome and Edge only in a shipping Safari until a release carries it, read 2026-11-04). Gate on `"setSinkId" in AudioContext.prototype`; enumerate outputs through
-  `navigator.mediaDevices.enumerateDevices()` filtering `kind === "audiooutput"` (root CLAUDE.md, "Output Device
-  Enumeration"; `src/lib/audioUtils.ts`); `AudioDevices` handles inputs only.
+  `navigator.mediaDevices.enumerateDevices()` filtering `kind === "audiooutput"` (`plugins/opendaw/skills/opendaw/references/setup.md`,
+  "Output devices"; `src/lib/audioUtils.ts`); `AudioDevices` handles inputs only.
 - **No `performance.now()` in `AudioWorkletGlobalScope`** — agreed at TPAC 2025
   ([web-audio-api#2413](https://github.com/WebAudio/web-audio-api/issues/2413)), filed with every engine: Chromium
   [392542574](https://issues.chromium.org/issues/392542574) (P1, in progress), Firefox [2001624](https://bugzilla.mozilla.org/show_bug.cgi?id=2001624) (patch in progress), WebKit [326586](https://bugs.webkit.org/show_bug.cgi?id=326586). The

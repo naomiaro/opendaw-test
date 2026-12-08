@@ -48,10 +48,11 @@ Adapter reads: `isPlayModeNoStretch`, `asPlayModePitchStretch`, `asPlayModeTimeS
 - TimeStretch at rate 1.0 plays transient-bounded segments. Measured: a steady sine with four transients rendered
   bit-identical to NoStretch. Material whose segments the transient play mode (Pingpong by default) would reorder
   may differ (read from the code; not provoked). For a sample-accurate A/B baseline use NoStretch.
-- Signalsmith with an identity warp map and transpose 0 places a transient on its frame. With any stretch or
-  transpose a short event is smeared across the stretcher's 4096-frame block (a 2 ms burst comes out up to
-  ~32 ms wide, its centre up to ~18 ms from the warp map). Never time a single transient off a Signalsmith
-  render; take the median of many. Varispeed keeps a burst a burst (measured:
+- Signalsmith with an identity warp map and transpose 0 places a transient on its frame, with the source's
+  width and level. With any stretch or transpose there is no constant offset, but a short event is smeared
+  across the stretcher's 4096-frame block (one block every 1024 frames, at any sample rate): a 2 ms burst comes
+  out up to ~32 ms wide (RMS), its centre up to ~18 ms from the warp map, its peak down to about a tenth of the
+  source's. Never time a single transient off a Signalsmith render; take the median of many. Varispeed keeps a burst a burst (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-23-stretch-grid-placement/note.md).
 
 ## Swap play modes
@@ -78,6 +79,11 @@ not survive the commit (upstream: packages/studio/forge-boxes/src/schema/std/tim
 `AudioContentFactory.create{PitchStretched,TimeStretched,Signalsmith,NotStretched}Region` build new regions
 with default markers.
 
+The NoStretch baseline by hand (an A/B check that an artifact belongs to a stretch mode): in one transaction
+`region.playMode.defer()`, `timeBase` to `TimeBase.Seconds`, and `duration` / `loopDuration` in SECONDS (the
+audible length); then delete the old play-mode box if nothing else points at it. `AudioContentModifier.toNotStretched`
+does the same and also moves a non-zero loop offset (through the warp map) into `waveformOffset` (upstream: packages/studio/core/src/project/audio/AudioContentModifier.ts at the 0.0.192 tag).
+
 A swap does not move `engine.position` (only `play`, `stop`, `setPosition` do). A swap mid-playback can be
 heard as a restart because the new granular voice starts at the enclosing transient segment's onset. Do not
 follow a swap with `setPosition` while playing — that causes an audible jump; reposition only when
@@ -92,6 +98,8 @@ the region's content start), `seconds` (position in the file). Read through `ada
 - A transaction that ENDS with two markers of one play-mode box at the same `position` panics on commit
   (`WarpMarkerGuard`, installed by every `Project`). Equal positions mid-transaction are fine, so shifting
   many markers needs no ordering (upstream: packages/studio/core/src/project/audio/WarpMarkerGuard.ts).
+  Loading a project drops duplicate-position markers on all three play-mode boxes, Signalsmith included
+  (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.0.192 tag).
 - Outside `[first.position, last.position)` the engine plays SILENCE — no extrapolation (varispeed releases
   its voice with the 20 ms fade; granular and Signalsmith stop rendering). Add a lead-in anchor at or before
   the content start and an outro anchor after the last audible beat; the range is half-open, so the last
@@ -121,7 +129,9 @@ project.editing.modify(() => {
 
 `TransientMarkerBox` lives on the **file** (`owner` → `audioFileBox.transientMarkers`, `position` in
 seconds), not on the region. With fewer than two, the engine does not run the granular stretcher for that
-region: it plays as NoStretch, bit-identical, with `playbackRate` ignored (measured; upstream crate: crates/engine/src/audio_region_player.rs, the `transients.len() >= 2` branch).
+region: it plays as NoStretch, bit-identical, with `playbackRate` ignored — not silence (measured:
+https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-08-skill-claims/note.md, row
+`timestretch-no-transients`; upstream crate: crates/engine/src/audio_region_player.rs, the `transients.len() >= 2` branch).
 Detect with `Workers.Transients.detect(audioData): Promise<number[]>` (`@opendaw/studio-core`, worker,
 needs `Workers.install` first) or `TransientDetector.detect(audioData): number[]` (`@opendaw/lib-dsp`, main
 thread). Check the count yourself: detection can return fewer than two.
@@ -143,7 +153,9 @@ if (file.transients.length() < 2) {
 
 Read per render block, no playhead reset, no `isPlaying` gate needed: `AudioTimeStretchBox.playbackRate`
 (and adapter `cents`), `transientPlayMode`, Signalsmith `transpose` (upstream crate:
-crates/engine/src/time_stretch.rs). Write them through the adapter inside `editing.modify`.
+crates/engine/src/time_stretch.rs). Write them through the adapter inside `editing.modify`. Measured for
+Signalsmith `transpose` written mid-playback: `engine.position` stays monotonic and the spectral centroid moves
+within about a second (400 → 901 Hz for 0 → +12 st).
 
 ## Tempo map
 
@@ -182,13 +194,20 @@ To make the grid follow a recorded performance, keep the audio region Seconds (i
 and write tempo events from the beat map.
 
 - One event per downbeat is enough for an interactive toggle; one per beat is exact but costs one box per
-  beat, and box creation and deletion are not free — keep per-beat maps for precomputed projects.
+  beat, and box creation and deletion are not free — keep per-beat maps for precomputed projects (measured on
+  the opendaw-test warp demos: about 1.2 ms per box created and 1.5 ms per box deleted, so 510 per-beat events took
+  594 ms to create and 743 ms to delete, against 110–160 ms for about 130 per-downbeat events;
+  https://github.com/naomiaro/opendaw-test/blob/main/src/demos/warp/CLAUDE.md).
 - A pickup needs TWO lead-in events: one at tick 0 anchoring the audio start, one at the first downbeat
   spanning the pickup. One constant lead-in tempo cannot place both, and a check that compares the tempo map
   with itself will not notice. Verify with `tempoMap.ppqnToSeconds(firstBeatTick)` against the file's first
   beat time.
 - `waveformOffset` trims the file's lead-in without touching `loopOffset`.
-- Set `loopArea.to` from the conformed map (the warped end in ticks is not the raw end in seconds).
+- `timelineBox.loopArea` is PPQN, so a loop end stays musically aligned under a rigid and a conformed map
+  alike. Its default `to` is 15360 (`PPQN.fromSignature(4, 1)`, four bars of 4/4; upstream:
+  packages/studio/forge-boxes/src/schema/std/timeline/TimelineBox.ts at the 0.0.192 tag): set it from the
+  conformed map in setup AND in every transaction that changes the timeline length (the warped end in ticks
+  is not the raw end in seconds).
 
 ## Signature track
 
@@ -214,9 +233,11 @@ const sections = Array.from(track.iterateAll());
 ## Project tuning
 
 `project.rootBox.baseFrequency`: A4 in Hz, default 440, range `BaseFrequencyRange` (400–480) with
-`Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. Only the synth instruments read it;
-audio regions, clips and sample playback are unaffected (upstream crate: crates/engine/src/lib.rs
-`host_base_frequency`). To make audio follow the project tuning, derive cents and apply them through a play
+`Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. Only the synthesizing instruments read it:
+Vaporisateur, Neon, Korpus, Tubular, Guitar and OpenDrum. The samplers (Nano, Playfield, Soundfont), audio regions,
+clips and sample playback are unaffected (upstream crate: crates/engine/src/lib.rs `host_base_frequency`,
+crates/stock-devices/device-*/src, crates/opendrum-device/src/lib.rs; measured for Neon and Vaporisateur: 440 →
+466.16 Hz moves the fundamental by 1.0595). To make audio follow the project tuning, derive cents and apply them through a play
 mode with independent pitch:
 
 ```ts

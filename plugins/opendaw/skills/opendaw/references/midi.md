@@ -7,7 +7,8 @@ stop rule are in recording.md; `Option`, transactions and the in-transaction sta
 the MIDI effect devices themselves are in effects.md; instruments in instruments.md.
 
 Contents: Access and the software keyboard · Arm a MIDI capture · Record notes · Where a recorded note lands ·
-Capture without recording · Build note regions in code · Read and edit notes · MIDI output · Grooves and notes
+Capture without recording · Build note regions in code · Read and edit notes · MIDI effect devices · MIDI output ·
+Grooves and notes
 
 ## Access and the software keyboard
 
@@ -129,6 +130,10 @@ const addSynth = (project: Project) => {
   if the track is not a Notes track.
 - A raw `NoteRegionBox.create` leaves `loopDuration` at 0 and the region plays NOTHING — events, collection, track and
   routing all look right, `iterateActiveNotesAt` yields nothing. Always set `loopDuration` (and `loopOffset`).
+  Setting the region's `duration` and the timeline `loopArea` does not help: the note sequencer takes a region's
+  cycles from its own `position` / `duration` / `loopOffset` / `loopDuration` alone, and a `loopDuration` that is not
+  positive yields no cycle (upstream: crates/engine/src/audio_unit/tracks/note.rs `read_note_region`,
+  crates/value/src/region.rs `locate_loops`, at the 0.0.192 tag).
 - `project.api.createNoteEvent({owner, position, duration, pitch, velocity?, cent?, chance?})`: `owner` is the
   region (anything with an `events` pointer to a collection); `velocity` defaults to 1.0 (0–1 float), `cent` to 0,
   a `chance` other than 100 is written as a feature box. Positions are REGION-LOCAL.
@@ -156,13 +161,29 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
   `moveContentStart(delta)`, `copyTo({target, …})`, `consolidate()`, `resetLoopOffset(truncate)`,
   `flatten(regions, truncate?)` (`None` unless every region is a selected note region on one track — select them
   through `project.selection` first). Pass `engine.preferences.settings.playback.truncateNotesAtRegionEnd` as
-  `truncate`.
+  `truncate`. `flatten` KEEPS the region it is called on when it is among `regions` (else the earliest of them) and
+  deletes every other region of the track in the range. `consolidate()` gives a MIRRORED region (one sharing its event
+  collection with another) its own copy of the events and does nothing otherwise; it does not bake a loop.
+  `moveContentStart(delta)` consolidates first, moves each event once, and is a no-op for `delta` 0. `resolveLoopDuration(ppqn)` gives the loop length
+  at a position. (upstream: packages/studio/adapters/src/timeline/region/NoteRegionBoxAdapter.ts at the 0.0.192 tag)
 - `NoteEventCollectionBoxAdapter`: `events` (`EventCollection`, `.asArray()`), `createEvent({position, duration,
   pitch, cent, velocity, chance, playCount})` — all seven REQUIRED, inside `editing.modify()`, returns the adapter;
-  `overlapping(from, to, pitch)`, `selectableAt({u: ppqn, v: pitch})`, `copy()`.
+  `overlapping(from, to, pitch)`, `selectableAt({u: ppqn, v: pitch})`, `copy()`. Create notes through
+  `createEvent` (or `project.api.createNoteEvent`), not a hand-made `NoteEventBox.create` plus
+  `box.events.refer(collection.events)`: that repeats what `createEvent` does and skips its feature-box handling.
 - `NoteEventBoxAdapter`: `position` (region-local), `duration`, `pitch` (0–127), `cent` (−50…50), `velocity`
-  (0–1), `chance` (0–100), `playCount` (1–128), `playCurve`, `group`, `collection`, `copyTo({…})` (copies feature
-  boxes too; pass one `groups` mapping to every `copyTo` that must keep a shared group).
+  (0–1), `chance` (0–100), `playCount` (1–128), `playCurve`, `repeatLength` / `velocityFade` (a repeated note's part
+  length and velocity walk), `group` (`Option<NoteEventGroupBox>`), `parts()` (the notes a repeated note plays),
+  `collection`, `isSelected`, `normalizedPitch()` (`pitch / 127`), `computeCurveValue(ratio)`,
+  `canConsolidate()` / `consolidate()` (repeats into separate notes), `type` (the discriminator, `"note-event"`),
+  `copyTo({position?, duration?, pitch?, playCount?, playCurve?, velocity?, split?, groups?, events?})` (each an
+  override; `events` is the target collection's field). `copyTo` copies every field and
+  the feature boxes (chance, repeat); a grouped note's copy gets a NEW group unless you pass a
+  `NoteEventFeatures.GroupMapping` as `groups`: pass ONE mapping to every `copyTo` whose copies must share a group.
+- `createEvent` writes no feature box for the defaults (`chance` 100, `playCount` 1).
+  (.d.ts: @opendaw/studio-adapters/dist/timeline/event/NoteEventBoxAdapter.d.ts; upstream:
+  packages/studio/adapters/src/timeline/event/NoteEventBoxAdapter.ts,
+  packages/studio/adapters/src/timeline/collection/NoteEventCollectionBoxAdapter.ts at the 0.0.192 tag)
 - `NoteEventBox.chance`, `.playCount`, `.playCurve` are DEPRECATED fields: a write THROWS. Write through
   `NoteEventFeatures.writeChance(box, v)` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`), which
   create or remove the `NoteEventChanceBox` / `NoteEventRepeatBox`.
@@ -177,6 +198,36 @@ const notesOf = (region: NoteRegionBoxAdapter) =>
     some: c => c.events.asArray().map(e => `${MidiKeys.toFullString(e.pitch)} @ ${region.position + e.position}`),
   });
 ```
+
+## MIDI effect devices
+
+The chain mechanics (pull links, what a chain change does to sounding notes, the recorder reading before the chain)
+are in effects.md. Reach a unit's chain through `audioUnitAdapter.midiEffects` (`Option`; `None` for a host with no
+MIDI chain) and insert with `project.api.insertEffect(midiField, EffectFactories.<Device>)`. What each stock device
+does (upstream: the adapters under packages/studio/adapters/src/devices/midi-effects/, the box schemas under
+packages/studio/forge-boxes/src/schema/devices/midi-effects/ and the manuals under
+packages/app/manual/public/devices/midi/, at the 0.0.192 tag):
+
+- **Arpeggio** (`ArpeggioDeviceBoxAdapter`): `namedParameter` `modeIndex` (an index into the static
+  `ArpeggioDeviceBoxAdapter.Modes`, 18 walks: Up, Down, UpDown, … — a control needs `Modes.length` positions),
+  `numOctaves`, `rate`, `gate` (0–200 % of the step; a step plays its full gate even when the key is released),
+  `repeat`, `velocity`, `order` (`Orders`: Played / Pitch), `hold`, `retrigger` (`Retriggers`: Off / Note / Bar /
+  Beat), `offset` (0–15 notes), `followChords` (while the transport runs, the chord-track chord replaces the held keys,
+  in the held keys' octave or from C3 with none; where no chord sits the held keys play). Plain box fields: `seed`
+  (0–999999) and 64-step lanes (`stepKinds`, `stepVelocities`, `stepGates`, `stepTransposes`, `stepOctaves`,
+  `stepChances`, `stepRatchets`) with `patternLength` (1–64, default 16). With Retrigger Off the walk follows the
+  ABSOLUTE grid, so a region starting mid-song starts mid-pattern. A played note keeps the cents of the held note it
+  comes from. The notes it sounds end when the transport starts or stops.
+- **NoteFilter** (`NoteFilterDeviceBoxAdapter`, `EffectFactories.NoteFilter`): passes keys `min`..`max` (both
+  included; none if min > max), then adds `transpose` semitones or, with `set` on, plays every passing note as `key`.
+  A transposed note outside 0..127 is dropped; velocity and cents pass; a note ends on the key it started with.
+- **ScaleMatrix** (`ScaleMatrixDeviceBoxAdapter`, `EffectFactories.ScaleMatrix`): moves every note onto the nearest
+  key of a scale, ties down. `root` 0–11, `scale` an index into `MidiKeys.StockScales` with the next index
+  (`ScaleMatrixDeviceBoxAdapter.CustomScale`) = Custom, `follow` = the project key at the note's position. Plain box
+  field `custom`: 12 per-pitch-class offsets from the root, −6..12, where 12 (`ScaleMatrixDeviceBoxAdapter.Mute`)
+  mutes that class. Two notes landing on one key share it; it ends when the last is released.
+- **Pitch**, **Velocity**: transpose / velocity mapping. **Zeitgeist**: groove timing (below). **Spielwerk**:
+  scriptable (effects.md). **ChordKeys**, **Euclid**, **WclapMidi**: see their adapters and manuals.
 
 ## MIDI output
 
@@ -219,16 +270,20 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
 - `ZeitgeistDeviceBoxAdapter.groove()` is `Option<GrooveAdapter>` (`None`: notes pass through). `GrooveAdapter` has
   `kind`, `warp(ppqn)` / `unwarp(ppqn)`, `cellDuration()`, `users()`, and `amount` / `duration` as
   `Option<AutomatableParameterFieldAdapter>` (`None` for an offset or stack groove). Durations:
-  `GrooveDurations` / `GrooveShuffleBoxAdapter.DurationPPQNs`.
+  `GrooveDurations.PPQNs` / `.Labels`, 19 values from 1/24 to 16 bars, the same arrays as
+  `GrooveShuffleBoxAdapter.DurationPPQNs` / `.DurationStrings` (upstream:
+  packages/studio/adapters/src/grooves/GrooveDurations.ts, GrooveShuffleBoxAdapter.ts at the 0.0.192 tag).
 - A cell groove (shuffle, power, s-curve, random) bends positions INSIDE each cell, cells counted from position 0, and
   leaves cell boundaries where they are: a note that starts on a boundary does not move. On straight patterns at the
   default 1/8 cell that is every note, and the device looks broken — pick a cell twice the note spacing (upstream:
   packages/lib/dsp/src/grooves.ts). Note-offs are warped too, so durations change.
-- While the transport loops, a Zeitgeist plays every pass as if it started at the loop start: a note the groove moves
-  across the loop end (or before the loop start) is not played in that pass. Keep cells inside the loop and aligned
-  to its start (measured:
-  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-03-midi-effect-semantics/note.md). An offline
-  render without a loop area is unaffected.
+- While the transport loops, a Zeitgeist (and a Cubed pattern, through the same groove follower) plays every pass as
+  if it started at the loop start: a note the groove moves across the loop end (or before the loop start) is not
+  played in that pass; a groove whose cells fit the loop loses none (upstream: crates/abi/src/lib.rs `GrooveFollower`,
+  crates/stock-devices/device-cubed/src/device.rs at the 0.0.192 tag). Mind the grid: cells count from position 0, so
+  a 2-bar groove on a 2-bar loop that starts at bar 1 straddles a cell and loses notes (measured on the MIDI Effects
+  page: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-03-midi-effect-semantics/note.md). Keep
+  cells inside the loop and aligned to its start. An offline render without a loop area is unaffected.
 - Note and value regions (and clips) carry an optional `groove` pointer of their own; a region's groove starts at the
   region's loop start and runs on across its cycles.
 - Other MIDI effects (Arpeggio walking the absolute grid, a chain change dropping voices) are in effects.md.

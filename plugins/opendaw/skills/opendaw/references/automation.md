@@ -46,6 +46,14 @@ Rules:
 - `parameter.resetValue` / `reset()`: the adapter's reset value, else the field's `initValue`.
 - `parameter.setPrintValue(text)` parses display text ("−6 dB", "250 ms") and writes it clamped.
 
+The rest of the adapter's surface: `name`, `address`, `anchor` (unit rest position), `type`
+(`PrimitiveType`), `field`, `track` (`Option<TrackBoxAdapter>`), `modulationTarget`, `modulations`;
+`subscribe` / `catchupAndSubscribe` (the observer receives the adapter), `catchupAndSubscribeName`,
+`catchupAndSubscribeControlSources`; `registerMidiControl()` and `registerTracks(tracks)` return a
+`Terminable`; `optTracks()` (registered lane owner, else the audio unit); `updateMappings(valueMapping,
+stringMapping)`; `terminate()`. (upstream: packages/studio/adapters/src/AutomatableParameterFieldAdapter.ts
+at the 0.0.192 tag)
+
 ## Write a parameter
 
 Every write goes inside `project.editing.modify()` (see core.md). For a fader drag, write each tick
@@ -114,7 +122,9 @@ What `createTrackRegion` does, and why the shape above:
   packages/studio/core/src/ui/timeline/RegionOverlapResolver.ts at the 0.0.192 tag)
 - **Seed event.** A new Value region gets one event at local position 0, index 0: the preceding region's
   outgoing value, else the following region's incoming value, else the parameter's current controlled
-  value; `Linear` for a floating parameter, `None` for a stepped one.
+  value; `Linear` for a floating parameter, `None` for a stepped one. No seed is written when the track's
+  target does not resolve through `project.parameterFieldAdapters.opt(address)` (its adapter not yet
+  created). (upstream: packages/studio/core/src/project/ProjectApi.ts `#automationSeed` at the 0.0.192 tag)
 - **Adapter collections lag the transaction.** An adapter's event collection lists events created in the
   current transaction only after it commits — including events made through the adapter's own
   `createEvent` — while the collection box's `events.pointerHub` sees them at once. Inside the creating
@@ -152,6 +162,10 @@ project.editing.append(() => {
   with a mandatory pointer back; `delete()` cascades to it, bare `boxGraph.unstageBox` strands it.
 - Move an event by writing `event.box.position` inside a transaction; `adapter.interpolation = …` is a
   setter.
+- `ValueEventBoxAdapter` also has `isSelected`, `collection` (`Option<ValueEventCollectionBoxAdapter>`),
+  `type` (`"value-event"`), and `copyTo(params)` / `copyFrom(params)` with optional `{position, index,
+  value, interpolation, events}` overrides (`events` is the target collection's field). (upstream:
+  packages/studio/adapters/src/timeline/event/ValueEventBoxAdapter.ts at the 0.0.192 tag)
 - Deleting and recreating value or tempo events in one transaction is safe (`createEvent` checks
   `isAttached()` on what it finds). A box held across an undo is stale: re-resolve it with
   `boxGraph.findBox(uuid)` (see core.md).
@@ -201,7 +215,8 @@ What a take writes:
 - **Loop wrap.** The take is finalized at the loop end (the region ends exactly at `loopArea.to`) and a new
   region opens at the loop start holding the last value, growing with the playhead even with no further
   writes. Growing, it front-trims the previous pass's region: a hands-off pass overwrites the performed
-  curve with a flat hold. That is latch behaviour, not a rendering bug.
+  curve with a flat hold. That is latch behaviour, not a rendering bug: keeping the earlier pass would take a touch
+  mode, and the recorder implements none (the stored mode above is never read).
 - The recorder never writes `loopOffset`; a non-zero one comes from a later pass trimming an older region
   (`position += d`, `duration −= d`, `loopOffset = (loopOffset + d) mod loopDuration`).
 - A fresh project's loop area is disabled (`timelineBox.loopArea.enabled` defaults to false, 0..15360):

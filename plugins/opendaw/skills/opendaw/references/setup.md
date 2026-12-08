@@ -83,9 +83,14 @@ Per AudioContext / project:
 (`.d.ts: @opendaw/studio-core/dist/project/ProjectEnv.d.ts`; optional `createEditing`, `storeArmed`).
 
 - `sampleManager: new GlobalSampleLoaderManager(provider)` where `provider.fetch(uuid, progress)` returns
-  `Promise<[AudioData, SampleMetaData]>`. Build `AudioData` with `AudioData.create(rate, frames, channels)` and copy
+  `Promise<[AudioData, SampleMetaData]>` (`progress` is a `Progress.Handler`, i.e. `Procedure<unitValue>`;
+  .d.ts: @opendaw/studio-core/dist/samples/SampleProvider.d.ts). Build `AudioData` with `AudioData.create(rate, frames, channels)` and copy
   each channel into `data.frames[i]` (shared memory the engine reads). `SampleMetaData` is
   `{ name, bpm, duration, sample_rate, origin: "openDAW" | "recording" | "import", custom? }`.
+  The class is `GlobalSampleLoaderManager`; there is no `DefaultSampleLoaderManager` export, and no
+  `OpenSampleAPI.fromAudioBuffer()`: an `AudioBuffer` becomes `AudioData` by the channel copy above (.d.ts:
+  @opendaw/studio-core/dist/samples/GlobalSampleLoaderManager.d.ts; no `DefaultSampleLoaderManager` or `OpenSampleAPI`
+  in any @opendaw/*/dist .d.ts).
 - `soundfontManager: new GlobalSoundfontLoaderManager(provider)`; a provider that throws is fine for an app without
   soundfont instruments.
 - `sampleService: new SampleService(audioContext, BpmDetector.Unknown)` — needed for recordings to be saved.

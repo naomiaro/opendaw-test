@@ -322,7 +322,8 @@ function buildAutomation(
   ];
   // Separate commit (editing.append): createTrackRegion's seed node at
   // region-local position 0 isn't visible to the adapter collection until this
-  // transaction commits (root CLAUDE.md transaction-staleness rule).
+  // transaction commits (plugins/opendaw/skills/opendaw/references/core.md, "Pointers and reads inside a
+  // transaction").
   project.editing.append(() => {
     const adapter = project.boxAdapters.adapterFor(regionBox, ValueRegionBoxAdapter);
     const collectionOpt = adapter.optCollection;

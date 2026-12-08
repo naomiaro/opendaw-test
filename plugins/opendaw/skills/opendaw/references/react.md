@@ -23,7 +23,7 @@ subscriptions. The SDK side is framework-agnostic; the patterns are written for 
 - If a frame loop must decide when React data changed (e.g. grouping recorded takes), compare a structural
   fingerprint string (ids, mute flags) and `setState` only when it differs; a growing duration is read live by
   the painter instead.
-- Gate a frame loop on SDK state (`engine.isRecording`), not on a React ref that the render may not have updated.
+- Run a frame loop ungated for the view's lifetime (an idle frame is cheap), or gate it on SDK state read in the callback (`engine.isRecording.getValue()`) — never on a React ref or state that a batched render may not have updated. Live recording peaks run ungated (recording.md, Live peaks).
 - `engine.position`, `isPlaying`, `isRecording`, `isCountingIn`, `countInBeatsRemaining` are observables updated
   once per frame from the engine: subscribe with `catchupAndSubscribe`, read `getValue()` in a frame callback.
 

@@ -68,7 +68,7 @@ import "@radix-ui/themes/styles.css";
 import { Theme, Container, Heading, Text, Flex, Card, Badge, Table } from "@radix-ui/themes";
 
 const ALL_FAMILIES = Object.keys(AUDIT_SCENARIOS) as AuditFamily[];
-/** Per-cell hang ceiling (see root CLAUDE.md's raceHang pattern) — a wedged
+/** Per-cell hang ceiling (`withDeadline`, src/lib/deadline.ts) — a wedged
  *  offline render yields `error:<cell>`, not a frozen page. */
 const CELL_DEADLINE_MS = 90_000;
 /** Seam-family amplitude threshold when SEAM_THRESHOLDS has no entry for the

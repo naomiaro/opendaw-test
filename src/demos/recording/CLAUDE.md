@@ -1,143 +1,47 @@
-# Recording Demos — OpenDAW SDK Reference
+# Recording Demos — Repo Guide
 
-### Recording
-```typescript
-// Start recording — records ALL armed captures (streams, regions, peaks, takes).
-// Arming is explicit (see Track arming below); with zero armed captures the
-// engine enters recording state but records nothing.
-project.startRecording(useCountIn: boolean);
-// startRecording returns void: a failed start (a refused input, an Errors.Warning) is
-// caught inside, logged with console.warn and shown through RuntimeNotifier.info; an
-// abort is dropped. Only project.recordingSession.start(countIn) / Recording.start(project,
-// countIn) return a promise that rejects. Preparation also fails when the AudioContext is
-// still not "running" after its resume (refused input measured, skill-claims row start-refused; read from the code: packages/studio/core/src/project/Project.ts startRecording,
-// …/capture/RecordingSession.ts start, …/io/browser/BrowserAudioInput.ts prepareRecording).
+**SDK rules: read the opendaw skill first** —
+`plugins/opendaw/skills/opendaw/references/recording.md` (Create and configure a Tape, Arm and monitor, Start and
+stop, Takes, Count-in, Latency, Wait for the saved take, Live peaks, Unstored recordings, Hidden pages and timing),
+plus `core.md` (Option, transactions, `SampleLoader.subscribe` and its TDZ trap, `onAdd` vs `onAdded`), `react.md`
+(frame loops, not per-frame state; never gate a frame loop on a React ref), `engine.md` (recording preferences, how
+an audio region is read) and `playback.md` (the 5 ms jump fade and the 20 ms declick). This file holds what is
+specific to this repo: its demos, hooks, measurements and the recording audits.
 
-// Any of the three stop paths keeps the take: stopRecording() alone, stopRecording()
-// then stop(true) at once (what the SDK's own Project.restartRecording does), and
-// stop(true) alone each left the take loaded with its full length and level
-// (measured, debug/2026-12-08-stop-paths/note.md, stop-paths-debug-demo.html). The take
-// finishes on the engine's stop anchor, not on the playhead. They differ in the playhead:
-project.engine.stopRecording(); // pauses where it is (no reset)
-project.engine.stop(false);     // leaving a recording: back to the playback start
-                                // (playback.timestampEnabled) or 0; nothing reset
-project.engine.stop(true);      // rewinds to 0 and resets every device (voices, tails)
-// Finalization (sample storage, peaks) completes asynchronously on the main thread
-// either way. To act once the take is ready, wait on its loader:
-// SampleLoader.loaded(loader) (@opendaw/studio-adapters) resolves on "loaded" and
-// rejects on "error" — but see the SampleLoader section: a RecordingWorklet replays
-// only "loaded" to a late subscriber, so keep a timeout.
-```
+## How the demos use the SDK
 
-### Audio Input & Capture
-```typescript
-import { AudioDevices, CaptureAudio } from "@opendaw/studio-core";
-import type { MonitoringMode } from "@opendaw/studio-core";
+### Starting, stopping, waiting for the take
+- Every stop path keeps the take: `stopRecording()`, `stop(true)` alone, and `stopRecording()` then `stop(true)` at
+  once, each measured loaded at full length and level (two runs, `stop-paths-debug-demo.html`,
+  `debug/2026-12-08-stop-paths/note.md`). They differ in the playhead only. The refused-input start was measured on
+  `skill-claims-debug-demo.html?row=start-refused` (`debug/2026-12-08-skill-claims/note.md`).
+- The demos' flow (`src/hooks/useRecordingSession.ts`): resolve every take's loader WHILE recording
+  (`sampleManager.getOrCreate(audioFileBox.address.uuid)`), stop, wait until every loader is terminal — `"loaded"` or
+  `"error"` — with a safety timeout (counting barrier), then `engine.stop(true)` and `engine.play()`. The recording
+  loader's blind spot for a late subscriber to `"error"` was measured on
+  `skill-claims-debug-demo.html?row=recording-loader-late-subscriber` (an early subscriber hears `error`, a late one
+  nothing in 5 s and `loaded()` times out; a loaded take calls a late subscriber back at once).
+- `queryLoadingComplete()` is no signal that a take's audio is ready (skill: Wait for the saved take).
+- Unstored recordings: `initializeOpenDAW` installs a `RuntimeNotifier` (`src/lib/runtimeNotifier.ts`), so the SDK's
+  WAV offer shows as a bar with "Download WAV" and "Discard"; a refused save asks again, Discard ends it. Without a
+  notifier the offer tries one save and ends with a `console.warn`
+  (`debug/2026-11-23-unstored-recording-download-loop/note.md`, test `src/lib/unstoredRecordingPrompt.test.ts`).
+- `capture.armed` mirrored into the box under `ProjectEnv.storeArmed` was measured on
+  `skill-claims-debug-demo.html?row=store-armed`.
+- Console trail while debugging takes: the SDK logs `[RecordAudio] createTakeRegion` and `finalizeTake`
+  (`console.debug`) per take and wrap; a recording stopped before the first wrap gives one take, cut at the stop
+  (measured: `skill-claims-debug-demo.html?row=loop-short-take`).
 
-// Request mic permission and enumerate devices
-await AudioDevices.requestPermission();
-await AudioDevices.updateInputList();
-const inputs = AudioDevices.inputs; // ReadonlyArray<MediaDeviceInfo>
+### Stored round trips and the audits
+The recording audits leave their Tapes on Inherit, so the recording-alignment and hidden-page pages call
+`assertNoStoredRoundTrip` (`src/lib/audit/storedRoundTrips.ts`) at a run's start and end `error:<the refusal>` while
+ANY entry is stored (which one applies is known only after the SDK opens the stream; a 50 ms entry measured −25.85 ms
+netted against +1.15). The calibration page, served against an override build without round trips, does not check.
+The SDK readme's "Latency calibration" section and `documentation/08-recording.md` describe the API.
 
-// Access capture device for an armed track
-const capture = project.captureDevices.get(audioUnitBox.address.uuid).unwrap();
-if (capture instanceof CaptureAudio) {
-  // deviceId, requestChannels, gainDb are box graph fields — require transaction.
-  // Reading back: capture.requestChannels returns Option<1 | 2> (None = not set), and
-  // capture.gainDb is a getter only (write captureBox.gainDb)
-  project.editing.modify(() => {
-    capture.captureBox.deviceId.setValue(deviceId);
-    capture.requestChannels = 1;        // 1 = mono (inputs 1+2 mixed), 2 = stereo; clears the masks below
-    // capture.channelMapping = ChannelMapping.mono(1); // one input on its own (captureBox.leftInputs / rightInputs, bit n = input n+1, bit 0 is input 1)
-    capture.captureBox.gainDb.setValue(0); // dB
-  });
-  // monitoringMode manipulates Web Audio nodes — set outside transaction
-  capture.monitoringMode = "direct";  // "off" | "direct" | "effects"
-
-  // Monitor controls (SDK 0.0.133+) — direct property setters, no transaction
-  capture.monitorVolumeDb = -6.0;     // independent monitor volume (dB)
-  capture.monitorPan = 0.0;           // stereo pan (-1.0 to 1.0)
-  capture.monitorMuted = false;       // mute monitor output
-  await capture.setMonitorOutputDevice(Option.wrap("device-id")); // route to specific output
-  // Option.None = system default destination
-}
-
-// Track arming — capture.armed.setValue() is the deterministic arm/disarm
-capture.armed.setValue(true);
-capture.armed.setValue(false);
-
-// setArm() is a TOGGLE: arming = !capture.armed.getValue(). The second param
-// is exclusivity only — when the toggle lands on armed AND exclusive=true,
-// all other captures are disarmed. Calling setArm on an already-armed capture
-// DISARMS it. Reserve setArm for exclusive-arm (radio-button) UX.
-project.captureDevices.setArm(capture, true);
-
-// filterArmed() returns captures that are armed AND have an instrument/input
-// connected AND whose audio unit is not frozen
-const armed = project.captureDevices.filterArmed();
-
-// Multi-device recording: arm multiple captures
-capture1.armed.setValue(true);
-capture2.armed.setValue(true);
-// startRecording() uses filterArmed() internally — records ALL armed captures
-// in parallel. With ZERO armed captures the engine enters recording state but
-// records nothing and creates no instrument.
-```
-
-### Recording Preferences (Takes)
-```typescript
-const settings = project.engine.preferences.settings;
-settings.recording.allowTakes = true;        // enable loop-based takes (default: true)
-settings.recording.olderTakeAction = "mute-region"; // or "disable-track"
-settings.recording.olderTakeScope = "previous-only"; // "none" | "all" | "previous-only"
-settings.recording.countInBars = 1;          // 1-8
-settings.recording.inputLatency = 0;         // seconds, ≥ -1; engine-wide mic→engine compensation
-settings.recording.automationEnabled = true; // record parameter automation (RecordAutomation)
-```
-`olderTakeScope: "none"` skips older-take muting/disabling entirely. Allowed-value
-constants are exported as `EngineSettings.RecordingCountInBars`,
-`EngineSettings.OlderTakeActionOptions`, `EngineSettings.OlderTakeScopeOptions`
-(`@opendaw/studio-adapters`) — prefer them over hard-coded literal unions.
-
-**How takes work:** Takes are driven by the timeline loop area (`timelineBox.loopArea`).
-When `allowTakes` is true AND `loopArea.enabled` is true, each time playback wraps past
-`loopArea.to` back to `loopArea.from`, the current take is finalized and a new take begins.
-
-- Recording can start **before** the loop region. The recording's first take records from
-  the start position through the first loop wrap. Subsequent takes are scoped to the loop region
-  (`loopFrom` → `loopTo`).
-- With `loopArea.enabled = false`, `allowTakes` has no effect — recording produces a
-  single continuous region regardless of the setting.
-- The wrap is the engine's own report: a `"jump"` anchor with `recording: true` from
-  `engine.subscribeTransportAnchors`, stamped in context time at the sample it rendered. The
-  take ends there and the next begins at the anchor's position (the loop start), with no
-  animation frame needed — every lap becomes a take on a hidden page too. Any recorded jump
-  does the same (a seek or a marker jump ends the take; the next begins at its target); a seek
-  flagged in the recording's first quantum does not.
-- Zero-duration takes are deleted at the wrap instead of being finalized.
-
-### Input Latency Compensation
-`settings.recording.inputLatency` (seconds, ≥ -1) is the engine-wide default;
-`captureBox.inputLatency` (Float32 box graph field — needs `editing.modify()`)
-overrides it per capture. Sentinels from `InputLatency` (`@opendaw/studio-core`):
-- `InputLatency.Inherit` (-2, field default) — use the engine preference; any value ≤ −2 inherits
-- `InputLatency.EqualsOutput` (-1) — equal to output latency (doubles the compensation)
-- values ≥ 0 — seconds added to output latency; any other negative (between −2 and 0, not −1)
-  resolves to 0 (`Math.max(0, value)` in `InputLatency.resolve`, read from the code,
-  `packages/studio/core/src/capture/InputLatency.ts`)
-`InputLatency.resolve(localOverride, preference, outputLatency)` returns the
-resolved seconds; the result feeds the recording's first take's `waveformOffset`.
-
-### capture.armed Is Not a Box Graph Field
-- `capture.armed` is a `MutableObservableValue<boolean>`, not a box graph field
-- Set directly: `capture.armed.setValue(false)` — do NOT wrap in `editing.modify()`
-- Mirrored into `captureBox.armed` when the project's `ProjectEnv.storeArmed` is `true` (and the
-  project is not in a live room); otherwise a runtime observable only, not persisted (measured: `skill-claims-debug-demo.html?row=store-armed`, `debug/2026-12-08-skill-claims/note.md`; read from
-  the code, `packages/studio/core/src/capture/Capture.ts` `#storeArmed`)
-
-### Monitor Signal Chain
-Monitoring taps the input AFTER channel mapping and BEFORE the recording gain, through a mixdown node at the
-capture's channel count, so a mono request (`requestChannels = 1`) is heard mono in both modes:
+### Monitoring
+The monitor chain as the SDK builds it (`BrowserAudioInput` / `BrowserMonitor`, reached through `CaptureAudio.input`;
+the rules are in the skill's Arm and monitor):
 ```
 sourceNode → [channel mapping] → recordGainNode → RecordingWorklet (recording path)
                               ↘ monitorMixdown (channelCount = the capture's) ─┬─ direct ──→ monitorGainNode
@@ -146,310 +50,45 @@ sourceNode → [channel mapping] → recordGainNode → RecordingWorklet (record
 monitorGainNode (2 ch, explicit) → splitter → left / right balance gains → merger → monitorPanNode (pan 0) → destination
 sourceNode ↘ keep-alive gain (0) → destination (keeps the source pulled)
 ```
-`monitorPan` is the channel strip's balance law, applied after an explicit two-channel upmix: left gain
-`1 − max(pan, 0)`, right gain `1 + min(pan, 0)`, so centre and hard pan read unity on the near side.
-`capture.monitorPanNode` (the `StereoPannerNode`) stays at pan 0 as the chain's public output node; writing its
-`pan` directly bypasses the balance. In "effects" mode every source takes two engine monitoring channels (a mono
-input on both, 16 channels in all, eight sources of any kind), so the strip's stereo output returns; the engine
-facade keeps the sources and registers them again with a new worklet (`engine.releaseWorklet()` +
-`project.startAudioWorklet()` keeps monitoring).
-The nodes live in the SDK's `BrowserAudioInput` / `BrowserMonitor` (`CaptureAudio.input`);
-`CaptureAudio`'s getters read through them. The source node is REBUILT on the same stream
-250 ms after another stream opens or closes, the device list changes or the context resumes
-(deferred while a take records from it): a live source reads about 24 ms late for good after
-any of those. A node a page tapped earlier can therefore be replaced without a re-arm.
+After a source-node rebuild (250 ms after another stream opens or closes, the device list changes or the context
+resumes) a live source reads about 24 ms late for good.
 
-- `monitorVolumeDb`, `monitorPan`, `monitorMuted` are direct property setters (no transaction)
-- `setMonitorOutputDevice(Option<string>)` routes monitor audio to a specific output device
-  via `HTMLAudioElement.setSinkId()` and `MediaStreamAudioDestinationNode`
-- `Option.None` = system default `audioContext.destination`
-- In "effects" mode, the source is routed through the engine for processing, then back
-  through `monitorGainNode` → `monitorPanNode` → destination
-- Output device enumeration: use `navigator.mediaDevices.enumerateDevices()` filtering
-  for `kind === "audiooutput"` (not handled by `AudioDevices` class)
+### Finding takes
+SDK numbering of `"Take N"` is in the skill (Takes). This repo never reads "Take 1" as "the first take of this
+recording": the lead-in take is the one positioned before the loop area (`isLeadInTake` in
+`src/demos/recording/takeLeadIn.ts`). Two Tapes recorded together can carry different numbers for one pass of the
+loop (a Tape recorded alone first numbers on from where it stood), so the loop demo groups its rows by pass
+(`takeIterationNumber`) and labels a row with its regions' own SDK labels (`takeRowLabel`: "Take 5", or "Take 5 · Take
+1" when the Tapes differ) — never with a number of its own. Discover takes with `getAllAudioRegions(project)`
+(`src/lib/adapterUtils.ts`) or adapter-layer subscriptions (`src/demos/recording/useTakeDiscovery.ts`), never
+`boxGraph.boxes()`. A take's Tape: region → track → audio unit, then `UUID.toString(audioUnitBox.address.uuid)`
+matches `RecordingTape.id`.
 
-### Stored Round Trip Overrides the Reported Latencies
-`capture.measureRoundTrip()` stores a steady round trip per output device, input label and
-sample rate in `localStorage["opendaw:round-trips"]` (`measureRoundTrip({store: false})` measures only,
-`storeRoundTrip(result)` stores the last measured `"ok"` result; a silent input reads `"no-signal"`,
-one measurement at a time); while one exists for a Tape's devices
-and the Tape's own `captureBox.inputLatency` is Inherit, its takes use that figure as the
-output latency and 0 as the input latency (the engine preference is not read). The recording
-audits leave their Tapes on Inherit, so the recording-alignment and hidden-page pages call
-`assertNoStoredRoundTrip` (`src/lib/audit/storedRoundTrips.ts`) at a run's start and end
-`error:<the refusal>` while ANY entry is stored (which one applies is known only after the SDK
-opens the stream; a 50 ms entry measured −25.85 ms netted against +1.15). The calibration page,
-served against an override build without round trips, does not check. The SDK readme's "Latency
-calibration" section and `documentation/08-recording.md` describe the API.
+### Take timing figures this repo measured
+- A wrap-finalized take's duration is what the engine rendered, not the loop's musical length; the two differ by
+  under one sample a lap, which used to make each later take sit about 0.02 ms earlier (the recording register's
+  standing-sweep sections).
+- Wrap fades on loop takes: with `playback.pauseOnLoopDisabled` on the engine pauses at the wrap and nothing fades.
+  Otherwise a loop take starts AT the loop start, so the 5 ms jump fade-in does not apply, but every take has a
+  `waveformOffset > 0` and so gets the 20 ms region-start declick (or its authored fade-in); the outgoing take fades
+  out over 5 ms. The sample-rate audit's `audio-wrap-*` families measure it (no step at the wrap; about 3 dB of dip,
+  and a hit on the loop start about 3 dB softer and 1 ms later, when what follows the loop end differs).
+- Read-position seating (skill: engine.md "How an audio region is read") was measured on
+  `skill-claims-debug-demo.html?row=read-position-seating`: a 48 kHz file at 44.1 kHz reads at 1.0884354 with no
+  drift over 8 s, a mid-region entry and each loop wrap land on the predicted frame within 0.06 frames.
 
-### Every Stop Path Keeps the Take
-`stopRecording()`, `stop(true)` alone, and `stopRecording()` followed at once by `stop(true)` each
-keep the take: loaded, its full length, its level (measured, two runs,
-`debug/2026-12-08-stop-paths/note.md`, page `stop-paths-debug-demo.html`). The SDK's own
-`Project.restartRecording` calls `stopRecording()` then `stop(true)` at once. The take ends on the
-engine's stop stamp (`engine.recordingStop`) and finalizes asynchronously on the main thread
-(sample storage, peaks) whichever path stopped it. The paths differ in the playhead only:
-`stopRecording()` pauses where it is; `stop(false)` ending a recording returns to where playback
-started (`playback.timestampEnabled`) or 0; `stop(true)` rewinds to 0 and resets every device.
+### Live peaks
+Run the peaks frame loop for the component's lifetime, ungated (skill: Live peaks; react.md). Reference
+implementation: `src/demos/recording/useTapePeaks.ts` (per-take bounds `u0 = waveformOffset * sampleRate`,
+`u1 = u0 + duration * sampleRate`, the written count only while `duration` is 0).
 
-### SampleLoader Has subscribe() Only (Not catchupAndSubscribe)
-`DefaultSampleLoader.subscribe()` invokes the callback synchronously when the loader is
-already in a terminal state ("loaded"/"error") and returns `Terminable.Empty`.
-`RecordingWorklet.subscribe()` (the loader during recording) replays only `"loaded"`: a
-subscriber that arrives after it went to `"error"` hears nothing — read `loader.state` first.
-`SampleLoader.loaded(loader)` (`@opendaw/studio-adapters`) wraps this in a promise that resolves
-on `"loaded"` and rejects on `"error"`, with the same blind spot for a late subscriber to an
-errored `RecordingWorklet` (measured: `skill-claims-debug-demo.html?row=recording-loader-late-subscriber`, a
-failed save: an early subscriber hears `error`, a late one nothing in 5 s and `loaded()` times out; a loaded take
-calls a late subscriber back at once, `debug/2026-12-08-skill-claims/note.md`; read from the code: `packages/studio/core/src/RecordingWorklet.ts`,
-`packages/studio/core/src/samples/DefaultSampleLoader.ts`,
-`packages/studio/adapters/src/sample/SampleLoader.ts`).
-Always read `loader.state.type` synchronously first and handle terminal states
-directly — short recordings may be `"loaded"` before `subscribe()` is called.
-`loader.state` is typed as `SampleLoaderState` with
-`.type: "idle" | "record" | "progress" | "error" | "loaded"`.
-Finalization barriers must count `"error"` as terminal AND keep a safety timeout:
-`RecordingWorklet` (the loader during recording) goes to `"error"` (`reason`, `cause`)
-when the take cannot be stored. `RecordAudio` then deletes the take's `AudioFileBox`
-with its regions and asks through `RuntimeNotifier.approve` whether to download the
-take as a WAV (`UnstoredRecording.offerDownload`). **Without a notifier nobody is asked:**
-the save picker is requested once, and a refused save ends the offer with a `console.warn`
-(`debug/2026-11-23-unstored-recording-download-loop/note.md`, test
-`src/lib/unstoredRecordingPrompt.test.ts`). `initializeOpenDAW` installs one
-(`src/lib/runtimeNotifier.ts`): the offer shows as a bar with "Download WAV" and "Discard",
-a refused save asks again, and Discard ends it. The state changes first and the delete
-follows in the same call, so the box is still attached inside the `"error"` callback and gone
-once it returns: a barrier that saw `"error"` must not expect the region afterwards. `"error"` also fires on `DefaultSampleLoader` paths
-(post-reload loads, decode failures). The timeout stays for a finalization that
-never settles.
-Inside the subscribe callback, a one-shot `sub.terminate()` call will hit the
-`const sub` binding in its TDZ if the callback fires synchronously; use the
-pre-check pattern (handle terminal state before subscribing) to avoid this.
-
-### AnimationFrame Is for Rendering Only
-Use `AnimationFrame.add()` exclusively for continuous visual updates (waveform peaks,
-meters, progress bars). Never use it to drive state transitions — use SDK subscriptions
-(`catchupAndSubscribe`, `sampleLoader.subscribe`) instead. AnimationFrame polling is
-unreliable for detecting one-time events like finalization completion.
-
-### Use SDK Adapter Layer for Region Discovery
-Prefer `project.rootBoxAdapter.audioUnits` → `AudioUnitBoxAdapter.tracks.catchupAndSubscribe`
-→ `TrackRegions.catchupAndSubscribe` → `AudioFileBoxAdapter.getOrCreateLoader()` over raw
-`pointerHub` or `boxGraph.boxes()` scanning. The adapter layer is typed (no `as any` casts),
-resolves sampleLoaders internally, and matches OpenDAW's own architecture.
-Note: `AudioUnitTracks` uses `onAdd`/`onRemove`/`onReorder`; `TrackRegions` uses `onAdded`/`onRemoved`.
-
-### Don't Gate AnimationFrame on React State via Refs
-React batching can skip intermediate renders (e.g., finalizing→ready→recording batched
-into one commit). A ref assigned during render (`ref.current = derivedValue`) may never
-see the intermediate value. AnimationFrame callbacks that guard on such refs will miss
-state changes. Instead, let AnimationFrame run unconditionally — when there's nothing to
-render it's a no-op.
-
-### Finding Recording Regions
-Every audio recording region is labeled `"Take N"`, including single non-loop recordings
-(`RecordMidi` labels MIDI takes the same way). N starts at 1 on an audio unit without takes
-and a later recording on the same unit continues after the highest "Take N" already there
-(`RecordTrack.lastTakeNumber`), so a demo must not read "Take 1" as "the first take of this
-recording": the lead-in take is the one positioned before the loop area
-(`isLeadInTake` in `src/demos/recording/takeLeadIn.ts`). Two tapes recorded together can
-carry different numbers for one pass of the loop (a tape recorded alone first numbers on
-from where it stood), so the loop demo groups its rows by pass (`takeIterationNumber`) and
-labels a row with its regions' own SDK labels (`takeRowLabel`: "Take 5", or "Take 5 · Take
-1" when the tapes differ) — never with a number of its own. Discover via
-`getAllAudioRegions(project)` from `src/lib/adapterUtils.ts`:
-```typescript
-import { getAllAudioRegions } from "@/lib/adapterUtils";
-
-const audioRegions = getAllAudioRegions(project);
-const recordingAdapter = audioRegions.find(adapter => adapter.label.startsWith("Take "));
-
-// Adapter exposes typed getters/setters — no .getValue() on field access
-const durationPpqn = recordingAdapter.duration;
-const regionBox = recordingAdapter.box; // AudioRegionBox (already typed)
-```
-
-### Accessing Live Peaks During Recording
-```typescript
-import type { PeaksWriter } from "@opendaw/studio-core";
-
-// 1. Find the recording region through the adapter layer (never scan boxGraph.boxes()):
-//    the track's regions, or a pointerHub subscription that saw it appear
-const region = trackAdapter.regions.adapters.values().find(r => r.isAudioRegion());
-if (region === undefined) return;
-
-// 2. Peaks through the region's file adapter (Option type - check isEmpty())
-const peaksOption = region.file.peaks;
-if (!peaksOption.isEmpty()) {
-  const peaks = peaksOption.unwrap();
-
-  // Live recording (PeaksWriter, has dataIndex) or final (SamplePeaks)
-  if ("dataIndex" in peaks) {
-    const writer = peaks as PeaksWriter;
-    // Live - render only what has been written so far
-    const unitsToRender = writer.dataIndex[0] * writer.unitsEachPeak();
-  } else {
-    // Final peaks - render all
-    const unitsToRender = peaks.numFrames;
-  }
-}
-```
-
-### Capture Settings Require editing.modify()
-`captureBox.deviceId.setValue()` and `captureBox.gainDb.setValue()` write box graph fields
-directly. `capture.requestChannels = 1` is a `CaptureAudio` setter that writes the
-underlying `captureBox.requestChannels` (Int32Field) and zeroes `leftInputs` / `rightInputs` — also a
-box graph mutation; so is `capture.channelMapping = …` (the three fields). All need `editing.modify()`. `capture.monitoringMode` is NOT a box graph field (it
-manipulates Web Audio nodes), so set it outside the transaction. As of SDK 0.0.133,
-`monitoringMode` is properly typed — no `(capture as any)` cast needed.
-Setting any non-`"off"` monitoring mode auto-arms the capture (`armed.setValue(true)`). An input the
-browser refuses (`getUserMedia` rejecting, an `Errors.Warning`) disarms the capture again and is reported once
-through `RuntimeNotifier.info` (headline "Warning") and a `console.warn`; the monitoring mode is kept. A
-refusal met at a recording start (`prepareRecording`) disarms, and `project.recordingSession.start` /
-`Recording.start` reject with an `Errors.Warning` (`RecordingSession`); `project.startRecording` catches
-that and shows it through `RuntimeNotifier.info` (read from the code, `packages/studio/core/src/project/Project.ts`). So
-`capture.armed` reading `false` after an arm is how a page learns the microphone was refused.
-`captureBox.recordMode` (`"normal" | "replace" | "punch"`) exists in the schema but
-has no runtime consumer — don't build on it.
-
-### Recording Peaks Include Count-In Frames
-The SDK captures audio during count-in. `waveformOffset` on the region (in seconds)
-tells playback to skip it. When rendering peaks, use `waveformOffset * sampleRate`
-as the `u0` parameter to `PeaksPainter.renderPixelStrips()` to skip count-in frames.
-
-For **loop recording takes**, all takes share one `AudioFileBox` (continuous buffer).
-Each take's `waveformOffset` = count-in + sum of prior take durations. Render each take
-with `u0 = waveformOffset * sampleRate`, `u1 = u0 + duration * sampleRate`.
-
-### Take Waveform Rendering: Shared Buffer Gotcha
-All takes share ONE PeaksWriter during recording. `dataIndex[0] * unitsEachPeak()`
-returns total accumulated frames across ALL takes — NOT per-take. Using it as `u1`
-causes finalized takes to render audio from subsequent takes.
-**Always use `u0 + durationFrames` for per-take waveform bounds.** The SDK updates
-`regionBox.duration` every frame via `RecordAudio.ts`, so even the live take grows
-smoothly. Only fall back to `dataIndex` when `durationFrames === 0`.
-
-### Take-to-Track Matching (Multi-Track Loop Recording)
-SDK creates take regions on new TrackBoxes under the same AudioUnitBox. Match via:
-`regionBox.regions.targetVertex` → `TrackBox` → `trackBox.tracks.targetVertex` → `AudioUnitBox`
-Then `UUID.toString(audioUnitBox.address.uuid)` matches `RecordingTape.id`.
-
-### Loop Take Buffer Layout and Offsets
-All takes record into a single continuous audio buffer. The count-in offset is only
-explicitly set for the recording's first take (numbered 1 on an empty unit; the offsets
-below use that case); subsequent takes inherit it transitively through accumulation:
-```
-Buffer: [count-in frames | Take 1 audio | Take 2 audio | Take 3 audio ...]
-
-Take 1: waveformOffset = (recordingStart.contextTime − firstQuantumTime) + outputLatency
-        + inputLatency + compensationLatency − intervalToSeconds(floor(position), position)
-        (set by SDK; the first term holds the count-in, the last the pulse fraction the
-        integer region position drops)
-Take 2: waveformOffset = take1.waveformOffset + take1.duration
-Take 3: waveformOffset = take2.waveformOffset + take2.duration
-```
-The count-in frames sit at the start of the buffer and are never referenced after take 1
-skips past them. Each take's `waveformOffset` is set once at creation time in
-`RecordAudio.ts` and never modified afterward.
-
-**Take durations:** a wrap-finalized take's duration is the time the engine rendered
-between its start and the wrap (`jump.contextTime + ringOffset − waveformOffset`), not the
-loop's musical length — the two differ by under one sample a lap, which used to make each later
-take of a recording sit about 0.02 ms earlier (the recording register's standing-sweep
-sections). The FINAL take ends at the engine's stop stamp, netted like the start.
-
-**5 ms crossfade at loop boundaries:** When the loop action proceeds (i.e.
-`playback.pauseOnLoopDisabled` is off — with it enabled the engine pauses at the wrap
-and no crossfade occurs), the engine flags the block discontinuous: every native or pitch
-read still sounding is released as a fade-out tail over `JUMP_FADE_DURATION` (5 ms), and a
-region the wrap enters partway in (the loop start after the region's position) fades in
-over the same 5 ms. A loop-recording take starts AT the loop start, so a wrap enters it at
-its own start and the 5 ms jump fade-in does not apply; the take still starts with the 20 ms
-region-start declick (`VOICE_FADE_DURATION`, applied when `waveformOffset > 0 ||
-loopOffset > 0`, which every take's offset is), or its authored fade-in if it has one. The
-outgoing take's tail fades out over 5 ms from its current level. The sample-rate audit's `audio-wrap-*`
-families measure it (no step at the wrap; about 3 dB of dip, and a hit on the loop start
-about 3 dB softer and 1 ms later, when what follows the loop end differs).
-
-**Playback audio read** (engine audio-region playback — Rust `render_region`
-in `crates/engine/src/audio_region_player.rs`; measured: `skill-claims-debug-demo.html?row=read-position-seating`,
-a 48 kHz file at 44.1 kHz reads at 1.0884354 with no drift over 8 s, a mid-region entry and each loop wrap land on
-the predicted frame within 0.06 frames, `debug/2026-12-08-skill-claims/note.md`): the read position is
-seated only at a discontinuity (region entry, loop wrap, transport jump) at
-`(elapsedSeconds + waveformOffset) * sourceRate`, where
-`elapsedSeconds = tempoMap.intervalToSeconds(cycle.rawStart, cycle.resultStart)`; between
-discontinuities it runs freely at the source rate (`sourceRate / engineRate` frames per output
-sample) with linear interpolation. A warped region reads through its warp map instead.
-
-### Proper Recording to Playback Flow
-1. Call `project.startRecording(useCountIn)`
-2. During recording, discover `sampleLoader` via `sampleManager.getOrCreate(audioFileBox.address.uuid)`
-3. Call `engine.stopRecording()` to stop recording (any stop path keeps the take — see above)
-4. Subscribe to `sampleLoader.subscribe()` — wait for `state.type === "loaded"`
-5. Call `engine.stop(true)` to reset, then `engine.play()`
-**Multi-device**: When recording multiple tracks, subscribe to ALL sampleLoaders and play the
-takes back after all have reached a terminal state — `"loaded"` or `"error"` (counting
-barrier pattern). Subscribe while recording: a finalization failure reaches a subscriber that was
-already there as `"error"`, but one that arrives after it hears nothing (measured, see the SampleLoader
-section). Keep a safety timeout anyway.
-**Note**: `queryLoadingComplete()` resolves before `sampleLoader.data` is set — do NOT use it to detect recording data availability. It waits for the engine processor's own pending resource loads (`#pendingResources`), not for the main-thread `SampleLoader` that finalizes a recording.
-
-### Stop Button Behavior
-- `stopRecording()` - Stops transport and clears recording flags; does not reset
-  position or processors — finalization completes asynchronously
-- `stop(true)` - Resets position to 0, clears all voices, resets processors (like DAW stop button)
-- `stop(false)` - Pauses; while recording it returns the playhead to where playback started
-  (`playback.timestampEnabled`) or 0; on a transport already stopped it resets like `stop(true)`
-- All three keep the take, `stop(true)` while recording included (measured,
-  `debug/2026-12-08-stop-paths/note.md`)
-
-### Loop Recording: Take 1 Exists From the Start, Wraps Split It
-`RecordAudio` places take 1 as soon as the engine's `recordingStart` arrives (after the count-in)
-and grows it while recording; each loop **wrap** finalizes the current take and starts the next. A
-recording stopped before the first wrap gives one take, cut at the stop (measured: `skill-claims-debug-demo.html?row=loop-short-take`, `debug/2026-12-08-skill-claims/note.md`; read from the code,
-`packages/studio/core/src/capture/RecordAudio.ts` `placeFirstTake` / `splitTakes`). Watch for
-`[RecordAudio] createTakeRegion` and `finalizeTake` per wrap in the console.
-
-### Don't Synthesize Input to Verify Recording — Use the Real Mic
-A `getUserMedia` override returning a `MediaStreamAudioDestinationNode` stream reads
-as SILENT when the engine consumes it cross-AudioContext (the oscillator taps fine
-directly, but no signal reaches capture), and a shared dest stream dies once any
-consumer calls `track.stop()` (tape disarm/remove). Verify capture with the real mic;
-the engine faithfully renders silence as flat peaks (that's correct, not a bug).
-
-**Verified exception (SAME-context only):** a `MediaStreamAudioDestinationNode`
-created in the SAME `AudioContext` the engine captures into works — measured
-rms=0.074515 (14.9x the 0.005 pass threshold) on a 4s take recorded through it. Hand
-out `stream.clone()` per `getUserMedia` call so a consumer's `track.stop()` (tape
-disarm/remove) can't kill the source stream — see `src/lib/audit/loopbackInjection.ts`.
-Note: the SDK creates the first take once BOTH `engine.recordingStart` and the recording
-worklet's first-quantum time have arrived (checked when `engine.recordingStart` arrives, on
-every transport anchor and on every `engine.position` update while recording — the worklet's
-time is read, not subscribed; it is normally in first, the worklet being connected in
-`prepareRecording` before the engine starts) and never estimates them — a recording whose engine
-never reports a start produces no take; poll `engine.recordingStart` / `isRecording` if a
-recording produces none.
-
-### Monitoring Peaks Across Recording Lifecycle
-Run the peaks AnimationFrame unconditionally for the component's lifetime — do NOT
-gate it on recording/session state. A state gate can miss batched transitions (see
-"Don't Gate AnimationFrame on React State via Refs"), and an idle frame is a no-op:
-```typescript
-useEffect(() => {
-  if (!project) return;
-
-  const animationFrame = AnimationFrame.add(() => {
-    const loader = tapeStateRef.current?.sampleLoader; // resolved via discovery subs
-    if (!loader) return; // nothing recorded yet — no-op frame
-
-    const peaksOption = loader.peaks;
-    if (!peaksOption.isEmpty()) painter.requestUpdate();
-  });
-
-  return () => animationFrame.terminate();
-}, [project]);
-```
-Reference implementation: `src/demos/recording/useTapePeaks.ts`.
+### Don't Synthesize Input to Verify Recording — Use the Real Mic (or a same-context loopback)
+A `getUserMedia` override returning a `MediaStreamAudioDestinationNode` stream from ANOTHER context reads silent in
+the capture; one from the SAME context works (measured rms=0.074515 on a 4 s take, 14.9× the 0.005 pass threshold).
+Hand out `stream.clone()` per call so a disarm's `track.stop()` cannot kill the source — `src/lib/audit/loopbackInjection.ts`.
+Background: the skill's testing.md and vendor-issues.md. The engine renders silence as flat peaks; that is correct.
+If a recording produces no take, poll `engine.recordingStart` / `isRecording`: the SDK makes no take without the
+engine's start report (skill: Takes).
 
 ### Recording Start-Alignment Harness (standing regression sweep)
 
@@ -723,12 +362,8 @@ records a Tape through the alignment harness's loopback for eight bars, interrup
 at the chosen moment, reads the take with the harness's reader, then records a second,
 uninterrupted take. Register: `debug/2026-10-21-hidden-page-recording/note.md`.
 
-- **What still waits for a frame.** The take's file and first region are made when the
-  engine's recording start arrives (the recording worklet's first-quantum time is normally in
-  by then; if not, the next anchor or frame makes them), and the stop finalizes on the engine's stop anchor —
-  neither waits for a frame. The live region length is still written per frame, and the
-  engine's main-thread sync (position, the flags) runs on animation frames, which Chrome
-  stops for a hidden document and a fully covered window. Measured: the recorder survives a
+- **What still waits for a frame** is in the skill (recording.md, Hidden pages and timing): the
+  recorder does not, the view does (also on a fully covered window). Measured: the recorder survives a
   hide at the start, mid-take and at the stop on the SDK's own frame driver — the audio is
   drained by a worker (openDAW#290) and the main thread catches up when it runs again — but
   the page's VIEW freezes for the hidden span (`positionFrozenMs` = the hide, to the sample),

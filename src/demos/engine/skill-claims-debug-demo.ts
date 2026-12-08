@@ -12,7 +12,7 @@ import {
 } from "@opendaw/studio-adapters";
 import {
   ApparatDeviceBox, AudioFileBox, AudioTimeStretchBox, AudioUnitBox, LfoModulatorBox, MaximizerDeviceBox, StepsModulatorBox,
-  TransientMarkerBox, WerkstattDeviceBox, WerkstattParameterBox,
+  NeonDeviceBox, TransientMarkerBox, WerkstattDeviceBox, WerkstattParameterBox,
 } from "@opendaw/studio-boxes";
 import {
   AudioContentFactory, EffectFactories, MidiDevices, OfflineEngineRenderer, SampleStorage, type CaptureAudio, type Project,
@@ -467,6 +467,53 @@ async function baseFrequency(): Promise<RowResult> {
   const figures = `expected ratio ${expected.toFixed(4)}; ${neon.text}; ${vapo.text}`;
   if (!vapo.ok) return { verdict: "inconclusive", figures: figures + " (control failed)" };
   return { verdict: neon.ok ? "holds" : "refuted", figures };
+}
+
+/** 16. A Neon envelope stage's rate is the time of a FULL 0..99 raw swing, linear in raw units: 2.519 s at rate 35,
+ * 0.428 s at 53 (the crate's `full_swing_seconds` table). Read on the DCA: an attack 0 -> 99 on a held A4; the raw
+ * value is recovered from the output level through the crate's DCA dB knots (raw 50/70/90 = -23.7/-12.0/-3.3 dB re
+ * level 99), so the swing time is (t90 - t50) * 99 / 40, free of any onset offset (the narrower t90 - t70 span reads
+ * ~6 % long at rate 53, where the 10 ms RMS window smears a 90 ms span). */
+async function neonEnvelopeRate(): Promise<RowResult> {
+  const expected: Record<number, number> = { 35: 2.519, 53: 0.428 };
+  const { audioUnitBox, instrumentBox, trackBox } = addInstrument("Neon");
+  const neon = asInstanceOf(instrumentBox, NeonDeviceBox);
+  project.editing.modify(() => {
+    const region = project.api.createNoteRegion({ trackBox, position: 0, duration: PPQN.Bar * 4, loopDuration: PPQN.Bar * 4, name: "held" });
+    project.api.createNoteEvent({ owner: region, position: 0, duration: PPQN.Bar * 4, pitch: 69, velocity: 1.0 });
+  });
+  const win = Math.round(0.010 * rate), hop = Math.round(0.002 * rate);
+  const measure = async (stageRate: number) => {
+    project.editing.modify(() => {
+      const dca = neon.envelopes.fields()[2]; // line 1 DCA
+      dca.rate1.setValue(stageRate); dca.level1.setValue(99); dca.sustain.setValue(1); dca.end.setValue(2); dca.rate2.setValue(99);
+      neon.lines.fields()[0].dcaKeyFollow.setValue(0);
+    });
+    const seconds = expected[stageRate] * 1.6 + 0.6;
+    const x = (await renderOnly(audioUnitBox, Math.round(seconds * rate)))[0];
+    const plateau = rmsOf(x, x.length - Math.round(0.4 * rate), x.length);
+    // centred 10 ms RMS every 2 ms, in dB re the plateau
+    const db: { t: number; v: number }[] = [];
+    for (let from = 0; from + win <= x.length; from += hop) db.push({ t: (from + win / 2) / rate, v: 20 * Math.log10(rmsOf(x, from, from + win) / plateau + 1e-12) });
+    const cross = (level: number) => {
+      const i = db.findIndex(p => p.v >= level);
+      if (i <= 0) return NaN;
+      const a = db[i - 1], b = db[i];
+      return a.t + (level - a.v) / (b.v - a.v) * (b.t - a.t);
+    };
+    const t50 = cross(-23.7), t70 = cross(-12.0), t90 = cross(-3.3), t1 = cross(-1.0), tFull = cross(-0.05);
+    const fromSlope = (t90 - t70) * 99 / 20;
+    const fromWide = (t90 - t50) * 99 / 40;
+    const ok = Math.abs(fromWide / expected[stageRate] - 1) < 0.05 && Math.abs(tFull / expected[stageRate] - 1) < 0.05;
+    return { ok, plateau, text: `rate ${stageRate}: full swing (t90-t50)·99/40 ${f3(fromWide)} s, (t90-t70)·99/20 ${f3(fromSlope)} s, ` +
+      `expected ${expected[stageRate]} s; crossings -23.7 dB ${f3(t50)}, -12 dB ${f3(t70)}, -3.3 dB ${f3(t90)}, -1 dB ${f3(t1)}, ` +
+      `-0.05 dB (full) ${f3(tFull)} s; plateau rms ${f3(plateau)}` };
+  };
+  const slow = await measure(35);
+  const control = await measure(53);
+  const figures = `${slow.text}; ${control.text}`;
+  if (slow.plateau < 0.01 || control.plateau < 0.01 || !control.ok) return { verdict: "inconclusive", figures: figures + " (control off the table or silent)" };
+  return { verdict: slow.ok ? "holds" : "refuted", figures };
 }
 
 /** 7. The engine-applied Steps value equals what StepsModulatorBoxAdapter.emitted() reports. */
@@ -928,6 +975,7 @@ const ROWS: readonly Row[] = [
   { id: "midi-permission-refused", run: midiPermissionRefused },
   { id: "recording-loader-late-subscriber", run: recordingLoaderLateSubscriber },
   { id: "read-position-seating", run: readPositionSeating },
+  { id: "neon-envelope-rate", run: neonEnvelopeRate },
 ];
 
 const param = new URLSearchParams(location.search).get("row") ?? "all";

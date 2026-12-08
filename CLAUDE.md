@@ -3,80 +3,53 @@
 ## Project Overview
 This project demonstrates headless usage of the OpenDAW SDK for browser-based audio recording and playback.
 
-## Key OpenDAW APIs
+## SDK Knowledge Lives in the opendaw Skill
+The openDAW SDK's rules, API shapes and traps (verified against the installed release, each with its evidence) live in
+this repo's public skill `plugins/opendaw/skills/opendaw/`. Before writing or reviewing code that touches the SDK, read
+its `SKILL.md` (the rules that fail silently) and the reference its task table names for the task, under
+`references/`: `core.md` (Option, transactions, pointers, undo, observables, adapters, collections, PPQN), `setup.md`
+(boot, ProjectEnv, samples and OPFS, AudioContext, notifier, preferences), `recording.md`, `midi.md`, `playback.md`,
+`time-pitch.md`, `automation.md`, `modulation.md`, `effects.md`, `instruments.md`, `clips.md`, `export.md`,
+`engine.md`, `analysis.md`, `react.md`, `testing.md`, `limitations.md`, `vendor-issues.md`, `upgrades.md`.
 
-### Reactive Box Graph Subscriptions (pointerHub)
-```typescript
-// Prefer pointerHub subscriptions over AnimationFrame polling for structural changes.
-// Use AnimationFrame ONLY for continuous rendering (e.g., waveform peaks at 60fps).
+This file holds what is specific to THIS repo: how its pages boot, its helpers in `src/lib`, its conventions, the
+audits and sweeps, and the workflow rules. The category CLAUDE.md files ("Demo-Specific SDK Knowledge" below) hold
+what is specific to each group of demos. A generic SDK fact learned here goes into the matching reference (present
+tense, with its evidence, public-safe; version history only in `upgrades.md`), not into a CLAUDE.md.
 
-// Reactive subscription chain: audioUnit → tracks → regions → field changes
-const subs: Terminable[] = [];
-const trackSub = audioUnitBox.tracks.pointerHub.catchupAndSubscribe({
-  onAdded: (pointer) => {
-    const trackBox = pointer.box;
-    const regionSub = (trackBox as any).regions.pointerHub.catchupAndSubscribe({
-      onAdded: (regionPointer: any) => {
-        const regionBox = regionPointer.box as AudioRegionBox;
-        // Subscribe to scalar field changes (e.g., mute)
-        const muteSub = regionBox.mute.subscribe((obs: any) => {
-          const isMuted = obs.getValue();
-        });
-        subs.push(muteSub);
-      },
-      onRemoved: () => {},
-    });
-    subs.push(regionSub);
-  },
-  onRemoved: () => {},
-});
-subs.push(trackSub);
-// Cleanup: terminate all subs (outer first to prevent cascading callbacks)
-```
-
-**Key rules:**
-- `catchupAndSubscribe` fires immediately for existing data + future changes (preferred)
-- `subscribe` fires only for future changes (use when initial state already known)
-- `pointerHub.incoming()` is a snapshot read, NOT reactive
-- Pointer callbacks receive `PointerField` — access box via `pointer.box`
-- Terminate pointer hub subs BEFORE engine cleanup when stopping recording
-- After recording stops, reactive subscriptions are terminated — update React state directly for user-initiated changes (e.g., mute toggle)
-
-### SoundfontService (Disabled via Proxy Guard)
-- `SoundfontService` constructor auto-fetches `api.opendaw.studio/soundfonts/list.json` (CORS error in dev)
-- SDK declares `soundfontService` in `ProjectEnv` but never calls it: `Project` only forwards it into a copy's env
-  (verified in the 0.0.192 source; only the studio app uses it)
-- We pass a Proxy that throws a clear error if a future SDK version accesses it
-- None of the demos use soundfont instruments (MIDI demo uses Vaporisateur built-in synth)
-
-### Master Maximizer Is Created By Default
-`Project.new` creates a `MaximizerDeviceBox` on the output unit when the studio preference
-`auto-create-output-maximizer` is true, its default — every demo project carries one. A page that
-reads output LEVELS (velocity, peaks) must remove it first: this repo's helper `removeMasterMaximizer` in
-`src/lib/audit/midiEffectChain.ts` (not an SDK API; reads the master through the adapter layer, returns the count;
-assert it is 1). Offline renders include it too.
+## How the Demos Boot: `initializeOpenDAW` (`src/lib/projectSetup.ts`)
+SDK boot rules: `references/setup.md` (Boot order, ProjectEnv, Samples and OPFS, AudioContext, RuntimeNotifier) and
+`templates/bootstrap.ts`. What this repo's boot does on top:
+- `soundfontService` is a Proxy that throws a clear error if anything accesses it (the SDK only forwards it into a
+  copy's env, verified in the 0.0.192 source; only the studio app uses it). No demo uses soundfont instruments (the
+  MIDI demo uses the Vaporisateur synth).
+- `sampleService` is `new SampleService(audioContext, BpmDetector.Unknown)`. Every path here that reaches
+  `importFile` supplies a bpm (`importRecording(uuid, audioData, bpm)` delegates to it with the capture bpm; the uuid
+  is the capture-owned recording uuid, there is no `AudioFileBox` swap after save), so the no-op detector never runs.
+  `CaptureAudio.prepareRecording()` injects the service into `RecordingWorklet`. Real detection:
+  `references/analysis.md`.
+- It registers one-shot click/keydown listeners that resume the AudioContext, and wraps the persistent engine
+  facade's `play()` to `await audioContext.resume()` first (see Build & Verification). iOS Safari can re-suspend
+  after backgrounding: check `audioContext.state` before every `play()`.
+- `installRuntimeNotifier(window)`, `clearStoredSamples()`, `installBfcacheReloadGuard`, `installFreezeClockCheck`
+  and the opt-in `frameDriver` (sections below and in Build & Verification).
 
 ### Stored Samples Are Swept at Page Load
-- The SDK's loader writes every sample it fetches to OPFS (`samples/v2/<uuid>/`), and
-  `SampleService` writes every finished recording there. The SDK never deletes a valid one
-  by itself (listing the catalogue purges zero-length ones): a user-created sample (`project.trackUserCreatedSample`; `RecordAudio` tracks every
-  saved take) whose last box is deleted is only marked in `samples/v2/garbage.json`
-  (`SampleGarbage`, undo unmarks; the recording audits mark one per deleted take), and
-  only `SampleGarbage.purge(inUse?)` deletes. The demos make fresh uuids on every load and
-  never purge, so without a sweep the folder only grows (measured: 1,138 samples, 8.7 GB
-  in one browser profile). The sweep removes `garbage.json` with the folder.
+SDK side (OPFS storage, `SampleGarbage`, `Workers.Opfs`): `references/setup.md` (Samples and OPFS). This repo:
+- The demos make fresh uuids on every load and never purge, so without a sweep `samples/v2` only grows (measured:
+  1,138 samples, 8.7 GB in one browser profile). A user-created sample (`project.trackUserCreatedSample`;
+  `RecordAudio` tracks every saved take) whose last box is deleted is only marked in `samples/v2/garbage.json` (undo
+  unmarks; the recording audits mark one per deleted take); listing the catalogue purges zero-length ones. The sweep
+  removes `garbage.json` with the folder.
 - `initializeOpenDAW` calls `clearStoredSamples()` (`src/lib/storedSamples.ts`) right
   after `Workers.install`: it deletes `SampleStorage.Folder` unless another page of the
   site is open. Pages announce themselves with a shared Web Lock
   (`opendaw-demos:page-open`) held for their lifetime.
 - Consequence: NO demo may rely on a sample stored by an earlier page load. A demo that
   needs samples to persist needs an opt-out added to `ProjectSetupOptions` first.
-- A page's OWN samples must stay for as long as the page lives: a recording is read
-  back from storage right after it is saved (its peaks), and again when its loader was
-  dropped and is wanted back (the last box pointing at it deleted, then undo). Storage
-  is the only source for a recording — the sample provider cannot supply it. That is
-  why the sweep is skipped while another page is open, and why it waits for a clear to
-  finish instead of loading beside it.
+- A page's OWN samples must stay for as long as the page lives (a recording is read back from storage after it is
+  saved and again on undo of its deletion; storage is its only source). That is why the sweep is skipped while
+  another page is open, and why it waits for a clear to finish instead of loading beside it.
 - `Workers.Opfs.delete` reports nothing when it fails, so the sweep checks with
   `Workers.Opfs.exists` afterwards.
 - OPFS is per ORIGIN, and the port is part of the origin: `localhost:5173` and
@@ -84,549 +57,12 @@ assert it is 1). Offline renders include it too.
 - `navigator.storage.estimate()` under-reports badly here (40 MB reported against
   8.7 GB of files). Sum the file sizes under `samples/v2` instead.
 
-### SampleService (SDK 0.0.124+; BpmDetector arg since 0.0.167)
-- `new SampleService(audioContext, BpmDetector.Unknown)` required in `ProjectEnv` for
-  recording finalization. The detector only runs in `importFile` when no bpm is given —
-  every path that reaches `importFile` here supplies one (`importRecording(uuid, audioData,
-  bpm)` delegates to it with the capture bpm — the uuid is the capture-owned recording uuid,
-  there is no `AudioFileBox` swap after save), so the no-op detector never runs. Real detection:
-  `new WasmBpmDetector(<stretch_wasm.wasm url>)` (needs `Workers.install` first).
-- `CaptureAudio.prepareRecording()` injects it into `RecordingWorklet` automatically
-
-### Engine State Observables
-```typescript
-// Subscribe to engine state changes
-project.engine.isRecording.catchupAndSubscribe(obs => {
-  const recording = obs.getValue();
-});
-
-project.engine.isPlaying.catchupAndSubscribe(obs => {
-  const playing = obs.getValue();
-});
-
-project.engine.isCountingIn.catchupAndSubscribe(obs => {
-  const countingIn = obs.getValue();
-});
-
-project.engine.countInBeatsRemaining.catchupAndSubscribe(obs => {
-  const beats = Math.ceil(obs.getValue());
-});
-// Every observable above refreshes once per animation frame with the first quantum the engine
-// wrote after the previous read — never older than a frame. The recorders do not wait for a
-// frame: `engine.subscribeTransportAnchors` reports every start, jump (loop wrap, seek) and stop
-// in context time as the engine rendered it. RecordAudio cuts a loop take at the wrap anchor and
-// ends at the engine's stop stamp (`engine.recordingStop`, netted by the start's latencies),
-// waiting for the input in flight; RecordMidi maps a MIDI event's timeStamp to the heard context
-// time (`getOutputTimestamp`) and places it on that anchor log. A recording finishes on the stop
-// anchor even on a hidden page (`project.recordingSession`, one per project).
-```
-
-### Measured Round Trip Replaces Reported Latencies
-`CaptureAudio.measureRoundTrip()` plays three noise bursts, finds them in the input and, on a
-steady result, saves the delay in `localStorage["opendaw:round-trips"]`, one entry per output
-device name + input label + sample rate (`roundTrip`, `forgetRoundTrip()`,
-`subscribeRoundTrip()`; `measureRoundTrip({store: false})` + `storeRoundTrip(result)` to store on acceptance; `project.captureDevices.audio(uuid)` returns the `Option<CaptureAudio>`).
-From then on every Tape on that output device name, input label and sample rate whose own
-`captureBox.inputLatency` is Inherit (−2, the default) records
-with that figure as the output latency and 0 as the input latency — the engine preference
-`recording.inputLatency` is not read. A track's own value (0 included) wins over the entry. The
-entry is shared by every page on the origin, so an audit that leaves its Tapes on Inherit must
-refuse to run while any entry is stored (`src/lib/audit/storedRoundTrips.ts`; measured: a 50 ms
-entry moved a loopback take from +1.15 to −25.85 ms netted).
-
-### Engine Preferences (SDK 0.0.87+)
-```typescript
-// Access via project.engine.preferences.settings
-const settings = project.engine.preferences.settings;
-
-// Metronome
-settings.metronome.enabled = true;
-settings.metronome.gain = -6; // dB
-settings.metronome.beatSubDivision = 1; // 1=quarter, 2=eighth, 4=16th, 8=32nd
-
-// Recording
-settings.recording.countInBars = 1; // 1-8 bars
-
-// Playback (also pauseOnLoopDisabled, timestampEnabled)
-settings.playback.truncateNotesAtRegionEnd = true; // what resetLoopOffset / flatten take
-```
-
-### AudioContext Suspension
-Browser autoplay policy means `AudioContext` starts suspended until a user gesture.
-`initializeOpenDAW()` registers click/keydown listeners to auto-resume it (one-shot).
-iOS Safari can re-suspend after backgrounding/locking. Before calling `play()`:
-```typescript
-if (audioContext.state !== "running") {
-  await audioContext.resume();
-  // iOS Safari may not be "running" yet — wait for statechange event
-}
-```
-
-### Engine Worklet Has 2 Outputs (SDK 0.0.133+)
-The engine worklet outputs main audio on output 0 and monitoring on output 1.
-A bare `.connect(destination)` takes output 0 only (Web Audio's default output index; measured in Chrome with a
-two-output worklet whose output 1 alone carried signal: the bare connection read silence). Write
-`connect(destination, 0)` anyway, so the intent reads; output 1 is reached only by naming it.
-This repo's `renderOfflineSlice` (`src/lib/offlineScan.ts`, a helper, not an SDK API) takes
-`mutateCopy?: (copy: Project) => void`, run on the copy before the renderer is
-created: the way to drop the master Maximizer for a level-true render while the live project keeps it.
-
-### Output Device Enumeration
-`AudioDevices` only handles inputs. For output devices:
-```typescript
-const allDevices = await navigator.mediaDevices.enumerateDevices();
-const outputs = allDevices.filter(d => d.kind === "audiooutput" && d.deviceId !== "");
-```
-`setSinkId` is Chrome/Edge only — gate with `"setSinkId" in AudioContext.prototype`.
-
-## Important Patterns
-
-### Option Types Are Always Truthy
-OpenDAW uses Option types that are **always truthy** (even `Option.None`):
-```typescript
-// WRONG - Option.None is truthy, this never triggers
-if (!sampleLoader.peaks) { ... }
-
-// ALSO WRONG - ?. and ?? skip Option emptiness checks; data is the Option
-// object itself (truthy), and `.numberOfFrames` silently returns undefined
-const data = loader?.data ?? null;
-const frames = data?.numberOfFrames; // undefined even when state is "loaded"
-
-// CORRECT
-const peaksOption = sampleLoader.peaks;
-if (peaksOption.isEmpty()) { return; }
-const peaks = peaksOption.unwrap();
-```
-API: `.isEmpty()`, `.nonEmpty()`, `.unwrap()`, `.unwrapOrNull()`, `.unwrapOrUndefined()`
-**Rule:** if it's typed `Option<T>`, never use `?.` or `??` on it. Always `.isEmpty()` / `.unwrap()`.
-
-### Tape vs Track Terminology
-- **Track** = SDK timeline concept (`TrackBox`, `TrackBoxAdapter`, `audioUnit.tracks`,
-  timeline lanes that hold regions). Use this term anywhere referring to box-graph structure.
-- **Tape** = app-level recording input (a `Tape` instrument + `CaptureAudio` device that
-  captures into a TrackBox). UI labels say "Tape N", code identifiers use `recordingTape`,
-  `useRecordingTapes`, `RecordingTapeCard`. Use this term for anything user-arms-and-records-onto.
-- The `disable-track` SDK preference value and "Multi-track loop recording" feature term are
-  exceptions — they describe SDK behaviour and industry concept respectively.
-
-### Box Graph API Names
-- Delete box: `project.boxGraph.unstageBox(box)` — takes box object, NOT UUID. Bare
-  `unstageBox` does NOT cascade; `box.delete()` cascade-deletes mandatory dependents
-  (e.g. a stretch box's warp markers) — use `.delete()` when dependents must go too
-- Find box: `project.boxGraph.findBox(uuid)` — returns `Option<Box>`, NOT raw box
-- Never write through a box held across an undo: the restored box is a NEW instance under the
-  same uuid and the held one reads `isAttached() === false`. Scalar AND pointer writes stay on
-  the held instance (it reads them back; the live box, the update stream, the sync mirror and
-  the engine never see them — the pointer path was unguarded once, openDAW#480, regression
-  test `src/lib/staleBoxPointerWrite.test.ts`). A write that lands nowhere is still a lost
-  write: re-resolve with `boxGraph.findBox(uuid)`.
-- `box.delete()` on a DETACHED box (`isAttached() === false`) returns silently — no throw. A helper
-  that must report a failed removal checks `isAttached()` before and after the delete itself.
-- AudioRegionBox gain: field is `gain` (dB, decibel constraint −∞…+24, 0 = unity), NOT `volume`, NOT a 0-1 range
-- Option API: `isEmpty()` / `nonEmpty()` — NOT `isSome()` / `isNone()`
-- Disconnect pointer: `pointerField.defer()` — NOT `unrefer()` (doesn't exist)
-- Copy region: `adapter.copyTo({ target: field })` — parameter is `target`, NOT `track`
-- CompressorDeviceBox makeup gain: field is `makeup`, NOT `gain`
-- Warp markers: a transaction that ENDS with two `WarpMarkerBox`es of one play-mode box at the same
-  `position` panics on commit (`WarpMarkerGuard`); coinciding positions mid-transaction are fine
-
-### Sample Manager Setup
-- Class: `GlobalSampleLoaderManager` (NOT `DefaultSampleLoaderManager`)
-- AudioBuffer → AudioData: use `AudioData.create(sampleRate, length, channels)` + manual
-  channel copy. `OpenSampleAPI.fromAudioBuffer()` does not exist.
-- Progress callback type: `Progress.Handler` (alias for `Procedure<unitValue>`)
-- SampleLoaderState error field: `state.reason` (NOT `state.error`); `state.cause` (optional) is the thrown value
-- SampleLoader has `subscribe()` only — NO `catchupAndSubscribe()`. Always read
-  `loader.state` synchronously first and handle terminal states ("loaded"/"error")
-  before subscribing; `DefaultSampleLoader.subscribe()` invokes the callback synchronously for
-  terminal states ("loaded" and "error"; `RecordingWorklet`, the loader of a recording, replays only
-  "loaded"), so a one-shot `sub.terminate()` inside the callback would hit the `const sub`
-  binding while it is in the TDZ. `SampleLoader.loaded(loader)` (`@opendaw/studio-adapters`) is the
-  promise form: resolves on "loaded", rejects on "error" (late subscriber to a failed recording measured:
-  `skill-claims-debug-demo.html?row=recording-loader-late-subscriber`; read from the code,
-  `packages/studio/adapters/src/sample/SampleLoader.ts`). Use the adapter layer + CanvasPainter to avoid
-  subscribing entirely when possible.
-
-### Adapter Layer for Peaks (Preferred)
-`regionAdapter.file.peaks` is a synchronous `Option<Peaks>` read — no subscribe needed.
-Combined with CanvasPainter, peaks render automatically once ready — but note the repo's
-`src/lib/CanvasPainter.ts` DEBOUNCES: it repaints only after `requestUpdate()` (or resize),
-NOT every frame. Drive invalidation explicitly (e.g. `requestUpdate()` from an
-AnimationFrame loop while recording, or `project.editing.subscribe(() =>
-painter.requestUpdate())` for box-graph-driven canvases — see the Neon envelope visualizer).
-Use raw `sampleLoader.subscribe()` only when you need state change callbacks without a painter.
-
-### RootBoxAdapter: Project Entry Point
-`project.rootBoxAdapter` is the top-level adapter — use it to traverse the project:
-- `.audioUnits` — `IndexedBoxAdapterCollection<AudioUnitBoxAdapter>` (all channels)
-- `.audioBusses` — `BoxAdapterCollection<AudioBusBoxAdapter>` (aux/group buses)
-- `.clips` — clip pool
-- `.grooves` — `IndexedBoxAdapterCollection<GrooveAdapter>` (the project's groove list)
-- `.groove` — `GrooveAdapter` of the Global Shuffle
-- `.timeline` — `TimelineBoxAdapter` (signature, tempo, markers, and the harmony: `.keyTrack.keyAt(ppqn)`
-  → `Harmony.Key`, `.chordTrack.chordAt(ppqn)` → `Option<Harmony.Chord>`; the project key is
-  `timelineBox.keyTrack.root` / `.scale`, followed by Scale Matrix, Autotune `follow`, Arpeggio
-  `followChords` and scripts' `this.keyAt` / `this.chordAt` — `documentation/02-timing-and-tempo.md`)
-- `.pianoMode` — piano mode state
-- `.midiOutputDevices` — external MIDI output devices
-- `.labeledAudioOutputs()` — named audio outputs
-
-### AudioUnitBoxAdapter Full API
-The strip's parameters are `.namedParameter.volume` / `.panning` / `.mute` / `.solo` (each an
-`AutomatableParameterFieldAdapter`; there is no `.volume` on the adapter itself), plus `.tracks`. Beyond those:
-- `.input` — audio input routing
-- `.output` — pointer to routing target (master, bus, etc.)
-- `.midiEffects` — `Option<IndexedBoxAdapterCollection>` of MIDI effect adapters
-- `.audioEffects` — `Option<IndexedBoxAdapterCollection>` of audio effect adapters
-  (the `DeviceHost` chain getters are `Option`-wrapped — `None` means "hosts no such
-  chain kind", e.g. an effect-composite branch has no midi chain; unwrap before use.
-  Also `.audioEffectsField`/`.midiEffectsField` return `Option<Field<…>>` — unwrap to
-  get the field `project.api.insertEffect()` takes)
-- `.auxSends` — `BoxAdapterCollection<AuxSendBoxAdapter>` (sends to buses; each send's
-  `routingField` is pre / post — the engine taps the unit before or after its strip)
-- `.asCompositeCell()` — `Option<CompositeCell>`, `None` for an audio unit. Every
-  `DeviceHost` has it: an effect-composite entry or an instrument-composite layer returns
-  itself (`cellKind`, `namedParameter` gain / pan / mute / solo, `siblings()`,
-  `compositeDevice()`)
-- `.isBus`, `.isInstrument`, `.isOutput` — type checks
-- `.label` — display name
-- `.move(delta)` — reorder in mixer
-- `.moveTrack(track, delta)` — reorder track lanes
-- `.deleteTrack(track)` — remove a track
-- `.labeledAudioOutputs()` — named outputs for this unit
-
-### TrackBoxAdapter Full API
-Beyond `.regions`:
-- `.audioUnit` — parent `AudioUnitBoxAdapter`
-- `.target` — automation target (parameter field pointer)
-- `.clips` — `TrackClips` collection
-- `.enabled` — track enabled state
-- `.type` — `TrackType` (audio, note, value)
-- `.listIndex` — position in track list
-- `.accepts(region)` — check if track accepts a region type
-- `.valueAt(ppqn)` — read automation value at position
-- `.catchupAndSubscribePath()` — subscribe to automation path changes
-
-### Adapter Collection APIs
-Two collection types for typed child access:
-```typescript
-// BoxAdapterCollection<T> — unordered
-collection.adapters()       // T[] snapshot
-collection.size()
-collection.isEmpty()
-collection.catchupAndSubscribe({ onAdd, onRemove })
-collection.subscribe({ onAdd, onRemove })
-
-// IndexedBoxAdapterCollection<T> — ordered, supports reorder
-collection.adapters()       // T[] sorted by index
-collection.getAdapterByIndex(0)
-collection.move(adapter, delta)
-collection.catchupAndSubscribe({ onAdd, onRemove, onReorder })
-```
-Both return `Terminable` from subscribe methods — always clean up.
-
-### AudioUnitTracks: .values() Not .adapters()
-`audioUnitAdapter.tracks` is an `AudioUnitTracks` object, NOT an `IndexedBoxAdapterCollection`.
-Use `.values()` for the track array, `.collection` for the underlying collection:
-- `unit.tracks.values()` → `ReadonlyArray<TrackBoxAdapter>`
-- `unit.tracks.collection.adapters()` → same data via the collection API
-- `unit.tracks.adapters()` → **DOES NOT EXIST** — runtime error
-
-### SortedSet.values() for Region Collections
-`trackAdapter.regions.adapters` returns `SortedSet`, not `Array`. Call `.values()` before
-`.filter()`/`.map()`. `isAudioRegion()` is a type guard on the base interface — no cast needed:
-```typescript
-// Typed narrowing — returns AudioRegionBoxAdapter[]
-trackAdapter.regions.adapters.values().filter(r => r.isAudioRegion())
-```
-**Critical:** `flatMap` does NOT flatten `SortedSet` — it only flattens arrays. Writing
-`.flatMap(track => track.regions.adapters)` produces `SortedSet[]`, not region adapters.
-Always use `.flatMap(track => [...track.regions.adapters.values()])` or the `getAllRegions()`
-utility from `src/lib/adapterUtils.ts`.
-
-### Shared Adapter Utilities
-`src/lib/adapterUtils.ts` provides `getAllRegions(project)` and `getAllAudioRegions(project)`
-for full project traversal. Use these instead of inline `rootBoxAdapter.audioUnits.adapters()
-.flatMap(u => u.tracks.values()).flatMap(t => t.regions.adapters.values())` chains.
-It also provides `audioEffectsFieldOf(project, audioUnitBox)` / `midiEffectsFieldOf(...)` /
-`audioUnitAdapterFor(...)` — the repo convention is to reach effect chains through the
-adapter layer (NOT raw `audioUnitBox.audioEffects` box fields) and pass the unwrapped
-field to `project.api.insertEffect()`. Resolve the field OUTSIDE `editing.modify()`.
-
-### Master Bus Access (Adapter Layer)
-Use `project.rootBoxAdapter.audioUnits.adapters().find(u => u.isOutput)?.box` instead of
-`project.rootBox.outputDevice.pointerHub.incoming().at(0)?.box`. The adapter approach
-is typed and doesn't require `as AudioUnitBox` cast.
-
-### Avoid boxGraph.boxes() for Region Discovery
-Never scan `project.boxGraph.boxes()` with `instanceof` checks. Use adapter traversal
-(`getAllRegions()`, `trackAdapter.regions.adapters.values()`) or reactive subscriptions
-(`catchupAndSubscribe`). Only legitimate low-level usages: `sampleManager.getOrCreate()`
-during bootstrap (before regions exist), Werkstatt dynamic parameters via `pointerHub`.
-
-### Adapter .box Is Already Typed — No Casts Needed
-`AudioRegionBoxAdapter.box` returns `AudioRegionBox` (not generic `Box`), and
-`AudioUnitBoxAdapter.box` returns `AudioUnitBox`. After `isAudioRegion()` narrows the
-union type, `.box` is fully typed — never write `adapter.box as AudioRegionBox`.
-Adapters also provide typed setters: use `adapter.position = value` instead of
-`adapter.box.position.setValue(value)` where available.
-
-### Never Call editing.modify() Inside editing.subscribe()
-`editing.subscribe()` fires after every `editing.modify()`. Calling `editing.modify()` inside
-the callback causes infinite recursion. If you need to trigger a side-effect modification
-(e.g., rebuilding splice regions after comp state changes), use a separate `useEffect` that
-reacts to the derived state, and guard with a ref (`isRebuildingRef`) to skip re-derivation
-when the side-effect triggers the subscribe callback.
-
-### Region Type Guards: isAudioRegion, isValueRegion, isNoteRegion
-All three are type guards on the base `RegionBoxAdapter` interface:
-`isAudioRegion(): this is AudioRegionBoxAdapter`,
-`isValueRegion(): this is ValueRegionBoxAdapter`,
-`isNoteRegion(): this is NoteRegionBoxAdapter`.
-Use the positive guard (e.g., `r.isValueRegion()`) instead of negation
-(`!r.isAudioRegion() as ValueRegionBoxAdapter[]`) — avoids casts entirely.
-
-### Storing Custom Metadata in Box Labels
-The box graph has no generic metadata/annotation system, but every box has a `label`
-string field that participates in transactions and undo/redo. Use a prefixed JSON string
-to piggyback structured data: `box.label.setValue("comp:" + JSON.stringify(state))`.
-Read back with `label.startsWith("comp:") ? JSON.parse(label.slice(5)) : null`.
-See `compLaneUtils.ts` `encodeCompStateToLabel()` for a working example.
-
-### Region Visitor Pattern (Type-Safe Discrimination)
-Prefer visitor over casting for region type handling:
-```typescript
-region.accept({
-  visitAudioRegionBoxAdapter: (adapter) => { /* AudioRegionBoxAdapter */ },
-  visitNoteRegionBoxAdapter: (adapter) => { /* NoteRegionBoxAdapter */ },
-  visitValueRegionBoxAdapter: (adapter) => { /* ValueRegionBoxAdapter */ },
-});
-```
-Also available: `UnionAdapterTypes.isRegion(adapter)`, `.isLoopableRegion(adapter)`.
-
-### Device Type Discriminators
-Type-safe checks for device adapters (import from `@opendaw/studio-adapters`):
-- `Devices.isAudioEffect(adapter)` — narrows to `AudioEffectDeviceAdapter`
-- `Devices.isMidiEffect(adapter)` — narrows to `MidiEffectDeviceAdapter`
-- `Devices.isInstrument(adapter)` — narrows to `InstrumentDeviceBoxAdapter`
-- `Devices.isHost(adapter)` — narrows to `DeviceHost`
-Use these instead of `instanceof` checks for union device types.
-
-### VaryingTempoMap Methods
-`project.tempoMap` (or via `BoxAdaptersContext`) for tempo-aware time conversion:
-- `getTempoAt(ppqn)` — BPM at position
-- `ppqnToSeconds(ppqn)` — absolute PPQN → seconds
-- `secondsToPPQN(seconds)` — seconds → absolute PPQN
-- `intervalToSeconds(from, to)` — PPQN range → duration in seconds
-- `intervalToPPQN(from, to)` — seconds range → PPQN duration
-- `subscribe()` — react to tempo automation changes
-Essential for tempo-aware waveform rendering and position display.
-
-### FadingAdapter API
-`AudioRegionBoxAdapter.fading` provides the full fade envelope:
-- `.in` / `.out` — current fade values (PPQN)
-- `.inSlope` / `.outSlope` — slope = curve height at the fade midpoint (0.5 = exact
-  linear); out-gain = `1 − normalizedAt(t, outSlope)`. Pair by direction: natural/log
-  pair = in 0.75 / out 0.25 (SDK defaults), exp pair = in 0.25 / out 0.75
-- `.inField` / `.outField` / `.inSlopeField` / `.outSlopeField` — settable fields
-- `.hasFading` — boolean, true if any fade is non-zero
-- `.copyTo(target: Fading)` — copy fade settings. Param is the raw `Fading` box from `@opendaw/studio-boxes`, NOT a `FadingAdapter`. From a region adapter: `srcRegion.fading.copyTo(dstRegion.box.fading)`
-- `.reset()` — set `in`/`out` to 0; slopes go to defaults (`inSlope` 0.75, `outSlope` 0.25), NOT zero
-
-### BoxAdaptersContext (Dependency Injection)
-All adapters receive a `BoxAdaptersContext` that provides access to shared infrastructure:
-- `boxGraph` — the document's box graph
-- `boxAdapters` — central adapter factory/registry (`BoxAdapters`)
-- `sampleManager` — `SampleLoaderManager` for audio loading
-- `soundfontManager` — `SoundfontLoaderManager` for soundfont loading
-- `rootBoxAdapter` — project root adapter
-- `timelineBoxAdapter` — timeline adapter
-- `parameterFieldAdapters` — `ParameterFieldAdapters` for automation-write recording
-- `tempoMap` — `TempoMap` for tempo-aware conversions
-- `clipSequencing` — clip sequencing logic
-- `isMainThread` / `isAudioContext` — threading context checks
-
-Access adapters via `project.boxAdapters.adapterFor(box, TypeAdapter)` or
-`project.boxAdapters.optAdapter(box)` (returns `Option<BoxAdapter>`).
-Adapters are lazily created and cached by box UUID.
-
-### Project Direct Adapter Getters
-Beyond `boxAdapters` / `rootBoxAdapter` / `sampleManager`, `Project` exposes:
-- `project.skeleton: ProjectSkeleton` — pass to `PresetDecoder.decode`,
-  `TransferAudioUnits.transfer`, `AudioBusFactory.create`.
-- `project.parameterFieldAdapters: ParameterFieldAdapters` — registry by `Address`:
-  `get/opt`, `getMode/setMode`, `subscribeWrites`, `registerTracks/getTracks`. The touch
-  API (`touchStart/End`, `isTouched`, `subscribeTouchEnd`) was REMOVED in SDK 0.0.170 —
-  automation recording is latch-based (any write while `engine.isRecording` records);
-  per-parameter adapter keeps `setUnitValue` and gains `optTracks()` (lane owner).
-- `project.editing: Editing` — target of every `editing.modify()`.
-
-### Grooves Are Project Resources
-`project.rootBoxAdapter.grooves` is the groove list, `.groove` the **Global Shuffle** (always in the list, a
-`GrooveShuffleBox` the skeleton creates at amount 0.6, duration 1/8). A groove is shared and has no mandatory
-pointer: `EffectFactories.Zeitgeist` points a new device at the Global Shuffle, every new Zeitgeist of a project shares
-it, and deleting a device leaves it, its settings included. `GrooveAdapter` is the common shape: `kind` (`"shuffle"
-| "power" | "s-curve" | "random" | "offset" | "stack"`), `warp(ppqn)` / `unwarp(ppqn)`, `amount` / `duration`
-(`Option`: an Offset or a Stack has neither), `cellDuration()`, `users()`, `subscribeChange()`.
-```typescript
-const zeit = project.boxAdapters.adapterFor(box, ZeitgeistDeviceBoxAdapter);
-const groove = zeit.groove(); // Option<GrooveAdapter>: None means the notes pass through
-// `namedParameter` is on the subclass, so narrow first
-const shuffle = groove.unwrap("no groove");
-if (shuffle instanceof GrooveShuffleBoxAdapter) {
-  project.editing.modify(() => shuffle.namedParameter.amount.setValue(0.6));
-}
-```
-`GrooveDurations.PPQNs` / `.Labels` (19 values, 1/24 to 16 bars) are also `GrooveShuffleBoxAdapter.DurationPPQNs` /
-`.DurationStrings`. `Grooves` (from `@opendaw/studio-adapters`) creates, duplicates, replaces and stacks them. Note and
-value regions and clips carry an optional `groove` pointer of their own, and `CubedDeviceBox` one for its pattern.
-**While the transport loops, a Zeitgeist (and a Cubed pattern) plays every pass as if it started at the loop start:** a note the
-groove moves across the loop end or before the loop start is not played in that pass, and a groove whose cells fit the loop loses
-none. Mind the grid: cells count from position 0, so a 2-bar groove on a 2-bar loop that starts at bar 1 straddles a cell and loses
-notes (measured on the MIDI Effects page). A region's own groove differs: it starts at the region's loop start and runs on across its
-cycles. An offline render without a loop area is untouched (`renderOfflineSlice` turns the loop off on its copy).
-
-### MarkerTrackAdapter (Cue Points)
-`project.timelineBoxAdapter.markerTrack` manages cue point markers:
-- `.enabled` — whether the engine acts on the markers (a section repeating its `plays` times); off, playback runs
-  past them (read from the code, `crates/engine/src/marker_track.rs`; the offline section render turns it off)
-- `.events` — `EventCollection` of `MarkerBoxAdapter`
-Each `MarkerBoxAdapter` has `.position` (PPQN) and `.label` (string).
-Subscribe via `.subscribe()` for marker changes. Use for navigation points,
-arrangement sections, or loop boundaries.
-
-### Project Tuning (A4 / Concert Pitch)
-`project.rootBox.baseFrequency` — Float32, 400–480 Hz, default 440; range constant
-`BaseFrequencyRange` and `Validator.clampBaseFrequency()` from `@opendaw/studio-adapters`.
-Consumed **only** by the synthesizing instruments that call `abi::base_frequency()` (the engine's
-`host_base_frequency`): Vaporisateur, Neon, Korpus, Tubular, Guitar and OpenDrum (Neon and Vaporisateur measured: `skill-claims-debug-demo.html?row=base-frequency`, `debug/2026-12-08-skill-claims/note.md`; the list read from the
-code, `crates/stock-devices/device-*/src`, `crates/opendrum-device/src/lib.rs`). The samplers
-(Nano, Playfield, Soundfont) do not read it, and audio file playback is unaffected. To make an
-audio file follow the project tuning, derive `cents = 1200 * Math.log2(refHz / baselineHz)`
-and apply via `AudioTimeStretchBoxAdapter.cents` (the setter clamps `playbackRate` to [0.5, 2.0],
-equivalent to ±1200 cents; the raw `playbackRate` field accepts any positive float). `baselineHz` should
-be the value `baseFrequency` had when the project loaded (capture with `.getValue()` once)
-so audio plays at source rate when the slider sits at the project's authored tuning,
-not at the Western convention of 440. See
-`documentation/18-time-and-pitch.md#reference-pitch-concert-tuning`.
-
-### Import Locations
-- `AnimationFrame` → `@opendaw/lib-dom` (NOT `@opendaw/lib-fusion`)
-- `PeaksPainter` → `@opendaw/lib-fusion`
-- `SampleMetaData` → `@opendaw/studio-adapters`
-- `AudioData` → `@opendaw/lib-dsp`
-
-### SignatureTrack Bar Layout
-`signatureTrack.iterateAll()` yields `{ index, accumulatedPpqn, accumulatedBars, nominator, denominator }`
-per section. Expand sections into bars instead of manual PPQN accumulation — see
-`computeBarsFromSDK()` in `src/lib/barLayout.ts` (used by time-signature and drum-scheduling demos).
-
-### MutableObservableOption vs MutableObservableValue: Different Callback Shapes
-`MutableObservableValue<T>.catchupAndSubscribe(obs => obs.getValue())` passes an observable
-wrapper — call `.getValue()` to read.
-`MutableObservableOption<T>.catchupAndSubscribe(opt => ...)` passes the `Option<T>` directly
-— call `.isEmpty()` / `.unwrap()` on the parameter, no wrapper. Calling `opt.getValue()` is
-the failure mode (`TypeError: obs.getValue is not a function`). The signatures diverge by
-type; check `node_modules/@opendaw/lib-std/dist/observables.d.ts` if uncertain.
-Examples in this repo: `capture.armed.catchupAndSubscribe(obs => obs.getValue())` (Value),
-`capture.stream.catchupAndSubscribe(streamOpt => streamOpt.isEmpty() ? ... : streamOpt.unwrap())` (Option).
-
-### Prefer catchupAndSubscribe Over subscribe
-`subscribe()` fires only for FUTURE changes — misses current state. Use `catchupAndSubscribe()`
-for engine state (isPlaying, isRecording, BPM) and box field observations. Only use `subscribe()`
-when initial state is already known (e.g., mute sync after take creation).
-Exception: `SampleLoader` only has `subscribe()`. Read `loader.state` synchronously before
-subscribing — for terminal states ("loaded"/"error") handle them directly and skip
-`subscribe()`. The sync catch-up on terminal states causes TDZ errors if `sub.terminate()`
-is called inside the callback before `const sub` is bound.
-
-### DefaultDecibel Value Mapping
-`ValueMapping.DefaultDecibel` = `decibel(-72.0, -12.0, 0.0)` — range -72 to 0 dB,
-midpoint -12 dB. Used by Reverb wet/dry, Dattorro wet/dry, and other effect dB fields.
-AudioUnit volume uses a different mapping: `decibel(-96, -9, +6)`.
-
-### Box Numeric Constraints Do Not Clamp
-`clampInt32` / `clampFloat32` in `lib-box` are no-ops (bodies commented out), and
-`AutomatableParameterFieldAdapter.getValue()` returns the raw stored value. A field's
-declared range (e.g. `decibel(-96,-9,+6)`) is NOT enforced — `volume.setValue(12)` stores 12
-and renders ~3.98× gain. Clamp at the UI/setter level; never assume the schema bounds the value.
-
-### Always Use editing.modify() for State Changes
-```typescript
-project.editing.modify(() => {
-  // All box graph modifications go here
-  project.timelineBox.bpm.setValue(120);
-});
-```
-Early `return` inside the callback still COMMITS the transaction — only a throw
-aborts it. Bailing out mid-build leaves partial state committed; throw instead,
-or document the partial state the early return leaves behind.
-
-### Pointer Re-Routing and Reads After Creation
-`createInstrument()` internally routes `audioUnitBox.output` to master inside the box's
-constructor. Re-routing with `output.refer(newTarget)` in the same `editing.modify()` is
-correct: the constructor update and the later change resolve in order, the old edge is gone,
-undo and redo replay the final target, an aborted transaction rolls both back (regression test
-`src/lib/constructorPointerOrder.test.ts`, which fails on a lib-box without the ordering).
-Pointer READS need no commit either: a pointer set in a box constructor resolves at once, so
-`targetVertex` on boxes created earlier in the same transaction reads the target (a bus's output,
-a unit's output, a capture), and a `refer()` shows in the target's `pointerHub` immediately
-(pinned by the last test in `constructorPointerOrder.test.ts`). What does wait for the commit is
-the project's registries: `captureDevices.get(uuid)` may not know the capture yet — resolve
-captures and set their fields (deviceId, requestChannels) in a **separate** transaction after
-`createInstrument` commits.
-
-The same staleness applies to **event/adapter collections**: a box created inside a
-transaction (e.g. the `ValueEventBox` seed `createTrackRegion` adds since 0.0.167) is
-NOT visible to `adapter.optCollection…events.asArray()` until the transaction commits —
-an in-transaction "clear then repopulate" silently skips it. Create the region in one
-transaction, clear/populate events in a second — and make the second one
-`project.editing.append()`, which commits separately but folds into the previous
-transaction's undo entry (two `modify` calls = two undo steps and breaks undo
-atomicity).
-
-**The positive rule:** `pointerField.refer(target)` replaces the existing target atomically,
-so a `defer()` before it is never needed — use `defer()` standalone (when removing a
-reference) or `refer()` standalone (when swapping to a new target), as the SDK's
-`AudioContentModifier.toPitchStretch` / `toTimeStretch` do when they swap play-mode in a
-single transaction.
-
-### createInstrument Inside editing.modify()
-`project.api.createInstrument()` returns `{ audioUnitBox, instrumentBox, trackBox }` directly — no `.unwrap()`.
-`editing.modify<R>(modifier)` DOES forward the modifier's return value as `Option<R>`
-(verified: lib-std `Editing.d.ts` + lib-box `editing.js` `return Option.wrap(result.value)`), so both styles work:
-```typescript
-// Return-value style
-const { audioUnitBox } = project.editing
-  .modify(() => project.api.createInstrument(InstrumentFactories.Tape))
-  .unwrap();
-// Outer-variable style (readable when several products are needed)
-let audioUnitBox: AudioUnitBox | null = null;
-project.editing.modify(() => {
-  audioUnitBox = project.api.createInstrument(InstrumentFactories.Tape).audioUnitBox;
-});
-```
-
-### createTrackRegion Resolves Overlaps and Seeds Value Regions (SDK 0.0.167+)
-`project.api.createTrackRegion` (Notes/Value tracks) clips or pushes existing regions in
-the target range per the studio `overlapping-regions-behaviour` setting (default
-`"clip"`: covered regions are DELETED, then `validateTrack` hard-asserts — it always
-panics, there is no `RegionClipResolver.fatal` opt-out). Don't delete "replaced" regions
-yourself afterwards without a `boxGraph.findBox(uuid).nonEmpty()` guard. Value regions
-are additionally seeded with one inherited node at region-local position 0; clear it in
-a FOLLOW-UP `editing.append()` before writing your own position-0 event — two events at
-the same (position, index) panic, and an in-transaction clear misses the seed (see the
-transaction-staleness rule above). In delete-old-then-recreate flows, THROW on a
-creation failure so the whole transaction (deletions included) aborts.
-
 ### RuntimeNotifier: The Demos Install One, Because the Default Answers Yes
-The SDK asks the app questions through `RuntimeNotifier` (`@opendaw/lib-std`): `approve`, `info`, `notify`,
-`progress`. An app answers by calling `RuntimeNotifier.install(notifier)` once (a second call asserts);
-`RuntimeNotifier.installed` says whether one is. With nothing installed `approve` resolves `true` and the others do
-nothing. The SDK's "while the user approves" loops check `installed` and make one attempt without a notifier: the WAV
-download offer for a recording that could not be stored (`UnstoredRecording.offerDownload`) tries one save, logs a
-refusal with `console.warn` and resolves `false` (openDAW#574, `debug/2026-11-23-unstored-recording-download-loop/note.md`;
-`src/lib/unstoredRecordingPrompt.test.ts` pins it). With a notifier the offer asks again after every refused save.
+SDK side (the four questions, the default that answers yes, `install` asserting twice): `references/setup.md`
+(RuntimeNotifier). Without a notifier the unstored-recording WAV offer (`UnstoredRecording.offerDownload`) tries one
+save, logs a refusal with `console.warn` and resolves `false` (openDAW#574,
+`debug/2026-11-23-unstored-recording-download-loop/note.md`; `src/lib/unstoredRecordingPrompt.test.ts` pins it); with
+one it asks again after every refused save.
 - `initializeOpenDAW` calls `installRuntimeNotifier(window)` (`src/lib/runtimeNotifier.ts`) before its first await: a
   plain-DOM notifier in `#sdk-notices` at the bottom of the page. `approve` is a bar with two buttons and waits for a
   click (`false` on the request's abort or Escape; the same question asked while it is open shares the bar and the
@@ -641,34 +77,96 @@ refusal with `console.warn` and resolves `false` (openDAW#574, `debug/2026-11-23
   it failed at once). None of the standing sweeps reaches one on Chrome.
 - A page that does not boot through `initializeOpenDAW` has no notifier and gets the SDK's default.
 
-### monitoringMode Is Not a Box Graph Field
-`capture.monitoringMode` is a plain getter/setter on `CaptureAudio`, not a box graph field.
-It manipulates Web Audio nodes directly. Do NOT set it inside `editing.modify()`.
-Type: `MonitoringMode = "off" | "direct" | "effects"`.
+### Master Maximizer Is Created By Default
+Every demo project carries the master Maximizer (`references/export.md`, Level-true renders). A page that reads output
+LEVELS (velocity, peaks) must remove it first: this repo's helper `removeMasterMaximizer` in
+`src/lib/audit/midiEffectChain.ts` (not an SDK API; reads the master through the adapter layer, returns the count;
+assert it is 1). Offline renders include it too: `renderOfflineSlice` (`src/lib/offlineScan.ts`, a helper, not an SDK
+API) takes `mutateCopy?: (copy: Project) => void`, run on the copy before the renderer is created — the way to drop
+the Maximizer for a level-true render while the live project keeps it. It also turns the loop off on its copy.
 
-### UUID.Bytes Is Not a String
-`audioUnitBox.address.uuid` is `UUID.Bytes`, not `string`. Use `UUID.toString(uuid)` for
-React keys, Map keys, or any string context. Import: `import { UUID } from "@opendaw/lib-std"`.
+### Measured Round Trip: Audits Refuse a Stored Entry
+SDK side (`measureRoundTrip`, the per-device entry in `localStorage["opendaw:round-trips"]`, Inherit captures taking
+it as output latency and 0 as input latency): `references/recording.md` (latency). The entry is shared by every page
+on the origin, so an audit that leaves its Tapes on Inherit must refuse to run while any entry is stored
+(`src/lib/audit/storedRoundTrips.ts`; measured: a 50 ms entry moved a loopback take from +1.15 to −25.85 ms netted).
 
-### Safari Audio Format Compatibility
-Safari can't decode Ogg Opus via `decodeAudioData` (even though `canPlayType` returns
-`"maybe"`). Provide m4a (AAC) fallback. Detect Safari via UA string, not feature detection.
-See `src/lib/audioUtils.ts` `getAudioExtension()`.
+## SDK Rules Formerly Written Out Here
+These sections now live in the skill; read them there (paths under `plugins/opendaw/skills/opendaw/references/`):
+- `core.md` — Option is always truthy; `editing.modify` (early return commits, only a throw aborts, return value as
+  `Option<R>`, `append` for the same undo step, never `modify` inside `editing.subscribe`); pointer re-routing with
+  `refer()` alone and constructor pointers reading inside the transaction; adapter collections and
+  `captureDevices.get` waiting for the commit; `findBox` / `delete()` / `unstageBox`, stale boxes after undo, silent
+  delete of a detached box; fields that do not clamp, NaN through unit mappings, Int32 PPQN and `Math.round`, region
+  `gain` in dB, `DefaultDecibel` vs unit volume; `catchupAndSubscribe` vs `subscribe`, Value vs Option callback
+  shapes, `pointerHub` subscriptions (`pointer.box`, `incoming()` a snapshot); `SampleLoader` (`subscribe` only, the
+  TDZ pre-check, `state.reason` / `state.cause`); the adapter layer (`rootBoxAdapter` incl. harmony, unit / track /
+  context / `project.skeleton` surfaces, `tracks.values()`, `SortedSet.values()`, typed `.box`, master via
+  `isOutput`, no `boxGraph.boxes()` scans); region guards and visitor; `Devices.is*`; tempo map; labels as metadata;
+  import locations; `UUID.Bytes`; `createInstrument` / `createTrackRegion` via `project.api`.
+- `setup.md` — `ProjectEnv` (`GlobalSampleLoaderManager`, `AudioData.create`, `Progress.Handler`, `SampleService`,
+  the soundfont guard), OPFS, AudioContext suspension, the engine node's two outputs (`connect(destination, 0)` —
+  write the index anyway, so the intent reads), preferences, output devices (`setSinkId` Chromium only).
+- `engine.md` — engine preferences (metronome, count-in, playback) with defaults; `recording.md` — engine state
+  observables, transport anchors, stop stamp, `recordingSession`, round trip, `monitoringMode` (not a box field: never
+  inside `modify`); `playback.md` — fades (`FadingAdapter`, slope pairs, `reset()`), `copyTo({ target })`,
+  `loopOffset` in PPQN in both time bases, markers, overlaps; `time-pitch.md` — tempo map, signatures, warp-marker
+  guard, project tuning (`baseFrequency`, cents via the stretch adapter); `midi.md` — grooves, Zeitgeist on loops;
+  `effects.md` — `insertEffect`, Compressor `makeup`, composite cells; `automation.md` — `parameterFieldAdapters`,
+  latch automation recording, value-region seeds; `vendor-issues.md` — Safari's Opus decode.
+- Repo pages and docs behind some of those rules: the harmony (project key, chords, what follows them) is written up
+  in `documentation/02-timing-and-tempo.md`; the project tuning's instrument list is measured on
+  `skill-claims-debug-demo.html?row=base-frequency` (`debug/2026-12-08-skill-claims/note.md`).
 
-### PPQN Values Must Be Integer
-`position` on AudioRegionBox is Int32. `duration` and `loopDuration` are Float32
-with `unit: "mixed"` (PPQN in Musical timeBase, seconds in Seconds timeBase).
-`loopOffset` is also Float32 with `unit: "mixed"` in the schema, but the runtime
-treats it as PPQN in **both** timeBases — always write it in PPQN regardless of timeBase.
-`PPQN.secondsToPulses()` returns float — always wrap with `Math.round()` before passing
-to Int32 fields like `position`, or to `RegionEditing.cut()` / `createTrackRegion()`.
+## Repo Conventions and Helpers
 
-### Loading User-Dropped Audio Files
-`loadTracksFromFiles` uses `fetch()` internally via `loadAudioFile()`. For drag-and-drop
-files, create a blob URL: `const url = URL.createObjectURL(file)`, pass to
-`loadTracksFromFiles`, then `URL.revokeObjectURL(url)` after loading completes.
+### Tape vs Track Terminology
+- **Track** = SDK timeline concept (`TrackBox`, `TrackBoxAdapter`, `audioUnit.tracks`,
+  timeline lanes that hold regions). Use this term anywhere referring to box-graph structure.
+- **Tape** = app-level recording input (a `Tape` instrument + `CaptureAudio` device that
+  captures into a TrackBox). UI labels say "Tape N", code identifiers use `recordingTape`,
+  `useRecordingTapes`, `RecordingTapeCard`. Use this term for anything user-arms-and-records-onto.
+- The `disable-track` SDK preference value and "Multi-track loop recording" feature term are
+  exceptions — they describe SDK behaviour and industry concept respectively.
+
+### Shared Adapter Utilities
+`src/lib/adapterUtils.ts` provides `getAllRegions(project)` and `getAllAudioRegions(project)`
+for full project traversal. Use these instead of inline `rootBoxAdapter.audioUnits.adapters()
+.flatMap(u => u.tracks.values()).flatMap(t => t.regions.adapters.values())` chains.
+It also provides `audioEffectsFieldOf(project, audioUnitBox)` / `midiEffectsFieldOf(...)` /
+`audioUnitAdapterFor(...)` — the repo convention is to reach effect chains through the
+adapter layer (NOT raw `audioUnitBox.audioEffects` box fields) and pass the unwrapped
+field to `project.api.insertEffect()`. Resolve the field OUTSIDE `editing.modify()`.
+The only legitimate `boxGraph.boxes()` scans here: `sampleManager.getOrCreate()` during bootstrap (before regions
+exist) and Werkstatt dynamic parameters via `pointerHub`.
+
+### Other Helpers and Their Rules
+- Bars: `computeBarsFromSDK()` in `src/lib/barLayout.ts` expands `signatureTrack.iterateAll()` sections into bars
+  (used by the time-signature and drum-scheduling demos).
+- Label metadata: `compLaneUtils.ts` `encodeCompStateToLabel()` stores comp state as `"comp:" + JSON`.
+- Side-effect writes after `editing.subscribe`: derive state in the subscription, do the write in a separate
+  `useEffect`, and guard with a ref (`isRebuildingRef`) so the write's own commit does not re-derive.
+- Audio formats: `src/lib/audioUtils.ts` `getAudioExtension()` gives m4a (AAC) to Safari, detected by UA string,
+  not feature detection (Safari's Opus decode: `references/vendor-issues.md`).
+- User-dropped files: `loadTracksFromFiles` uses `fetch()` internally via `loadAudioFile()`. For drag-and-drop
+  files, create a blob URL: `const url = URL.createObjectURL(file)`, pass to `loadTracksFromFiles`, then
+  `URL.revokeObjectURL(url)` after loading completes.
+- Regression tests that pin core.md rules: `src/lib/staleBoxPointerWrite.test.ts` (writes through a box held across
+  undo land nowhere, openDAW#480) and `src/lib/constructorPointerOrder.test.ts` (same-transaction re-routing; fails
+  on a lib-box without the ordering).
+- Recording views: terminate pointer-hub subscriptions BEFORE engine cleanup when stopping a recording; after the
+  stop they are gone, so update React state directly for user-initiated changes (e.g. mute toggle).
+
+### Peaks and `CanvasPainter`
+`regionAdapter.file.peaks` (an `Option`) plus a painter renders peaks once ready (`references/react.md`, Canvases).
+This repo's `src/lib/CanvasPainter.ts` DEBOUNCES: it repaints only after `requestUpdate()` (or resize), NOT every
+frame. Drive invalidation explicitly (e.g. `requestUpdate()` from an AnimationFrame loop while recording, or
+`project.editing.subscribe(() => painter.requestUpdate())` for box-graph-driven canvases — see the Neon envelope
+visualizer). Use raw `sampleLoader.subscribe()` only when you need state change callbacks without a painter.
 
 ## React Integration Tips
+SDK-side UI rules (terminate subscriptions, the frame loop instead of per-frame state, painter lifetimes,
+fingerprints, overlays, gestures): `references/react.md`. This repo's specifics:
 
 ### Extending useEnginePreference
 Adding a new path (e.g. `["recording", "inputLatency"]`) requires extending BOTH the
@@ -676,66 +174,20 @@ Adding a new path (e.g. `["recording", "inputLatency"]`) requires extending BOTH
 `src/hooks/useEnginePreference.ts`. The runtime call works without it (the SDK doesn't know
 about the type union) but TS rejects the call site.
 
-### Using AnimationFrame from OpenDAW
-```typescript
-import { AnimationFrame } from "@opendaw/lib-dom";
-
-const terminable = AnimationFrame.add(() => {
-  // Called every frame
-});
-
-// Cleanup
-terminable.terminate();
-```
-
-### Always Terminate Observable Subscriptions
-`catchupAndSubscribe()` and `subscribe()` return `Terminable` objects. Store them and call
-`.terminate()` in the React `useEffect` cleanup. Discarding the return value leaks the
-subscription — callbacks continue firing after unmount.
-For one-shot subscriptions (e.g., waiting for `sampleLoader` "loaded"), always read
-`loader.state` first and handle terminal states before subscribing. `subscribe()` invokes
-the callback synchronously for already-terminal states, so calling `sub.terminate()` inside
-the callback hits the `const sub` binding in its TDZ — use a `subscribed` flag or the
-pre-check pattern instead:
-```typescript
-// Pre-check pattern (preferred — avoids TDZ risk entirely)
-if (sampleLoader.state.type === "loaded") {
-  // ... handle data directly
-} else {
-  let subscribed = false;
-  const sub = sampleLoader.subscribe((state: any) => {
-    if (state.type === "loaded") {
-      // ... handle data
-      if (subscribed) sub.terminate();
-    }
-  });
-  subscribed = true;
-}
-```
-
 ### CanvasPainter in React: Use Refs to Avoid Per-Frame Recreation
-`CanvasPainter` creates a `ResizeObserver` + `AnimationFrame` subscription — expensive to
-teardown/recreate. If a `useEffect` depends on an object prop (e.g., `region`) that gets
-recreated each frame, the painter is destroyed and rebuilt every frame (150ms+ per frame → crash).
-**Fix:** Store frequently-changing props in refs, read them inside the painter's render callback,
-and limit `useEffect` deps to stable values like `height` or `sampleRate`. For live data
-(e.g., recording duration), read directly from the box graph: `regionBox.duration.getValue()`.
+`CanvasPainter` creates a `ResizeObserver` + `AnimationFrame` subscription. A `useEffect` that depends on an object
+prop recreated each frame (e.g. `region`) destroys and rebuilds it every frame (measured here: 150 ms+ per frame,
+then a crash). Store changing props in refs read inside the render callback, limit deps to stable values (`height`,
+`sampleRate`), and read live data from the box graph (`regionBox.duration.getValue()`).
 
-### AnimationFrame Scanning: Use Structural Fingerprints
-When scanning box graph state every frame (e.g., `scanAndGroupTakes`), avoid calling
-`setState()` unless structure actually changed. Build a fingerprint string from stable
-identifiers (take numbers, mute states, track IDs) and compare to previous. Duration
-growth doesn't need re-renders when painters read live values from the box graph via refs.
-Also limit AnimationFrame scanning to active recording — idle scanning is redundant when
-direct calls handle mute toggles, finalization, and clear.
+### AnimationFrame Scanning: Structural Fingerprints
+`scanAndGroupTakes` compares a fingerprint (take numbers, mute states, track IDs) and calls `setState()` only when
+structure changed; duration growth is read live by the painters. The scan runs only during active recording — idle
+scanning is redundant when direct calls handle mute toggles, finalization, and clear.
 
-### AnimationFrame Overlays: Direct DOM, Not setState
-For continuously-updating overlays (moving playheads, meters, progress bars), avoid
-per-frame `setState` — it re-fires `useEffect` cleanups, which is expensive if any
-effect repaints a canvas. Pattern: absolutely-positioned `<div>` overlay, write
-`style.left` / `style.top` directly inside `AnimationFrame.add(() => {...})`. Parent
-needs `position: relative`, overlay needs `pointer-events: none`. `usePlaybackPosition`'s
-setState-per-frame is only safe if no expensive effect reads its output.
+### Overlays
+Moving playheads, meters and progress bars write `style.left` / `style.top` from `AnimationFrame.add`, never per-frame
+`setState`. `usePlaybackPosition`'s setState-per-frame is only safe if no expensive effect reads its output.
 Canvas playhead overlays (second canvas over a static data canvas): import palette
 from `CANVAS_COLORS` in `src/lib/design/consoleTheme.ts` (canvas 2D can't read CSS
 vars), and give the overlay the static canvas's exact box model — `boxSizing:
@@ -1089,9 +541,8 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   nothing.** Start from a state the action must change (drag a marker that sits in the
   middle to the end, not one that is already there), and after writing a DOM test,
   break the component on purpose and watch the test fail.
-- `toEqual` on two SDK fields or boxes compares their structure, so a stale and a live field
-  with the same address read equal; assert identity with `toBe`, and settle an async
-  mirror on a round trip it must answer (a checksum request), not on a timer.
+- `toEqual` on SDK fields or boxes compares structure (a stale and a live field read equal): assert identity with
+  `toBe`; settle the sync mirror on a checksum round trip, not a timer (testing.md, Assertions).
 - `vitest.config.ts` adds to the app's Vite config for tests only: it leaves out
   `.claude/**` (a worktree holds a second copy of every test) and drops what the SDK
   prints as a matter of course. A test that expects a warning spies on `console.warn`
@@ -1103,38 +554,16 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   connect's try/catch — wrap sync fs calls in try/catch or a throw kills the dev server.
 - git worktrees: copy `localhost*.pem` in and run `npm ci` there before the dev
   server — certs and node_modules don't follow the checkout.
-- Unit tests can run against a REAL box graph in Node, no AudioContext: fixtures in
-  `src/lib/testing/boxGraphFixtures.ts`. `graph.endTransaction()` validates mandatory
-  pointers and rolls back on a violation (a bare `NanoDeviceBox.create` fails with
-  "Pointer … (host) requires an edge"), so build instruments the way the SDK does
-  (`ProjectSkeleton.empty(...)` returns `mandatoryBoxes.primaryAudioUnitBox`, the output unit, which
-  carries the Master Maximizer when `createOutputMaximizer` is true):
-  `ProjectSkeleton.empty(…)` → `AudioUnitFactory.create(skeleton, AudioUnitType.Instrument,
-  Option.None)` → `InstrumentFactories.X.create(boxGraph, unit.input, name, icon)`. Device
-  adapters construct with a minimal context, `{ parameterFieldAdapters: new
-  ParameterFieldAdapters(), isMainThread: false }`, as long as no pointer of theirs has a
-  target yet — that gives tests the SDK's real value and string mappings. `new
-  BoxEditing(boxGraph)` is a real `editing` (modify, append, undo).
-- Some boxes are mandatory-edge TARGETS (`AudioFileBox`): the transaction that creates one must
-  also point something at it, and `defer()` of its last pointer throws "requires an edge".
-- The SDK's sync and the installed engine run in Node too. `new SyncSource(boxGraph,
-  Messenger.for(port1 as never), true)` + `createSyncTarget(mirror, Messenger.for(port2 as
-  never))` over a `MessageChannel` is a live mirror; settle it by awaiting
-  `source.checksum(boxGraph.checksum())`, which rejects "Checksum mismatch" when the mirror
-  diverged. For `engine.wasm`: `WebAssembly.compile` the dist file with imports `{ env: { memory,
-  __indirect_function_table, host_perf_now } }`, call `init(sampleRate)`, feed the SyncSource's
-  tasks through `serializeUpdateTasks` → `input_reserve(len)` / `apply_updates(len)` (0 =
-  accepted) and read 32 bytes at `checksum_ptr()`. Import `serializeUpdateTasks` and
-  `createSyncLoopback` by RELATIVE path from `node_modules/@opendaw/studio-core-wasm/dist/sync/`
-  — the package's exports map does not expose them.
+- Unit tests run against a REAL box graph, the sync mirror and `engine.wasm` in Node, no AudioContext — how
+  (skeleton → `AudioUnitFactory` → `InstrumentFactories.X.create`, mandatory pointers and mandatory-edge targets,
+  minimal adapter context, `BoxEditing`, `SyncSource` + checksum, the engine's imports and the RELATIVE
+  `dist/sync/` imports): `plugins/opendaw/skills/opendaw/references/testing.md`. This repo's fixtures:
+  `src/lib/testing/boxGraphFixtures.ts`.
 - Keep logic out of components (see `src/lib/parameterBinding.ts` under
   `useParameterUnit`), so most of it is testable in Node. What a component shows for a
   value can also be tested without a DOM, by rendering to markup
   (`renderToStaticMarkup`); a themed Radix `Slider` rendered that way carries its value
   in the filled range's `right:` style, not in the thumb's `aria-valuenow`.
-- The SDK's value mappings clamp a UNIT value outside 0..1 in `y(x)` (so `setUnitValue(1.5)`
-  lands on the maximum), but pass NaN through. `setValue` does not clamp. Guard non-finite
-  unit values before writing.
 - Web fonts under the COOP/COEP dev server need `crossorigin` on BOTH the preconnect
   and stylesheet `<link>`s (verified with Google Fonts on warp-demos.html).
 - In-browser audio demos: start the transport (Record/Play) with a REAL click
@@ -1300,7 +729,10 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
 
 ## Demo-Specific SDK Knowledge
 
-Each demo category folder has its own CLAUDE.md with SDK knowledge scoped to those demos:
+Each demo category folder has its own CLAUDE.md: a line naming the skill references to read for that category, then
+what is specific to those demos (their files, helpers, audits, measurements). The generic SDK rules for each topic
+are in the skill's matching reference (`recording.md`, `midi.md`, `playback.md`, `automation.md`, `effects.md`,
+`export.md`, `time-pitch.md`, `engine.md`, `instruments.md`, `modulation.md`, `clips.md`, `analysis.md`):
 
 - `src/demos/recording/CLAUDE.md` — recording API, capture devices, takes, peaks, buffer layout
 - `src/demos/midi/CLAUDE.md` — MIDI devices, CaptureMidi, synth instruments
@@ -1333,6 +765,7 @@ indexed under the prefix `opendaw-test`. Never post to the XERJ project's tracke
 unasked (every `xerj` command prints a banner inviting it).
 
 ## Reference Files
+- The openDAW SDK skill (rules, API shapes, evidence): `plugins/opendaw/skills/opendaw/SKILL.md` and its `references/`
 - Known vendor issues (browser / platform / hosting, with workarounds): `docs/known-vendor-issues.md`
 - Known SDK limitations (behaviours measured, not filed, worked around; each with the decision not to file): `docs/known-sdk-limitations.md`
 - Project setup: `src/lib/projectSetup.ts`

@@ -100,10 +100,15 @@ A file the user drops: give your loader a blob URL (`URL.createObjectURL(file)`)
   `duration`, `loopOffset`, `loopDuration` are settable on the adapter and convert PPQN → seconds for a
   Seconds region; `duration =` also scales the fades down when they no longer fit; `loopOffset =` wraps the
   value modulo `loopDuration`. Raw `box.x.setValue` does none of that. `offset`, `complete`, `mute`,
-  `label`, `hue` are read-only getters (.d.ts: @opendaw/studio-adapters/dist/timeline/region/AudioRegionBoxAdapter.d.ts).
+  `label`, `hue` are read-only getters (.d.ts: @opendaw/studio-adapters/dist/timeline/region/AudioRegionBoxAdapter.d.ts):
+  `offset` is `position − loopOffset` (where loop cycle 0 would start), `complete` is `position + duration`.
+- `resolveDuration(at)` / `resolveLoopDuration(at)` give the region's length / loop length in PPQN as if it started
+  at timeline position `at` (a Seconds region's PPQN length depends on the tempo there), and `resolveComplete(at)` is
+  `at + resolveDuration(at)`; `copyTo` uses them to size a copy at its new position (upstream:
+  packages/studio/adapters/src/timeline/region/AudioRegionBoxAdapter.ts at the 0.0.192 tag).
 - Adapter reads: `file` (throws if unresolved) / `optFile`, `gain` and `waveformOffset`
   (`MutableObservableValue`), `timeBase`, `trackBoxAdapter`, `optCollection` (region automation),
-  `isMirrowed` (event collection shared with another region), `resolveDuration(ppqn)` etc.
+  `isMirrowed` (event collection shared with another region), `canMirror`, `canResize`, `isSelected`.
 - `moveContentStart(delta)` trims the front: moves `position` by `delta`, shortens `duration` and
   `loopDuration`, and keeps the audio in place (Seconds: moves `waveformOffset`; Musical: shifts warp markers).
 - `file` is an `AudioFileBoxAdapter`: `audioData` (`Promise<AudioData>`), `data` / `peaks`
@@ -168,7 +173,9 @@ const right = project.editing
 The engine gives every region its own voice and (upstream crate: crates/engine/src/audio_region_player.rs):
 
 - plays it to its end, then releases over **20 ms** (`VOICE_FADE_DURATION`), continuing to read past the
-  end in that play mode's own way;
+  end in that play mode's own way: no play mode and varispeed read on past the end (`ReleaseTail`), TimeStretch
+  rings its granular voices out (`render_release`), Signalsmith continues its stream with the parameters frozen
+  at the end so the pitch stays right;
 - fades in over 20 ms when the region starts partway into its source (`loopOffset > 0` or
   `waveformOffset > 0`);
 - at a cut seam the tail and the fade-in read the same source frames with complementary ramps, so they
@@ -193,6 +200,10 @@ both DELETED, with a "Some data is corrupt" notice through the `RuntimeNotifier`
   (`RegionOverlap.endsAtSuccessor`, upstream: packages/studio/adapters/src/timeline/RegionOverlap.ts).
 - Tolerance is `|position| × 2⁻²³ + 0.001` pulses (`RegionOverlap.boundaryTolerance`). An Int32 `position`
   plus a Float32 `duration` computed at a non-integer PPQN can overlap by half a pulse and trigger the repair.
+- Every overlap check in the SDK — `RegionClipResolver.validateTrack`, `ProjectValidation`, `Project.invalid()`
+  (`Validator.hasOverlappingRegions`), `compactTracks`, the push- and keep-existing resolvers — goes through the
+  `RegionOverlap` namespace, so they agree on what an overlap is and on the Seconds exception
+  (upstream: packages/studio/core/src/project/RegionOverlapSites.test.ts at the 0.0.192 tag).
 - Use `RegionOverlap.hasSpace(project.boxAdapters, trackBox, position, complete)` before placing a region;
   any UI that lets a user drop one region over another on a lane is the bug, not the repair.
 - For an overlap crossfade, put each region on its own track: the crossfade happens in the mix.
@@ -207,8 +218,10 @@ it is `None`). Draw with `PeaksPainter.renderPixelStrips(ctx, peaks, channel, la
 
 - it fills with the current `ctx.fillStyle` and takes no colour; set `fillStyle` first or nothing shows;
 - `u0`/`u1` are sample frames in the file, `x0`/`x1` and `y0`/`y1` canvas pixels, `v0`/`v1` the amplitude range;
-- use `v0: -1.001, v1: 1.001`, not ±1: peaks are stored as Float16 and a full-scale ±1.0 unpacks slightly
-  above 1, which with ±1 draws full-scale audio as flat-topped blocks
+- use `v0: -1.001, v1: 1.001`, not ±1: peaks are stored as Float16 and a full-scale ±1.0 unpacks to
+  ±1.0001219511032104 (measured: `Float16.intBitsToFloat(Float16.floatToIntBits(1))` from `@opendaw/lib-std`),
+  which with ±1 draws full-scale audio as flat-topped blocks. Audio that really goes past ±1.001 still draws
+  clipped, so ±1.001 hides no real over-range
   (upstream: packages/lib/std/src/numeric.ts `Float16`, packages/lib/fusion/src/peaks/PeaksPainter.ts).
 
 ```ts
@@ -229,7 +242,9 @@ if (peaksOpt.nonEmpty()) {
 ## Markers
 
 `project.timelineBoxAdapter.markerTrack` (`MarkerTrackAdapter`): `events` (an `EventCollection` of
-`MarkerBoxAdapter` with `position`, `label`, `hue`, `plays`), `enabled`, `subscribe()`. Create a
+`MarkerBoxAdapter` with `position`, `label`, `hue`, `plays`), `enabled`, `subscribe()`. `enabled` decides whether
+the engine acts on the markers: on, a section repeats its `plays` times; off, playback runs past them, as an offline
+section render sets it (upstream crate: crates/engine/src/marker_track.rs). Create a
 `MarkerBox` whose mandatory `track` pointer refers to `timelineBox.markerTrack.markers`:
 
 ```ts
@@ -257,7 +272,9 @@ project.editing.modify(() => {
   deletes the bus AND every unit routed into it; call `project.grouping.ungroup` first to keep them
   (upstream: packages/studio/core/src/project/ProjectApi.ts `deleteAudioUnit`).
 - The unit box's `isGroup` field is deprecated and throws when written. Folded state and track heights are
-  per-user view state, not unit fields.
+  per-user view state, not unit fields: `project.userEditingManager.viewStates` — `groupCollapsed(unitBox)` and
+  `height(unitOrTrackBox)`, each a `MutableObservableValue` (.d.ts:
+  @opendaw/studio-adapters/dist/editing/ViewStates.d.ts, UserEditingManager.d.ts).
 - A bus unit hosts no MIDI effect chain (`midiEffects` is `None`).
 
 ## Master
@@ -267,4 +284,4 @@ const master = project.rootBoxAdapter.audioUnits.adapters().find(u => u.isOutput
 ```
 
 Typed, no cast — prefer it to `rootBox.outputDevice.pointerHub.incoming()`. The master carries a
-Maximizer by default; see engine.md before measuring output levels.
+Maximizer by default; see export.md ("Level-true renders") before measuring output levels.

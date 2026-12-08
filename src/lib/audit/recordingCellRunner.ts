@@ -319,7 +319,7 @@ export function runRepeatWithDeadline<T>(run: (token: RepeatToken) => Promise<T>
  *
  * Watches each adapter's `.tracks` itself (not just a one-time snapshot of
  * `.values()`) — the SDK can land later takes on a newly-created TrackBox
- * (`RecordTrack.findOrCreate` per CLAUDE.md's "Take-to-Track Matching"),
+ * (`RecordTrack.findOrCreate`; plugins/opendaw/skills/opendaw/references/recording.md, "Takes"),
  * which would otherwise be invisible to a fixed set of `regions`
  * subscriptions and stall the cell out to the deadline.
  *
@@ -393,8 +393,8 @@ export function waitForTakeCount(unitAdapters: AudioUnitBoxAdapter[], targetCoun
  * Resolves once `loader.state.type` reaches a terminal state ("loaded" or
  * "error"); rejects with the loader's error reason if it errors, or with a
  * timeout error after `deadlineMs`. Pre-checks the already-terminal case
- * (avoids the `subscribe()`-fires-synchronously TDZ hazard — see CLAUDE.md's
- * SampleLoader section) and manages its own deadline so the subscription is
+ * (avoids the `subscribe()`-fires-synchronously TDZ hazard — see
+ * plugins/opendaw/skills/opendaw/references/core.md, "Observables and subscriptions") and manages its own deadline so the subscription is
  * guaranteed to terminate on every exit path — resolve, error, or timeout.
  * Shared by the finalization barrier and the between-cells cleanup grace
  * wait so both close the same leak the same way.
@@ -453,7 +453,8 @@ export function readFirstQuantumTimeSec(loader: SampleLoader): number | undefine
  * used a bare `jankSub!.terminate()` that would null-deref if `isRecording`
  * were already true at subscribe time (catchup fires synchronously, before
  * the assignment to `jankSub` completes) — the same TDZ-shaped hazard
- * CLAUDE.md's SampleLoader section warns about, fixed here with the same
+ * plugins/opendaw/skills/opendaw/references/core.md ("Observables and subscriptions", SampleLoader) warns
+ * about, fixed here with the same
  * `subscribed` boolean guard pattern.
  */
 export function armJankOnRecordingFlip(project: Project, jankMs: number, deadlineMs: number): Promise<void> {
@@ -678,8 +679,8 @@ export async function runCellRepeat(options: CellRepeatOptions): Promise<CellRep
   // The side effects below (loader patch, lastFinalizeProbe, stopRecording)
   // must never run for a repeat the outer deadline already abandoned.
   assertCurrent(token, "stopping");
-  // All takes on the tape share one file (see CLAUDE.md "Loop Take Buffer
-  // Layout") — wait on any one region's loader. Looked up BEFORE the stop so the
+  // All takes on the tape share one file (plugins/opendaw/skills/opendaw/references/recording.md,
+  // "Takes") — wait on any one region's loader. Looked up BEFORE the stop so the
   // finalization probe is armed before the SDK's stop path can call limit().
   const anyTake = unitAdapter.tracks
     .values()
