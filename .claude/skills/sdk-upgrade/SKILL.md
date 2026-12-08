@@ -294,11 +294,17 @@ The public skill is stamped with one SDK release and must move with the repo:
    longer holds is rewritten to the new behaviour, never qualified with a version.
 3. Add the release to `references/upgrades.md`: what an app on the previous stamp must change, one line each.
 4. Bump `STAMP` in `scripts/check-sdk.sh`, the version line in `SKILL.md`, and `version` in
-   `plugins/opendaw/.claude-plugin/plugin.json` (minor bump per SDK release).
+   `plugins/opendaw/.claude-plugin/plugin.json` (a minor bump per SDK release: 0.1.x → 0.2.0).
 5. Re-run the skill's evaluation tasks with the plugin loaded (`claude -p … --plugin-dir plugins/opendaw`) if a
    top rule changed.
-6. After the upgrade PR merges, tag main: `git tag opendaw-skill/sdk-<new>` and push the tag (the user's word,
-   as for any push of a tag).
+6. After the upgrade PR merges, tag the merge commit with the skill's version, the SDK in the message:
+   `git tag -a opendaw-skill/v<plugin.json version> <merge sha> -m "opendaw skill v<version> — verified against
+   @opendaw/studio-sdk <new>"`, then push the tag (the user's word, as for any push of a tag).
+
+Versioning between SDK upgrades: the tag names the SKILL's version, never the SDK's, so a later skill change on the
+same SDK gets a tag of its own. Every PR that changes `plugins/opendaw/` bumps `version` in `plugin.json` (a patch
+bump for a fix or a reworded rule, a minor bump for a new rule, reference or template) and is tagged the same way
+after it merges. Tags never move. First tag: `opendaw-skill/v0.1.0` on the merge of PR #254 (SDK 0.0.192).
 
 The skill is public and MIT: nothing private, no local paths, no openDAW source pasted (AGPL); `grep -rniE
 "moises|studio 2|/Users/|local\.md|xerj" plugins/` must be empty.
