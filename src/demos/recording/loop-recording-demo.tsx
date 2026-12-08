@@ -302,10 +302,10 @@ const App: React.FC = () => {
     //    SDK events from adding stale regions to state
     terminateDiscovery();
 
-    // 2. Stop recording. stop(true) would reset position/processors while
-    //    finalization is still in flight — the position reset also triggers
-    //    spurious loop-wrap detection that mutes the last take. Reset only
-    //    after all loaders reach a terminal state (barrier below).
+    // 2. Stop recording (pauses in place; any stop path keeps the takes,
+    //    debug/2026-12-08-stop-paths/note.md). Reset position only after all
+    //    loaders reach a terminal state (barrier below), so playback starts
+    //    with every take ready.
     project.engine.stopRecording();
 
     // 3. Cleanup old finalization subscriptions

@@ -52,8 +52,8 @@ subs.push(trackSub);
 ### Master Maximizer Is Created By Default
 `Project.new` creates a `MaximizerDeviceBox` on the output unit when the studio preference
 `auto-create-output-maximizer` is true, its default — every demo project carries one. A page that
-reads output LEVELS (velocity, peaks) must remove it first: `removeMasterMaximizer` in
-`src/lib/audit/midiEffectChain.ts` (reads the master through the adapter layer, returns the count;
+reads output LEVELS (velocity, peaks) must remove it first: this repo's helper `removeMasterMaximizer` in
+`src/lib/audit/midiEffectChain.ts` (not an SDK API; reads the master through the adapter layer, returns the count;
 assert it is 1). Offline renders include it too.
 
 ### Stored Samples Are Swept at Page Load
@@ -164,9 +164,11 @@ if (audioContext.state !== "running") {
 
 ### Engine Worklet Has 2 Outputs (SDK 0.0.133+)
 The engine worklet outputs main audio on output 0 and monitoring on output 1.
-Always use `engineWorklet.connect(destination, 0)` — bare `.connect(destination)`
-routes both outputs, causing unexpected channels in offline renders.
-`renderOfflineSlice` takes `mutateCopy?: (copy: Project) => void`, run on the copy before the renderer is
+A bare `.connect(destination)` takes output 0 only (Web Audio's default output index; measured in Chrome with a
+two-output worklet whose output 1 alone carried signal: the bare connection read silence). Write
+`connect(destination, 0)` anyway, so the intent reads; output 1 is reached only by naming it.
+This repo's `renderOfflineSlice` (`src/lib/offlineScan.ts`, a helper, not an SDK API) takes
+`mutateCopy?: (copy: Project) => void`, run on the copy before the renderer is
 created: the way to drop the master Maximizer for a level-true render while the live project keeps it.
 
 ### Output Device Enumeration
@@ -236,9 +238,12 @@ API: `.isEmpty()`, `.nonEmpty()`, `.unwrap()`, `.unwrapOrNull()`, `.unwrapOrUnde
 - SampleLoaderState error field: `state.reason` (NOT `state.error`); `state.cause` (optional) is the thrown value
 - SampleLoader has `subscribe()` only — NO `catchupAndSubscribe()`. Always read
   `loader.state` synchronously first and handle terminal states ("loaded"/"error")
-  before subscribing; `subscribe()` invokes the callback synchronously for terminal
-  states, so a one-shot `sub.terminate()` inside the callback would hit the `const sub`
-  binding while it is in the TDZ. Use the adapter layer + CanvasPainter to avoid
+  before subscribing; `DefaultSampleLoader.subscribe()` invokes the callback synchronously for
+  terminal states ("loaded" and "error"; `RecordingWorklet`, the loader of a recording, replays only
+  "loaded"), so a one-shot `sub.terminate()` inside the callback would hit the `const sub`
+  binding while it is in the TDZ. `SampleLoader.loaded(loader)` (`@opendaw/studio-adapters`) is the
+  promise form: resolves on "loaded", rejects on "error" (read from the code,
+  `packages/studio/adapters/src/sample/SampleLoader.ts`). Use the adapter layer + CanvasPainter to avoid
   subscribing entirely when possible.
 
 ### Adapter Layer for Peaks (Preferred)
@@ -482,7 +487,8 @@ cycles. An offline render without a loop area is untouched (`renderOfflineSlice`
 
 ### MarkerTrackAdapter (Cue Points)
 `project.timelineBoxAdapter.markerTrack` manages cue point markers:
-- `.enabled` — marker track visibility
+- `.enabled` — whether the engine acts on the markers (a section repeating its `plays` times); off, playback runs
+  past them (read from the code, `crates/engine/src/marker_track.rs`; the offline section render turns it off)
 - `.events` — `EventCollection` of `MarkerBoxAdapter`
 Each `MarkerBoxAdapter` has `.position` (PPQN) and `.label` (string).
 Subscribe via `.subscribe()` for marker changes. Use for navigation points,
@@ -491,8 +497,10 @@ arrangement sections, or loop boundaries.
 ### Project Tuning (A4 / Concert Pitch)
 `project.rootBox.baseFrequency` — Float32, 400–480 Hz, default 440; range constant
 `BaseFrequencyRange` and `Validator.clampBaseFrequency()` from `@opendaw/studio-adapters`.
-Consumed **only** by MIDI synth instruments (Vaporisateur uses
-`midiToHz(pitch, baseFrequency)`) — audio file playback is unaffected. To make an
+Consumed **only** by the synthesizing instruments that call `abi::base_frequency()` (the engine's
+`host_base_frequency`): Vaporisateur, Neon, Korpus, Tubular, Guitar and OpenDrum (Neon and Vaporisateur measured: `skill-claims-debug-demo.html?row=base-frequency`, `debug/2026-12-08-skill-claims/note.md`; the list read from the
+code, `crates/stock-devices/device-*/src`, `crates/opendrum-device/src/lib.rs`). The samplers
+(Nano, Playfield, Soundfont) do not read it, and audio file playback is unaffected. To make an
 audio file follow the project tuning, derive `cents = 1200 * Math.log2(refHz / baselineHz)`
 and apply via `AudioTimeStretchBoxAdapter.cents` (the setter clamps `playbackRate` to [0.5, 2.0],
 equivalent to ±1200 cents; the raw `playbackRate` field accepts any positive float). `baselineHz` should
@@ -1067,9 +1075,10 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
     that records its calls and throws for a name a real 2D context does not have
   - no frames: nothing that waits for an animation frame happens (a canvas repaint, a
     marker written to the DOM per frame) until `driveFrames().tick()`. A test that never
-    ticks tests none of that. lib-dom keeps the last frame's time for the life of the
-    module and skips a frame whose time has not moved on, so the driver's clock only
-    ever rises
+    ticks tests none of that. lib-dom's `AnimationFrame` keeps the last accepted frame's time
+    for the life of the module and, with `clampTo60fps` (default `true`), skips any frame
+    less than 16 ms after it, so the driver's clock only ever rises and must step ≥ 16 ms
+    per tick — `tick()` steps 20 ms by default (read from the code, `packages/lib/dom/src/frames.ts`)
   - no pointer capture: stubbed, and it never throws. Fire pointer events on the
     handle itself
   Parameters hold 32-bit floats, so compare a marker's percent with a tolerance. A

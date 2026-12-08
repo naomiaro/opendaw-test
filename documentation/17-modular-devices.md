@@ -50,7 +50,7 @@ When you assign a new value to `code`, you don't get a runtime update automatica
 
 1. Parses a header line in the script for metadata (name, version, update rate).
 2. Reads `// @param` and `// @sample` declarations.
-3. Reconciles the existing parameter/sample boxes with the declarations (adds missing ones, removes orphaned ones).
+3. Reconciles the existing parameter/sample boxes with the declarations (adds missing ones, removes orphaned ones). A parameter box survives — value included — only when its `@param` line is identical to the declaration cached at that box's last compile or `load` in this page; otherwise it is deleted and created again at the declared default (`reconcileParameters` in `ScriptCompiler.ts`).
 4. Evaluates the script to produce a runtime processor instance.
 
 The compiler lives in `@opendaw/studio-adapters` (`ScriptCompiler.create({...})`); the same machinery powers all three devices. Werkstatt's instance is configured with header tag `werkstatt`, Apparat's with `apparat`, Spielwerk's with `spielwerk`.

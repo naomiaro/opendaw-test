@@ -73,8 +73,11 @@
   reposition for the stopped state only — gate it on `!isPlaying`. Mode swaps do not
   reset engine.position; calling setPosition mid-playback causes the jump, not the swap.
   See `debug/2026-06-09-time-pitch-start-position-pop/note.md` and playback CLAUDE.md.
-- TimeStretch renders silence with FEWER THAN 2 transient markers
-  (`transients.length() < 2`), not just zero.
+- TimeStretch with FEWER THAN 2 transient markers skips the granular path and plays
+  through the plain reader, unstretched — not silence (read from the code,
+  `crates/engine/src/audio_region_player.rs`, guard `region.transients.len() >= 2`; measured:
+  `skill-claims-debug-demo.html?row=timestretch-no-transients` renders bit-identical to NoStretch and ignores
+  `playbackRate`, `debug/2026-12-08-skill-claims/note.md`). `AudioContentModifier.toTimeStretch` detects transients when the file has none.
 - Outside the warp-marker range `[first.position, last.position)` the engine plays
   silence — PitchStretch evicts its voice with a 20 ms fade; TimeStretch stops
   rendering outright. No extrapolation: the engine gates out-of-range blocks before

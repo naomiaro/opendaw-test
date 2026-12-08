@@ -38,11 +38,13 @@ Practical recipes measured in this demo:
   the engine streams `[automatedValue, modulationSum]` per parameter address once ANY
   external control pointer (Automation/Modulation/MIDI) targets the field. Plot this for
   live scopes; no extra subscription needed beyond an AnimationFrame read.
-- **Free-running starts with the first Play.** On a fresh page the scopes are FLAT until
-  the transport has run once; after that, modulation keeps moving while paused (engine
-  free-runs on `transport.free_running()`) — position frozen, `isPlaying` false, values
-  still sweeping (measured span 0.6 while paused). Don't diagnose flat pre-play scopes
-  as a bug, and don't claim "moves while paused" before the first Play.
+- **Modulation free-runs whenever the engine renders, Play or not.** A paused quantum still
+  advances the transport's free-running clock (`render_paused` in `crates/transport/src/transport.rs`),
+  and `advance_modulation` runs every quantum (`crates/engine/src/lib.rs`), so modulators move
+  with the transport stopped, before the first Play too (measured: `skill-claims-debug-demo.html?row=modulation-before-play`, `debug/2026-12-08-skill-claims/note.md`; span 0.80 with the transport never started). Measured: values kept
+  sweeping while paused (span 0.6). Scopes seen FLAT on a fresh page before the first Play were most
+  likely a still-suspended AudioContext (the engine renders nothing until a user gesture resumes it),
+  not a clock that waits for Play — not re-measured.
 
 ## Adapter constants for UI labels
 - `LfoModulatorBoxAdapter.ShapeStrings` / `.RateStrings` / `.RatePPQNs` (index 0 = off;
@@ -50,11 +52,13 @@ Practical recipes measured in this demo:
 - `StepsModulatorBoxAdapter.DirectionStrings`, `StepsDirection` enum; step fields via
   `adapter.steps` (= `box.steps.fields()`: ArrayField, 64 × Float32Field storing
   unitValues 0..1 — the ENGINE's raw is `stored*2−1` unconditionally); helpers
-  `randomize()`, `clear()`, `rotate()`. **`emitted()`/`stored()`/`neutral` are
-  display-only helpers** — `emitted()` applies the ×2−1 only when `bipolar` is true, so
-  for a unipolar Steps modulator it disagrees with what the engine computes (the fold to
-  0..1 happens at the modulator level AFTER the unconditional ×2−1). Don't use them to
-  predict audible output.
+  `randomize()`, `clear()`, `rotate()`. `emitted(stored)` returns what the engine computes
+  for a step before `amount`, in both polarities: bipolar `stored*2−1`; unipolar `stored`, which
+  is the engine's `raw*0.5+0.5` fold of that raw (measured: `skill-claims-debug-demo.html?row=steps-emitted`, `debug/2026-12-08-skill-claims/note.md`; read from the code,
+  `crates/engine/src/modulation.rs` `Modulator::value_at`,
+  `packages/studio/adapters/src/modulation/StepsModulatorBoxAdapter.ts`). `stored()` is its
+  inverse and `neutral` the rest value (0.5 bipolar, 0 unipolar). The smoothing between steps
+  is the engine's alone.
 - `ModulatorBoxAdapter` base: `label`/`enabled` (read-only getters — write through
   `box.label`/`box.enabled` or `labelField`), `bipolarField`, `indexField`, `amount`,
   `assignments: ReadonlyArray<ModulationBoxAdapter>` (each has `.target:

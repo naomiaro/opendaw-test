@@ -1,0 +1,10 @@
+{
+  "name": "opendaw",
+  "version": "0.1.0",
+  "description": "Writing code against the openDAW SDK (@opendaw/studio-sdk): its silent-bug rules, API shapes and browser workarounds, verified against one SDK release.",
+  "author": {
+    "name": "Naomi Aro"
+  },
+  "homepage": "https://github.com/naomiaro/opendaw-test",
+  "license": "MIT"
+}

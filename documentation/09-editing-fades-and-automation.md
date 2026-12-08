@@ -987,14 +987,18 @@ This is useful for setting automation events at musically meaningful levels (e.g
 
 ```typescript
 import { TrackBox, ValueRegionBox } from "@opendaw/studio-boxes";
-import { ValueRegionBoxAdapter } from "@opendaw/studio-adapters";
+import { AudioUnitBoxAdapter, ValueRegionBoxAdapter } from "@opendaw/studio-adapters";
 import { Interpolation } from "@opendaw/lib-dsp";
 import type { ppqn } from "@opendaw/lib-dsp";
 
-// Step 1: Create the automation track (separate transaction from instrument creation)
+// Step 1: Create the automation track (separate transaction from instrument creation).
+// The target is a Field<Pointers.Automation>: pass the parameter adapter's `.field`
+// (the raw audioUnitBox.volume is rejected by the type checker).
+const volume = project.boxAdapters
+  .adapterFor(audioUnitBox, AudioUnitBoxAdapter).namedParameter.volume;
 let trackBox: TrackBox;
 project.editing.modify(() => {
-  trackBox = project.api.createAutomationTrack(audioUnitBox, audioUnitBox.volume);
+  trackBox = project.api.createAutomationTrack(audioUnitBox, volume.field);
 });
 
 // Step 2: Create the region. createTrackRegion resolves overlaps against
@@ -1165,7 +1169,7 @@ To automate an effect parameter, first insert the effect, then create an automat
 
 ```typescript
 import { EffectFactories } from "@opendaw/studio-core";
-import { AudioUnitBoxAdapter } from "@opendaw/studio-adapters";
+import { AudioUnitBoxAdapter, ReverbDeviceBoxAdapter } from "@opendaw/studio-adapters";
 import { ReverbDeviceBox } from "@opendaw/studio-boxes";
 
 // Resolve the chain field via the adapter layer (DeviceHost chain getters are
@@ -1184,7 +1188,9 @@ project.editing.modify(() => {
 // Create automation track for the wet parameter (separate transaction)
 let wetTrackBox: TrackBox;
 project.editing.modify(() => {
-  wetTrackBox = project.api.createAutomationTrack(audioUnitBox, reverbBox.wet);
+  // the parameter adapter's .field, typed Field<Pointers.Automation> (reverbBox.wet is not)
+  const wet = project.boxAdapters.adapterFor(reverbBox, ReverbDeviceBoxAdapter).namedParameter.wet;
+  wetTrackBox = project.api.createAutomationTrack(audioUnitBox, wet.field);
 });
 ```
 

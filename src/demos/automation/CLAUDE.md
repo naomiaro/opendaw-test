@@ -50,10 +50,14 @@ through `boxGraph.findBox(uuid)` instead of holding the old box.
 
 ### Track Automation (Volume, Pan, Effects)
 ```typescript
-// Create automation track targeting a parameter field
+// Create automation track targeting a parameter field. The target is typed
+// Field<Pointers.Automation>: pass the parameter ADAPTER's `.field` — the raw box field
+// (audioUnitBox.volume, Float32Field<Modulation | Automation | MIDIControl>) is rejected (TS2345)
+const volume = project.boxAdapters
+  .adapterFor(audioUnitBox, AudioUnitBoxAdapter).namedParameter.volume;
 let trackBox: TrackBox;
 project.editing.modify(() => {
-  trackBox = project.api.createAutomationTrack(audioUnitBox, audioUnitBox.volume);
+  trackBox = project.api.createAutomationTrack(audioUnitBox, volume.field);
 });
 
 // Create a region, then add events in a SECOND commit (see rule below).
@@ -185,8 +189,8 @@ import { ParameterFieldAdapters } from "@opendaw/studio-adapters";
 adapter.setUnitValue(0.5);  // unitValue 0-1, mapped through ValueMapping
 
 // Registry-level
-parameterFieldAdapters.getMode(adapter.address)             // "read" | "touch" | "latch"
-parameterFieldAdapters.setMode(adapter.address, "touch")
+parameterFieldAdapters.getMode(adapter.address)             // "read" | "touch" | "latch" — stored only:
+parameterFieldAdapters.setMode(adapter.address, "touch")    // nothing in the SDK reads it; recording is latch-only (measured, row automation-mode-unread)
 parameterFieldAdapters.subscribeWrites(observer)            // every parameter write
 parameterFieldAdapters.registerTracks(address, tracks)      // ParameterTracks lane owner
 parameterFieldAdapters.getTracks(address)                   // Option<ParameterTracks>
@@ -224,7 +228,9 @@ Beyond `.optCollection`:
 ### ValueEventBoxAdapter Full API
 Each automation point:
 - `.position` — PPQN position (region-local)
-- `.value` — number (raw field value; combine with the adapter's `ValueMapping` for UI)
+- `.value` — number: a UNIT value 0..1 on a parameter lane (`createEvent` takes it as `value`, a
+  unitValue; map with the target parameter's `ValueMapping` for UI). Tempo events are the exception:
+  their `value` is BPM
 - `.index` — `int` ordering index (composite key with position)
 - `.interpolation` — `Interpolation.None`, `.Linear`, or `.Curve(slope)` (settable)
 - `.collection` — `Option<ValueEventCollectionBoxAdapter>` (back-reference)
@@ -316,17 +322,24 @@ existing region UUIDs when Record starts, then count kept events only from regio
 that snapshot — the readout then describes just the take in progress.
 
 **Gesture writes skip the undo mark, and the gesture guard must span the whole drag.**
-`project.editing.modify(() => adapter.setUnitValue(v), false)` — the `false` means a fader drag
-commits as one gesture instead of one undo entry per sample. A `gestureRef`-style guard that a
+`project.editing.modify(() => adapter.setUnitValue(v), false)` per tick, then `project.editing.mark()`
+on release: `modify(fn, false)` commits the writes without marking an undo step, so they stay
+pending and fold into the next marked step — the `mark()` at the end of the drag (read from the
+code, `packages/lib/box/src/editing.ts`). Without that `mark()` the drag lands in whatever marked
+`modify` comes next (an `undo()` also seals pending writes first). A `gestureRef`-style guard that a
 slider's change handler raises and lowers in the same synchronous callback never actually
 suppresses anything, because the guard needs to be read by code that runs on a later tick (e.g.
 an `AnimationFrame` follow loop) — raise it on the first change and clear it from Radix's
 `onValueCommit` (fires once, on pointer-up/key-up), not from the per-tick change handler.
 
-**Fader-follow needs polling, not a field subscription.** During playback, an automated
-parameter's stored field value doesn't change — only `getControlledUnitValue()` reflects where
-automation currently has it. Follow the curve by polling that getter from an `AnimationFrame`
-loop, gated per-lane by the gesture guard so a manual drag isn't fought. Print the fader's label
+**Fader-follow: subscribe to the parameter adapter, not to its field.** During playback, an
+automated parameter's stored field value doesn't change — only `getControlledUnitValue()`
+reflects where automation currently has it, so a FIELD subscription stays still. The
+parameter adapter's own `subscribe(observer)` does fire when the engine-streamed controlled
+value (automation or modulation) changes, and on field writes (measured: `skill-claims-debug-demo.html?row=adapter-subscribe-follows-engine`, `debug/2026-12-08-skill-claims/note.md`; read from the code,
+`packages/studio/adapters/src/AutomatableParameterFieldAdapter.ts` `#observeEngineValue`);
+reading the getter from an `AnimationFrame` loop also works. Gate it per lane by the gesture
+guard so a manual drag isn't fought. Print the fader's label
 from the same source the thumb rides: `getPrintValue()` reads the raw field (frozen during
 playback) and `getControlledPrintValue()` evaluates automation **at the current playhead** (so
 it can read "6.00db" while the transport is stopped at position 0, contradicting a fader parked

@@ -1,0 +1,64 @@
+# Versions and upgrading
+
+This skill is verified against **`@opendaw/studio-sdk` 0.0.192**. `scripts/check-sdk.sh` compares the installed
+version with that stamp.
+
+## On a different SDK version
+
+- Newer than the stamp: the rules are a good first guess, not a fact. Before relying on one, confirm its names in
+  `node_modules/@opendaw/*/dist/**/*.d.ts`; for behaviour, read the SDK source at the installed release's tag
+  (`@opendaw/studio-sdk@<version>` in the openDAW repository). The sub-packages' own CHANGELOGs carry the real
+  changes; the `studio-sdk` meta-package's says only "Version bump only".
+- Older than the stamp: entries below list what changed after each older release this skill knows about.
+- Upgrading an app: bump `@opendaw/studio-sdk` only, regenerate the lockfile, clear the bundler's dependency cache
+  (Vite: `node_modules/.vite`). The installed tarball is the authority: a release tag can contain commits its
+  npm publish was built without, so diff `dist/` folders (`npm pack @opendaw/<pkg>@<old>`) rather than trusting
+  the git diff.
+
+## Per release
+
+### 0.0.192 (the stamp)
+
+- Writes to deprecated box fields now throw (e.g. Vaporisateur's top-level volume / octave / tune / waveform, a
+  unit's `isGroup`): write the current fields.
+- Nano gains a `tail` parameter.
+- Fixed: a mono capture's effects-monitoring return follows the pan (openDAW#575); effects-monitoring sources survive
+  an engine worklet restart (#576); the monitor pan no longer doubles the near side (#577); a mono request reaches
+  direct monitoring (#578); a refused input disarms the capture and notifies once (#579); the unstored-recording
+  download offer makes one attempt when no `RuntimeNotifier` is installed (#574).
+
+### Earlier releases, for an app coming from one
+
+Each line: the release that made the change, and what an app written against an older SDK must do.
+
+- 0.0.184 — a parameter write in the gap after Stop no longer leaves the lane suspended into the next playback
+  (openDAW#537).
+- 0.0.183 / 0.0.184 — offline render fixes: no frame lost at a `renderSection` chunk boundary (#530), a render no
+  longer stops at the first 10 s gap (#534), a click or region starting inside a block is no longer a frame early
+  (#536).
+- 0.0.182 — the OPFS worker truncates a file before removing it (#527).
+- 0.0.180 — the recording/capture rewrite: takes are placed on the engine's transport anchors and the heard context
+  time, end on the engine's stop stamp and wait for the input in flight (closes #479, #491, #492); the recorder no
+  longer depends on animation frames (a hidden page freezes only the view). Re-read any recording code written
+  before it.
+- 0.0.174 — loudness meter fixes (weighting, true peak, reset, first packet: #426–#429); the recorder repairs
+  Chromium's stale worklet clock on the first quantum.
+- 0.0.170 — the automation touch API is gone (`touchStart` / `touchEnd`, `isTouched`, `subscribeTouchEnd`):
+  automation recording is latch-only. Convolver added.
+- 0.0.167 — `createTrackRegion` resolves overlaps and seeds value regions with an event at position 0;
+  `new SampleService(context, detector)` takes a `BpmDetector` (`BpmDetector.Unknown` or `WasmBpmDetector`).
+- 0.0.165 — every play mode plays a region to its end, then releases over ~20 ms, and fades in when starting
+  mid-source; cut seams sum to the original.
+- 0.0.161 — the TypeScript engine and `AudioOfflineRenderer` are removed: the WASM engine is the only engine
+  (`OfflineEngineRenderer`; `WasmEngine.setEnabled` / `isEnabled` / `useForExports` are gone).
+- 0.0.160 — the offline metronome moved from engine preferences to `ExportConfiguration.metronome` (#316).
+- 0.0.159 — the Signalsmith play mode (`AudioSignalsmithBox`); seam and fade-product fixes on the WASM engine (#311,
+  #312).
+- 0.0.155 — the `OpenSampleAPI` fallback is gone: the app's `SampleProvider` is the only source.
+- 0.0.133 — the engine worklet has a second output (monitoring); `monitoringMode` and the monitor setters arrive.
+- 0.0.132 — `ScriptParamDeclaration` is renamed `ScriptDeclaration`; `@label` / `@group` in scripts.
+- 0.0.129 — `WavFile` moved from `@opendaw/studio-core` to `@opendaw/lib-dsp`; scriptable devices (Apparat,
+  Werkstatt, Spielwerk) arrive; effect display names change ("Free Reverb", "Tone3000").
+- 0.0.126 — `PeaksPainter.renderBlocks` is replaced by `renderPixelStrips`.
+- Open upstream at the stamp: openDAW#493 (count-in pickups of a MIDI recording dropped or snapped). Re-check on
+  every upgrade.

@@ -187,18 +187,16 @@ Like all box-graph mutations, both `defer()` and `delete()` must run inside `edi
 
 ### Stopping Recording
 
-**CRITICAL: Use `engine.stopRecording()` to stop recording, NOT `engine.stop(true)`.**
+Every stop path keeps the take: `engine.stopRecording()` alone, `stopRecording()` followed at once by `engine.stop(true)` (what the SDK's own `Project.restartRecording` does), and `engine.stop(true)` alone each leave the take loaded, at its full length and level (measured, `debug/2026-12-08-stop-paths/note.md`). The take ends on the engine's stop stamp, not on the playhead. The paths differ in where the playhead goes: `stopRecording()` pauses where it is; `stop(false)` ending a recording returns to where playback started (`playback.timestampEnabled`) or 0; `stop(true)` rewinds to 0 and resets every device.
 
-Both stop paths trip the same main-thread teardown that finalizes the recording, but `engine.stop(true)` adds two hazards: it resets the playback position to 0 — which in loop recording mode triggers spurious loop-wrap detection, muting the last recorded take via `olderTakeAction` — and it resets all processors, racing the in-flight asynchronous finalization.
-
-The correct pattern:
+Finalization (storing the sample, peaks) completes asynchronously on the main thread whichever path stopped it. To play the take back once it is ready:
 
 ```typescript
 // 1. Stop recording — stops transport without resetting position/processors;
 //    finalization completes asynchronously on the main thread
 project.engine.stopRecording();
 
-// 2. Wait for finalization, then reset the engine.
+// 2. Wait for finalization, then rewind for playback.
 //    The sampleLoader is the RecordingWorklet during recording — get it via
 //    project.sampleManager.getOrCreate(audioFileBox.address.uuid).
 //    When #finalize() completes, it sets state to "loaded" and notifies.
@@ -212,7 +210,7 @@ if (sampleLoader.state.type === "loaded") {
   const sub = sampleLoader.subscribe((state) => {
     if (state.type === "loaded") {
       sub.terminate();
-      // Audio data is now available — safe to stop engine
+      // Audio data is now available — rewind for playback
       project.engine.stop(true);
     }
   });
@@ -410,7 +408,7 @@ const isMonitoring = capture.isMonitoring; // boolean
 
 **The monitor's own controls** — `capture.monitorVolumeDb`, `capture.monitorPan` (−1…1) and `capture.monitorMuted` — are plain setters, no transaction. `monitorPan` follows the channel strip's balance law: the far side is turned down linearly and the near side keeps its level, so a mono input reads the same level at the centre and at hard left or right. `capture.monitorPanNode` is the chain's output node and stays at pan 0; pan through `monitorPan`.
 
-**A refused input**: when the browser refuses the input (`getUserMedia` rejects), the capture disarms again, the refusal is reported once through the `RuntimeNotifier` (`info`, headline "Warning") and the monitoring mode is kept; a refusal met at a recording start disarms the capture and the record call rejects with an `Errors.Warning`. `capture.armed` falling back to `false` once the open fails is how an app learns of it (subscribe to it).
+**A refused input**: when the browser refuses the input (`getUserMedia` rejects), the capture disarms again, the refusal is reported once through the `RuntimeNotifier` (`info`, headline "Warning") and the monitoring mode is kept; a refusal met at a recording start disarms the capture, and `project.recordingSession.start` / `Recording.start` reject with an `Errors.Warning`, which `project.startRecording` (it returns `void`) catches and shows through `RuntimeNotifier.info`. `capture.armed` falling back to `false` once the open fails is how an app learns of it (subscribe to it).
 
 **Note**: Unlike `captureBox.deviceId`/`gainDb`/`requestChannels`, `monitoringMode` is not a box graph field — it manipulates Web Audio nodes directly. Do **not** set it inside `editing.modify()`.
 
@@ -816,7 +814,7 @@ project.startRecording(useCountIn);
 
 ### Multi-Track Finalization (Counting Barrier)
 
-When stopping a multi-track recording, you must wait for ALL sample loaders to finalize before resetting the engine:
+When stopping a multi-track recording, wait for ALL sample loaders to finalize before playing the takes back:
 
 ```typescript
 project.engine.stopRecording();
@@ -854,7 +852,7 @@ for (const loader of loaders) {
 }
 ```
 
-**Why a barrier?** Calling `engine.stop(true)` resets the playback position and all processors, racing any in-flight asynchronous finalization — a track whose `RecordingWorklet` hasn't finished importing can lose its audio data. Pair the barrier with a safety timeout: a `RecordingWorklet` finalization failure produces no terminal state at all (the loader stays in `"record"`), so a stuck loader would otherwise block the barrier forever.
+**Why a barrier?** Not to protect the takes — `engine.stop(true)` loses none (measured, `debug/2026-12-08-stop-paths/note.md`) — but so that every take's data and peaks are there before playback or an export reads them. Pair the barrier with a safety timeout: a `RecordingWorklet` finalization failure produces no terminal state at all (the loader stays in `"record"`), so a stuck loader would otherwise block the barrier forever.
 
 ## Accessing Live Recording Peaks
 

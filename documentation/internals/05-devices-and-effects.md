@@ -463,7 +463,7 @@ A few nodes don't fit the "device in a chain" model but are worth knowing:
 
 **Input monitoring** (`crates/engine/src/monitor.rs`). The worklet stages up to 8 live input channels into a shared buffer before each render. A unit in the monitoring map carries a `MonitorMix` node that adds its mapped channels into the unit's chain-*start* buffer — post-instrument, pre-effects — so the monitored input runs through the unit's own effect chain and strip. After the render the engine copies each mapped unit's strip output into a monitor output buffer, which the worklet forwards on its **second** output back to the main thread's `MonitoringRouter`. A unit monitored this way is unwired from its output bus, aux sends and audio sinks for as long as it is (`returns_through_monitor` in `crates/engine/src/lib.rs`), so the input reaches the speakers once; a frozen unit keeps its routes.
 
-That second output is why bare `engineWorklet.connect(destination)` is wrong: it routes both outputs. Always `connect(destination, 0)`.
+A bare `engineWorklet.connect(destination)` takes output 0 only (Web Audio's default output index), so the monitor return reaches nothing unless output 1 is connected by name. `connect(destination, 0)` says the same thing explicitly.
 
 **MIDI output** (`crates/engine/src/midi_output.rs`). Engine-side like the tape, producing no audio: it pulls the unit's note stream per block, converts note lifecycle events to raw MIDI messages, and queues them for the worklet to drain (`midi_out_count` / `midi_out_take`). From there they go into `packages/studio/core-processors/src/MIDISender.ts` — a single-producer, single-consumer ring over a `SharedArrayBuffer` — unchanged by the engine rewrite, because it only ever dealt in packed MIDI bytes.
 

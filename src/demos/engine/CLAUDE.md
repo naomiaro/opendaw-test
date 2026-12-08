@@ -11,16 +11,20 @@ studio-core-wasm (circular), so `WasmEngine.install` registers a provider and
 non-nullable: a missing provider is a boot error ("No engine installed"), not a fallback.
 
 Wire it via the `WasmEngine` façade from `@opendaw/studio-core-wasm` (see `src/lib/wasmEngine.ts`):
-- `WasmEngine.install({ processorUrl, offlineWorkerUrl, wasmUrl })` — registers the EngineVariant
+- `WasmEngine.install({ processorUrl, offlineWorkerUrl, wasmUrl, extraDevices? })` — registers the EngineVariant
   provider AND the offline engine worker (`OfflineEngineRenderer.install(offlineWorkerUrl,
   {wasmUrl})`). `wasmUrl` is a base dir; `loadEngineModules` fetches `${wasmUrl}/wasm/engine.wasm`
-  + `${wasmUrl}/wasm/plugins/device_*.wasm`.
+  + `${wasmUrl}/wasm/plugins/device_*.wasm`. `extraDevices` (`{url, boxType}[]`, type `ExtraDevice`)
+  adds device plugins served from elsewhere, to the realtime and the offline engine alike.
 - `WasmEngine.ensureReady(ctx)` — `ctx.audioWorklet.addModule(processorUrl)` + compile; returns
   `false` when artifacts are missing. `initializeOpenDAW()` (`src/lib/projectSetup.ts`) calls
   `installWasmEngine()` then `ensureWasmReady(audioContext)` BEFORE the first
   `startAudioWorklet()` and THROWS if `ensureWasmReady` resolves false — there is no
   fallback engine anywhere.
-- The full façade is `install` / `ensureReady` / `isReady`, plus `recentUpdates()` (the last box
+- The full façade is `install` / `ensureReady` / `isReady` / `probe(ctx)` (after a failed engine
+  start, runs `WorkletProbe` and logs which step of a worklet start fails on this machine; warns and
+  returns when the modules are not loaded — read from the code,
+  `packages/studio/core-wasm/src/WasmEngine.ts`), plus `recentUpdates()` (the last box
   update ops sent to the realtime engine — box types and field keys, no values — kept for trap
   reports; the provider also records every sample request and its outcome there through the
   variant's optional `recordSampleLoad`) — the old

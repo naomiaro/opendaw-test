@@ -1,0 +1,11 @@
+{
+  "name": "opendaw-test",
+  "owner": { "name": "Naomi Aro" },
+  "plugins": [
+    {
+      "name": "opendaw",
+      "source": "./plugins/opendaw",
+      "description": "Writing code against the openDAW SDK (@opendaw/studio-sdk): its silent-bug rules, API shapes and browser workarounds, verified against one SDK release."
+    }
+  ]
+}

@@ -233,7 +233,7 @@ if (sampleLoader.state.type === "loaded") {
 }
 ```
 
-**Important:** `SampleLoader` only has `subscribe()`, NOT `catchupAndSubscribe()`. `subscribe()` invokes the callback synchronously when the loader is already in a terminal state (`"loaded"` or `"error"`). Always check `sampleLoader.state.type` first and handle terminal states directly — this avoids a TDZ crash when a one-shot `sub.terminate()` inside the callback would fire before `const sub` is bound.
+**Important:** `SampleLoader` only has `subscribe()`, NOT `catchupAndSubscribe()`. `subscribe()` invokes the callback synchronously when the loader is already in a terminal state (`"loaded"` or `"error"`; a recording's `RecordingWorklet` replays only `"loaded"`). `SampleLoader.loaded(loader)` from `@opendaw/studio-adapters` is the promise form: it resolves on `"loaded"` and rejects on `"error"`. Always check `sampleLoader.state.type` first and handle terminal states directly — this avoids a TDZ crash when a one-shot `sub.terminate()` inside the callback would fire before `const sub` is bound.
 
 Besides `data`, `peaks`, and `state`, a loader exposes `meta: Option<SampleMetaData>` — synchronous access to the loaded sample's metadata (name, duration, sample rate, and tempo) from the copy already in memory, without a round-trip to storage. A `bpm` of 0 means the tempo is unknown and the material is treated as seconds-based (unwarped).
 
