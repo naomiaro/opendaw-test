@@ -44,7 +44,8 @@ subs.push(trackSub);
 
 ### SoundfontService (Disabled via Proxy Guard)
 - `SoundfontService` constructor auto-fetches `api.opendaw.studio/soundfonts/list.json` (CORS error in dev)
-- SDK declares `soundfontService` in `ProjectEnv` but never reads it (verified in 0.0.129)
+- SDK declares `soundfontService` in `ProjectEnv` but never calls it: `Project` only forwards it into a copy's env
+  (verified in the 0.0.192 source; only the studio app uses it)
 - We pass a Proxy that throws a clear error if a future SDK version accesses it
 - None of the demos use soundfont instruments (MIDI demo uses Vaporisateur built-in synth)
 
@@ -265,7 +266,8 @@ Use raw `sampleLoader.subscribe()` only when you need state change callbacks wit
 - `.labeledAudioOutputs()` — named audio outputs
 
 ### AudioUnitBoxAdapter Full API
-Beyond `.volume`, `.panning`, `.mute`, `.solo`, `.tracks`:
+The strip's parameters are `.namedParameter.volume` / `.panning` / `.mute` / `.solo` (each an
+`AutomatableParameterFieldAdapter`; there is no `.volume` on the adapter itself), plus `.tracks`. Beyond those:
 - `.input` — audio input routing
 - `.output` — pointer to routing target (master, bus, etc.)
 - `.midiEffects` — `Option<IndexedBoxAdapterCollection>` of MIDI effect adapters

@@ -68,7 +68,13 @@ the mixer-groups page's reference text, and comments in `groupTrackLoading.ts`, 
 4. **`boxes().find` placeholder.** `recording/CLAUDE.md` 265-294 step 1 contradicts "avoid
    `boxGraph.boxes()`".
 
-### CHECK — verify against 0.0.192 before inclusion
+### CHECK — verified against 0.0.192 on 2026-12-08 (branch `docs/skill-check-claims`)
+Outcome per item: soundfontService — holds (only forwarded); adapter lists — hold except `.volume`/`.panning`/
+`.mute`/`.solo`, which live under `.namedParameter` (fixed); recordMode — holds; queryLoadingComplete — holds
+(waits for the processor's `#pendingResources`); fade-in on cut/copied regions — STALE, measured applying
+(`debug/2026-12-08-fade-in-cut-region/`); clips loop-only — holds (and `.claude/local.md` pointer removed);
+quantization — WRONG, the grid is per track (fixed); stretch_wasm.wasm — ships in `studio-core-wasm/dist/wasm/`
+(documented); ScriptCompiler gap — documented. Original list:
 - Root 45-49: SDK never reads `soundfontService` ("verified in 0.0.129").
 - Root 252-300: the full adapter API lists (RootBoxAdapter, AudioUnitBoxAdapter, TrackBoxAdapter).
 - `recording` 309-310: `captureBox.recordMode` has no runtime consumer.

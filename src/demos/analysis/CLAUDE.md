@@ -7,9 +7,10 @@
 const detector = new WasmBpmDetector("/wasm-engine/wasm/stretch_wasm.wasm");
 const bpmOption = await detector.detect(audioData, progress); // Promise<Option<bpm>>
 ```
-- Constructor takes the URL of `stretch_wasm.wasm` (served by the repo's
-  wasm-engine-assets Vite plugin under `/wasm-engine/wasm/`; the studio app uses the
-  same file from its own base URL). Requires `Workers.install` first — already done
+- Constructor takes the URL of `stretch_wasm.wasm`. The file ships in the npm package at
+  `@opendaw/studio-core-wasm/dist/wasm/stretch_wasm.wasm`, beside the engine binaries; the app
+  must serve it (here the repo's wasm-engine-assets Vite plugin serves the whole folder under
+  `/wasm-engine/wasm/`). Requires `Workers.install` first — already done
   by `initializeOpenDAW`.
 - Input is `AudioData` (SharedArrayBuffer-backed), NOT `AudioBuffer` — convert with
   `audioBufferToAudioData()` from `src/lib/audioUtils.ts`.

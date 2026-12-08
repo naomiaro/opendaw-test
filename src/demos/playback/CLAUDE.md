@@ -322,11 +322,11 @@ project runs the WASM engine exclusively:
 Both repro pages always boot the WASM engine and route the offline scan through
 `OfflineEngineRenderer` (see `src/lib/offlineScan.ts`).
 
-### Fade-In on Newly Created Regions May Not Apply
-Setting `adapter.fading.inField.setValue()` on regions created by `RegionEditing.cut()`
-/ `copyTo()` may not take effect in the audio engine, even when values read back
-correctly. Fade-out on the original (left) region works reliably. Fade-in on the
-new (right) region does not.
+### Fade-In on Cut and Copied Regions Applies
+A fade-in set on a region that `RegionEditing.cut()` or `copyTo()` created applies like one on a region built
+directly — in the transaction that made the region or a later one. Measured on 0.0.192 at 48 and 44.1 kHz:
+`fade-in-cut-region-debug-demo.html` (offline, self-classifying, a directly built region as the control;
+`debug/2026-12-08-fade-in-cut-region/note.md`). An older note here said it did not; that dated from the TypeScript engine.
 
 ### Non-Overlapping Fades Create Pops
 Fade-out + fade-in without overlap creates a V-shaped volume dip at the splice point.

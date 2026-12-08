@@ -20,11 +20,11 @@ below).
 ### Engine reads only `loop` of ClipPlaybackFields
 `AudioClipBox.triggerMode` (a `ClipPlaybackFields`) also exposes `reverse`, `speed`,
 `quantise`, and `trigger`, but the WASM engine's clip playback path only consults
-`.loop` — verified against the upstream Rust engine source (openDAW checkout, see
-`.claude/local.md`), `crates/engine/src/audio_unit/tracks/audio.rs`
-(`read_audio_clip`), which reads field path `[4, 1]` (`triggerMode` → `loop`) and
-nothing else off `ClipPlaybackFields`. This can't be verified from the installed npm
-dist — `engine.wasm` is a compiled binary, not greppable source.
+`.loop` — verified against the upstream Rust engine source at the 0.0.192 tag:
+`crates/engine/src/audio_unit/tracks/audio.rs` (`read_audio_clip`), `note.rs`
+(`read_clip_playback`) and `value.rs` read field path `[4, 1]` (`triggerMode` → `loop`)
+and no other `[4, n]` path anywhere in the crates. This can't be verified from the installed
+npm dist — `engine.wasm` is a compiled binary, not greppable source.
 `loop`'s schema default is **true** (`BooleanField.create(..., true)` in the
 installed `studio-boxes` dist), so clips loop forever without the demo ever setting
 the field — a clip only plays once and stops if something explicitly sets `loop` to
@@ -32,17 +32,17 @@ the field — a clip only plays once and stops if something explicitly sets `loo
 change playback — they're schema surface, not yet read.
 
 ### Quantization rules
-Clip launches quantize to a grid, not to an absolute time — verified against the
-upstream Rust engine source (openDAW checkout), `crates/engine-env/src/
-clip_sequencer.rs` (`quantize_floor`, `BAR` constant); not verifiable from the
-installed dist, same caveat as above:
-- With nothing else playing, a launch quantizes to the next **bar** boundary.
-- With another clip already playing, a launch quantizes to that **playing clip's own
-  duration** grid (its loop length), so a newly-launched 1-bar clip on another track
-  locks to the 4-bar clip already running, not to the next raw bar.
+Clip launches quantize to a grid counted from position 0, PER TRACK — verified against the upstream Rust
+engine source at the 0.0.192 tag, `crates/engine-env/src/clip_sequencer.rs` (`TrackState` per track,
+`quantize_floor`, `BAR` = 3840); not verifiable from the installed dist, same caveat as above:
+- With no clip playing on the track, a launch waits for the next **bar** boundary.
+- With a clip playing on the SAME track, a launch waits for the next multiple of that playing clip's
+  **duration**, so a 1-bar clip queued behind a 4-bar clip on its track starts at the next 4-bar line.
+  Clips on OTHER tracks do not affect the grid.
+- A clip whose `loop` is false stops at the next multiple of its own duration, counted from position 0,
+  not from where it started.
 This is why `useClipStates`' "waiting" state can span more than one bar before the
-engine confirms "sequencing" — the wait is until the next multiple of whatever's
-already playing, not until the next bar tick.
+engine confirms "sequencing".
 
 ### scheduleClipPlay / scheduleClipStop: different UUID kinds
 ```typescript
@@ -100,7 +100,7 @@ plays at a time — this is an **engine-runtime rule**, not a schema invariant: 
 `studio-boxes` dist, so nothing stops multiple `AudioClipBox`es from referring to the
 same track at the box-graph level. The one-at-a-time behavior comes from the clip
 sequencer's per-track slots — verified against the upstream Rust engine source
-(openDAW checkout), `crates/engine-env/src/clip_sequencer.rs` (`TrackState` holds one
+at the 0.0.192 tag, `crates/engine-env/src/clip_sequencer.rs` (`TrackState` holds one
 `waiting` and one `playing` slot per track UUID). Launching a second clip on a track
 that already has one playing doesn't stop-then-start — the new clip takes over at the
 quantize boundary and the old one stops the same instant. While any clip is active on

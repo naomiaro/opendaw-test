@@ -69,6 +69,13 @@ await compiler.compile(audioContext, project.editing, werkstattBox, userCode);
 compiled module to the existing registry instead of replacing it.
 `compiler.stripHeader(code)` removes the `// @werkstatt ...` header to recover user code.
 `compiler.load(audioContext, deviceBox)` reloads already-compiled code (e.g., on page load).
+`compiler.replace(audioContext, editing, deviceBox, source, create)` swaps `deviceBox` for the fresh device
+`create()` builds (in one `editing.modify`, the old box deleted) and compiles `source` into it — one undo step;
+returns the new box. The rest of the surface serves the script UI, which no demo here uses: `// @view` /
+`// @window` classes run in an iframe realm (`ScriptCompiler.wrapView`), `// @collection` / `// @field` /
+`// @record` declare data records (the optional `records` field on a script device box), `// @buffer <name>
+<length>` declares floats the view writes and the processor reads as `this.data.<name>` (the optional `buffers`
+field). Declarations: `ScriptDeclaration.parseViews` / `parseWindows` / `parseCollections` / `parseBuffers`.
 
 ### Werkstatt Parameter Access
 Parameters are created by `ScriptCompiler.compile()`. Access via:
