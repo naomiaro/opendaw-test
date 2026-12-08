@@ -168,10 +168,9 @@ export async function loadTracksWithGroups(
     console.warn(`Failed to load ${failedTracks.length} track(s): ${failedTracks.join(", ")}`);
   }
 
-  // Step 4: Re-route tracks to groups in a SEPARATE transaction
-  // This must be separate from track creation because createInstrument() sets up
-  // the default master routing — re-assigning in the same transaction may not
-  // properly disconnect the old pointer connection.
+  // Step 4: Re-route the loaded tracks to their groups. refer() replaces the default
+  // master routing createInstrument() set up (in any transaction); this runs once
+  // every track has loaded so a failed track is simply skipped.
   project.editing.modify(() => {
     for (const track of loadedTracks) {
       const groupConfig = trackToGroup.get(track.name);

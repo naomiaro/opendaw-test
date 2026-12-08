@@ -777,12 +777,10 @@ OpenDAW supports recording multiple instruments simultaneously. Each armed captu
 import { InstrumentFactories } from "@opendaw/studio-adapters";
 
 // 1. Create a Tape instrument (auto-routes to master)
-//    editing.modify() doesn't forward return values — capture via outer variable
-let audioUnitBox: any = null;
-project.editing.modify(() => {
-  const result = project.api.createInstrument(InstrumentFactories.Tape);
-  audioUnitBox = result.audioUnitBox;
-});
+//    editing.modify() returns the callback's value as Option<R>
+const { audioUnitBox } = project.editing
+  .modify(() => project.api.createInstrument(InstrumentFactories.Tape))
+  .unwrap("instrument not created");
 
 // 2. Resolve the capture and configure it in a SEPARATE transaction —
 //    captureDevices.get() on a unit created in the same transaction returns stale data

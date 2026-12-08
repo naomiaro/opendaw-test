@@ -16,18 +16,21 @@ project.startRecording(useCountIn: boolean);
 // in-flight async finalization. Call stop(true) only AFTER finalization completes.
 project.engine.stopRecording();
 // Wait for finalization, then reset engine. Pre-check loader.state —
-// subscribe() fires synchronously for terminal states, so sub.terminate()
-// inside the callback would hit `const sub` in its TDZ. Barriers also
-// count "error" and keep a timeout — see SampleLoader section.
-if (sampleLoader.state.type === "loaded") {
+// subscribe() fires synchronously for terminal states ("loaded" AND "error"),
+// so a sub.terminate() inside the callback could hit `const sub` in its TDZ:
+// guard it with a flag. Real barriers also keep a timeout — see SampleLoader section.
+const isTerminal = (type: string) => type === "loaded" || type === "error";
+if (isTerminal(sampleLoader.state.type)) {
   project.engine.stop(true);
 } else {
-  const sub = sampleLoader.subscribe((state: any) => {
-    if (state.type === "loaded") {
-      sub.terminate();
+  let subscribed = false;
+  const sub = sampleLoader.subscribe((state) => {
+    if (isTerminal(state.type)) {
+      if (subscribed) sub.terminate();
       project.engine.stop(true);
     }
   });
+  subscribed = true;
 }
 
 // Stop everything and reset position to 0
@@ -264,28 +267,23 @@ const regionBox = recordingAdapter.box; // AudioRegionBox (already typed)
 
 ### Accessing Live Peaks During Recording
 ```typescript
-// 1. Find the recording region
-const recordingRegion = boxes.find(box => /* ... */);
+import type { PeaksWriter } from "@opendaw/studio-core";
 
-// 2. Get the AudioFileBox from the region's file pointer
-const fileVertexOption = recordingRegion.file.targetVertex;
-const audioFileBox = fileVertexOption.unwrap();
+// 1. Find the recording region through the adapter layer (never scan boxGraph.boxes()):
+//    the track's regions, or a pointerHub subscription that saw it appear
+const region = trackAdapter.regions.adapters.values().find(r => r.isAudioRegion());
+if (region === undefined) return;
 
-// 3. Get SampleLoader via sampleManager
-const uuid = audioFileBox.address.uuid;
-const sampleLoader = project.sampleManager.getOrCreate(uuid);
-
-// 4. Access peaks (Option type - check isEmpty())
-const peaksOption = sampleLoader.peaks;
+// 2. Peaks through the region's file adapter (Option type - check isEmpty())
+const peaksOption = region.file.peaks;
 if (!peaksOption.isEmpty()) {
   const peaks = peaksOption.unwrap();
 
-  // Check if live recording (PeaksWriter) or final (Peaks)
-  const isPeaksWriter = "dataIndex" in peaks;
-
-  if (isPeaksWriter) {
-    // Live recording - render based on dataIndex
-    const unitsToRender = peaks.dataIndex[0] * peaks.unitsEachPeak();
+  // Live recording (PeaksWriter, has dataIndex) or final (SamplePeaks)
+  if ("dataIndex" in peaks) {
+    const writer = peaks as PeaksWriter;
+    // Live - render only what has been written so far
+    const unitsToRender = writer.dataIndex[0] * writer.unitsEachPeak();
   } else {
     // Final peaks - render all
     const unitsToRender = peaks.numFrames;
