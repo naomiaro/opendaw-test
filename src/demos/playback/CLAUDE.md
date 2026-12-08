@@ -227,8 +227,8 @@ const audioBusBox = project.editing.modify(() =>
   )
 ).unwrap("bus not created");
 
-// Resolve pointers AFTER the creation transaction commits (a constructor pointer
-// not changed again resolves at the end of the transaction)
+// The bus's channel-strip unit (a constructor pointer reads at once, inside or
+// after the creating transaction)
 const groupUnitBox = audioBusBox.output.targetVertex.unwrap().box;
 
 // Route a channel into the group. refer() replaces createInstrument()'s default

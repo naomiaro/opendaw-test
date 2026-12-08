@@ -81,3 +81,20 @@ describe("an audio unit re-routed in the transaction that creates it", () => {
     expect(primaryInput.pointerHub.size()).toBe(primaryCount);
   });
 });
+
+describe("a pointer set in a box constructor, read inside the transaction that creates it", () => {
+  it("resolves before the commit: the bus's output, the unit's output and an edge referred in the same transaction", () => {
+    const skeleton = ProjectSkeleton.empty({ createOutputMaximizer: false, createDefaultUser: false });
+    const editing = new BoxEditing(skeleton.boxGraph);
+    const primaryInput = skeleton.mandatoryBoxes.primaryAudioBusBox.input;
+    editing.modify(() => {
+      const bus = AudioBusFactory.create(skeleton, "Aux", IconSymbol.AudioBus, AudioUnitType.Bus, Colors.green);
+      expect(bus.output.targetVertex.nonEmpty()).toBe(true);
+      const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
+      expect(unit.output.targetVertex.unwrap().address.equals(primaryInput.address)).toBe(true);
+      unit.output.refer(bus.input);
+      expect(bus.input.pointerHub.size()).toBe(1);
+      expect(unit.output.targetVertex.unwrap().address.equals(bus.input.address)).toBe(true);
+    });
+  });
+});

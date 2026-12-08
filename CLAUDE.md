@@ -559,11 +559,13 @@ constructor. Re-routing with `output.refer(newTarget)` in the same `editing.modi
 correct: the constructor update and the later change resolve in order, the old edge is gone,
 undo and redo replay the final target, an aborted transaction rolls both back (regression test
 `src/lib/constructorPointerOrder.test.ts`, which fails on a lib-box without the ordering).
-What still waits for the commit is READING: a constructor pointer not changed again resolves at
-the end of the transaction, so `targetVertex` traversal on boxes created in the same
-transaction may read empty, and `captureDevices.get(uuid)` may not know the capture yet —
-resolve captures and set their fields (deviceId, requestChannels) in a **separate**
-transaction after `createInstrument` commits.
+Pointer READS need no commit either: a pointer set in a box constructor resolves at once, so
+`targetVertex` on boxes created earlier in the same transaction reads the target (a bus's output,
+a unit's output, a capture), and a `refer()` shows in the target's `pointerHub` immediately
+(pinned by the last test in `constructorPointerOrder.test.ts`). What does wait for the commit is
+the project's registries: `captureDevices.get(uuid)` may not know the capture yet — resolve
+captures and set their fields (deviceId, requestChannels) in a **separate** transaction after
+`createInstrument` commits.
 
 The same staleness applies to **event/adapter collections**: a box created inside a
 transaction (e.g. the `ValueEventBox` seed `createTrackRegion` adds since 0.0.167) is

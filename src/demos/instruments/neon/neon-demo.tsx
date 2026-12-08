@@ -550,7 +550,7 @@ const App: React.FC = () => {
           instrumentBox = result.instrumentBox as NeonDeviceBox;
         });
 
-        // Resolve the capture AFTER the creation transaction commits (repo rule).
+        // Resolve the capture AFTER the creation transaction commits (captureDevices learns of it at the commit).
         // armed is a runtime observable — no editing.modify() around setValue.
         const captureOption = audioUnitBox
           ? newProject.captureDevices.get((audioUnitBox as AudioUnitBox).address.uuid)
