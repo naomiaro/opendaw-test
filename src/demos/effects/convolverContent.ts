@@ -162,8 +162,8 @@ export async function buildConvolverDemoContent(
     });
   });
 
-  // Re-routing happens after createInstrument's default master routing has
-  // committed — same-transaction re-refer leaves dual routing.
+  // Re-route both units into the Space bus; refer() replaces createInstrument's
+  // default master routing.
   project.editing.modify(() => {
     drumUnitBox!.output.refer(spaceBusBox.input);
     oneShotUnitBox!.output.refer(spaceBusBox.input);

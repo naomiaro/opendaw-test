@@ -898,35 +898,17 @@ The AudioUnitBox provides the same mixer controls as instrument tracks:
 
 ### Routing Tracks to Groups
 
-#### Critical: Use Separate Transactions
-
-`createInstrument()` internally routes `audioUnitBox.output` to the master bus. Re-routing with `output.refer()` **in the same `editing.modify()` transaction** may not properly disconnect the old connection, causing **dual routing** — audio reaches master both directly and through the group.
-
-Always re-route in a separate transaction:
+`createInstrument()` routes `audioUnitBox.output` to the master bus. `output.refer(groupBusBox.input)` replaces that target atomically, whether it runs in the same `editing.modify()` as `createInstrument()` or in a later one: the later change wins in the resolved target, in the undo step and in a rollback. No `defer()` is needed first.
 
 ```typescript
-// Step 1: Create the track (routes to master by default)
-let trackAudioUnitBox: AudioUnitBox;
-
 project.editing.modify(() => {
-  const { audioUnitBox, trackBox } = project.api.createInstrument(
-    InstrumentFactories.Tape
-  );
-  trackAudioUnitBox = audioUnitBox;
+  const { audioUnitBox } = project.api.createInstrument(InstrumentFactories.Tape);
   // ... create AudioFileBox, AudioRegionBox, etc.
-});
-
-// Step 2: Re-route to group in a SEPARATE transaction
-project.editing.modify(() => {
-  trackAudioUnitBox.output.refer(groupBusBox.input);
+  audioUnitBox.output.refer(groupBusBox.input); // replaces the master routing
 });
 ```
 
-#### Why Separate Transactions?
-
-OpenDAW's box graph defers pointer hub notifications within a single `editing.modify()` transaction. When `createInstrument()` connects the track to master, the pointer hub on the master bus records the incoming connection. If you immediately call `output.refer(newTarget)` in the same transaction, the hub notification to remove the old connection may not fire until after the transaction commits — leaving both connections active.
-
-This is analogous to the documented [SignatureTrack one-transaction-per-event](./02-timing-and-tempo.md#critical-one-transaction-per-event) requirement, which is caused by the same deferred notification mechanism.
+What does wait for the commit is *reading*: a pointer set in a box constructor and not changed again resolves at the end of the transaction, so `targetVertex` on a box created in the same transaction may read empty. Resolve a new bus's audio unit (`busBox.output.targetVertex`) after the transaction that created it has committed, as step 2 below does.
 
 ### Complete Example
 
@@ -968,7 +950,7 @@ for (const file of audioFiles) {
   });
 }
 
-// 4. Re-route to groups (separate transaction)
+// 4. Re-route to groups (refer() replaces the default master routing)
 project.editing.modify(() => {
   for (const track of tracks) {
     if (track.name === "Drums" || track.name === "Bass") {

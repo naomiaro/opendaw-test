@@ -430,9 +430,9 @@ const App: React.FC = () => {
             <p>
               <code>AudioBusFactory.create(skeleton, name, icon, type, color)</code> adds a
               group bus to the box graph. Route a channel into it with{" "}
-              <code>audioUnitBox.output.refer(audioBusBox.input)</code> in a{" "}
-              <strong>separate</strong> transaction from <code>createInstrument()</code> — same-transaction
-              re-routing causes dual routing to both the group and master simultaneously.
+              <code>audioUnitBox.output.refer(audioBusBox.input)</code>, which replaces the
+              default master routing <code>createInstrument()</code> set up — in the same
+              transaction or a later one.
               Soloing a group triggers the engine's{" "}
               <strong>virtual-solo</strong> mechanism (<code>Mixer.updateSolo()</code> recursively adds
               every channel feeding the bus to an engine-side <code>#virtualSolo</code> set);
@@ -529,27 +529,27 @@ const App: React.FC = () => {
 {`import { AudioBusFactory } from "@opendaw/studio-adapters";
 import { AudioUnitType, IconSymbol, Colors } from "@opendaw/studio-enums";
 
-project.editing.modify(() => {
-  const audioBusBox = AudioBusFactory.create(
+const audioBusBox = project.editing.modify(() =>
+  AudioBusFactory.create(
     project.skeleton,
     "Rhythm",           // group name
     IconSymbol.AudioBus, // icon
     AudioUnitType.Bus,   // type
     Colors.blue          // color
-  );
-});`}
+  )
+).unwrap("bus not created");`}
                 </Code>
 
                 <Text size="2" weight="bold" style={{ marginTop: 8 }}>Routing a Track to a Group:</Text>
                 <Code size="2" style={{ display: "block", whiteSpace: "pre", padding: 12, overflowX: "auto" }}>
-{`// After creating an instrument track:
-const { audioUnitBox } = project.api.createInstrument(
-  InstrumentFactories.Tape
-);
-
-// Reroute from master to the group bus
-// (separate transaction — same-tx re-route causes dual routing)
-audioUnitBox.output.refer(audioBusBox.input);`}
+{`project.editing.modify(() => {
+  const { audioUnitBox } = project.api.createInstrument(
+    InstrumentFactories.Tape
+  );
+  // Reroute from master to the group bus; refer() replaces
+  // the default routing, so the same transaction is fine
+  audioUnitBox.output.refer(audioBusBox.input);
+});`}
                 </Code>
 
                 <Text size="2" weight="bold" style={{ marginTop: 8 }}>Accessing Group Controls:</Text>

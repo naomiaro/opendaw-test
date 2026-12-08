@@ -148,9 +148,8 @@ SDK pattern (per `AudioContentModifier.toPitchStretch` / `toTimeStretch`):
 4. `oldBox.delete()` (now has no incoming references)
 5. Flip `timeBase` to Musical (or Seconds when going to NoStretch)
 
-Explicitly calling `defer()` then `refer(new)` in the same transaction recreates
-the `createInstrument + output.refer` race; just don't — `refer()` alone does the
-swap.
+A `defer()` before `refer(new)` is never needed — `refer()` alone does the swap
+(root CLAUDE.md, "Pointer Re-Routing and Reads After Creation").
 
 ### engine.position vs Box Writes (audited at core 0.0.152 / SDK 0.0.154)
 - `AudioTimeStretchBox.playbackRate` writes do NOT reset `engine.position` — refuted
@@ -216,23 +215,25 @@ demo waveforms without visual compression.
 import { AudioBusFactory } from "@opendaw/studio-adapters";
 import { AudioUnitType, IconSymbol, Colors } from "@opendaw/studio-enums";
 
-// Create a group bus (routes to master by default)
-project.editing.modify(() => {
-  const audioBusBox = AudioBusFactory.create(
+// Create a group bus (routes to master by default; an optional 6th argument
+// `destination?: AudioBusBox` routes it elsewhere)
+const audioBusBox = project.editing.modify(() =>
+  AudioBusFactory.create(
     project.skeleton,          // provides boxGraph + mandatory boxes
     "Rhythm",                  // group name
     IconSymbol.AudioBus,       // icon
     AudioUnitType.Bus,         // type
     Colors.blue                // color
-  );
-});
+  )
+).unwrap("bus not created");
 
-// IMPORTANT: Resolve pointers AFTER the creation transaction commits
+// Resolve pointers AFTER the creation transaction commits (a constructor pointer
+// not changed again resolves at the end of the transaction)
 const groupUnitBox = audioBusBox.output.targetVertex.unwrap().box;
 
-// IMPORTANT: Re-route tracks in a SEPARATE transaction from createInstrument().
-// Doing output.refer() in the same transaction as createInstrument() causes
-// dual routing (audio reaches master both directly AND through the group).
+// Route a channel into the group. refer() replaces createInstrument()'s default
+// master routing atomically — in the same transaction as createInstrument() or a
+// later one alike (regression test src/lib/constructorPointerOrder.test.ts).
 project.editing.modify(() => {
   audioUnitBox.output.refer(audioBusBox.input);
 });

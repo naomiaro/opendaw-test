@@ -29,8 +29,8 @@ const PATTERN: ReadonlyArray<{ position: number; pitch: number }> = [
  * reverb/delay.wasm) so the TS↔WASM A/B is a meaningful "sounds identical" comparison.
  */
 export function buildWasmDemoContent(project: Project): void {
-  // 1) Instrument (createInstrument routes output to master internally). Capture via outer vars —
-  //    editing.modify() does not forward return values.
+  // 1) Instrument (createInstrument routes output to master internally). Two products come out
+  //    of one transaction, so they are captured via outer vars.
   let audioUnitBox: AudioUnitBox | null = null;
   let trackBox: TrackBox | null = null;
   project.editing.modify(() => {
@@ -41,7 +41,7 @@ export function buildWasmDemoContent(project: Project): void {
   if (!audioUnitBox || !trackBox) {
     throw new Error("buildWasmDemoContent: createInstrument did not return a unit/track");
   }
-  // Cast defeats TS closure-narrowing to `never` after the modify() callback (see midi CLAUDE.md).
+  // Cast defeats TS closure-narrowing to `never` after the modify() callback (root CLAUDE.md).
   const unit = audioUnitBox as AudioUnitBox;
   const track = trackBox as TrackBox;
 
@@ -77,7 +77,7 @@ export function buildWasmDemoContent(project: Project): void {
   if (!collectionBox) {
     throw new Error("buildWasmDemoContent: note event collection was not created");
   }
-  // Cast defeats TS closure-narrowing to `never` after the modify() callback (see midi CLAUDE.md).
+  // Cast defeats TS closure-narrowing to `never` after the modify() callback (root CLAUDE.md).
   const collection = collectionBox as NoteEventCollectionBox;
   const collectionAdapter = project.boxAdapters.adapterFor(collection, NoteEventCollectionBoxAdapter);
   project.editing.modify(() => {

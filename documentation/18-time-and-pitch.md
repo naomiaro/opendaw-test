@@ -535,7 +535,7 @@ project.editing.modify(() => {
 4. Delete the old box.
 5. Flip `timeBase` to `Musical`.
 
-The `createInstrument` + `output.refer` race documented in Ch. 04 is a different shape: it re-routes a pointer that `createInstrument`'s internal transaction has *already set* during the same `editing.modify()`. Play-mode swaps update a pointer on an existing region with `refer()` directly, which the box graph resolves atomically. If you do explicitly `defer()` first and then `refer(newBox)` later in the same transaction, you can recreate the createInstrument-style race — so just don't: skip the `defer()` and let `refer()` do the swap.
+`refer()` replaces a pointer's target atomically, so a play-mode swap needs no `defer()` first: `refer(newBox)` alone does the swap, as `AudioContentModifier.toPitchStretch` / `toTimeStretch` do.
 
 ---
 
