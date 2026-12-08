@@ -881,8 +881,8 @@ project.editing.modify(() => {
 The `AudioBusBox.output` pointer connects to the `AudioUnitBox.input`. Traverse it to get the AudioUnitBox for volume/mute/solo control:
 
 ```typescript
-// IMPORTANT: Do this AFTER the creation transaction commits.
-// targetVertex traversal within the same transaction may return stale data.
+// Reads at once: the factory sets the pointer in the box's constructor,
+// so this works inside the creating transaction or after it.
 const audioUnitBox = audioBusBox.output.targetVertex
   .unwrap("No AudioUnitBox found").box as AudioUnitBox;
 ```
@@ -908,7 +908,7 @@ project.editing.modify(() => {
 });
 ```
 
-What does wait for the commit is *reading*: a pointer set in a box constructor and not changed again resolves at the end of the transaction, so `targetVertex` on a box created in the same transaction may read empty. Resolve a new bus's audio unit (`busBox.output.targetVertex`) after the transaction that created it has committed, as step 2 below does.
+Reading needs no commit either: a pointer set in a box constructor resolves at once, so `targetVertex` on a box created earlier in the same transaction reads its target. What does wait for the commit is the project's registries: `project.captureDevices.get(uuid)` may not know a capture created in the same transaction, so configure a new Tape's capture in a separate transaction.
 
 ### Complete Example
 
@@ -931,7 +931,7 @@ project.editing.modify(() => {
   ));
 });
 
-// 2. Resolve AudioUnitBoxes (after transaction commits)
+// 2. Resolve the buses' channel-strip AudioUnitBoxes
 const rhythmUnitBox = busBoxes.get("Rhythm")!.output
   .targetVertex.unwrap().box as AudioUnitBox;
 const melodicUnitBox = busBoxes.get("Melodic")!.output

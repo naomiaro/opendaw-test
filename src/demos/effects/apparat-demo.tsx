@@ -318,8 +318,8 @@ const App: React.FC = () => {
       apparatBoxRef.current = apparatBox;
 
       // Arm the CaptureMidi so the on-screen keyboard is heard live. Resolve the
-      // capture AFTER the creation transaction commits (pointer re-routing
-      // guideline); armed is a runtime observable — no editing.modify().
+      // capture AFTER the creation transaction commits (captureDevices learns of
+      // it at the commit); armed is a runtime observable — no editing.modify().
       const captureOption = newProject.captureDevices.get(
         (audioUnitBox as AudioUnitBox).address.uuid
       );

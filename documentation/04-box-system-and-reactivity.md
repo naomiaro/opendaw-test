@@ -654,7 +654,7 @@ project.editing.modify(() => {
 A few things worth knowing about `AudioBusBox`:
 
 - `audioBusBox.input` is the **routing target** — tracks/AudioUnits sending TO the bus point at this field.
-- The bus's own channel-strip AudioUnit (volume, pan, effects on the bus signal) is a *separate* `AudioUnitBox`. It's reachable via `audioBusBox.output.targetVertex.unwrap().box` — but only resolvable AFTER the bus creation transaction commits, since `targetVertex` traversal needs pointer notifications to settle.
+- The bus's own channel-strip AudioUnit (volume, pan, effects on the bus signal) is a *separate* `AudioUnitBox`. It's reachable via `audioBusBox.output.targetVertex.unwrap().box`, inside the creating transaction or after it (the factory sets that pointer in the box's constructor, and a constructor pointer resolves at once).
 - `AudioBusFactory.create` returns the `AudioBusBox` directly; the channel-strip AudioUnit is created internally and wired as `audioBusBox.output → channelStrip.input`.
 
 ### Why move instead of delete-and-recreate

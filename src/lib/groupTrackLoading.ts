@@ -40,9 +40,8 @@ export interface GroupedTracksResult {
  * Signal flow: Track -> Group Bus -> Master Output
  *
  * Group creation, track creation, and routing are done in separate editing.modify()
- * transactions: each bus's audio unit is resolved (targetVertex) only after the bus
- * has committed, and routing runs once every track has loaded, so a failed track is
- * skipped.
+ * transactions: one undo step per stage, and routing runs once every track has loaded,
+ * so a failed track is skipped.
  *
  * @param project - The OpenDAW project instance
  * @param audioContext - The AudioContext for loading audio files
@@ -94,8 +93,8 @@ export async function loadTracksWithGroups(
     }
   });
 
-  // Step 2: Extract AudioUnitBox references AFTER the transaction commits
-  // (targetVertex traversal requires pointer notifications to be processed)
+  // Step 2: The buses' channel-strip AudioUnitBoxes (the factory set each output
+  // pointer in the box's constructor, so it reads at once)
   const groupDataMap = new Map<string, GroupData>();
 
   for (const group of groups) {
