@@ -40,9 +40,9 @@ export interface GroupedTracksResult {
  * Signal flow: Track -> Group Bus -> Master Output
  *
  * Group creation, track creation, and routing are done in separate editing.modify()
- * transactions. This is required because OpenDAW defers pointer hub notifications
- * within a single transaction — re-routing a track's output in the same transaction
- * that created it would not properly disconnect the default master routing.
+ * transactions: each bus's audio unit is resolved (targetVertex) only after the bus
+ * has committed, and routing runs once every track has loaded, so a failed track is
+ * skipped.
  *
  * @param project - The OpenDAW project instance
  * @param audioContext - The AudioContext for loading audio files
