@@ -411,7 +411,9 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
       facadeScheduleClipPlay(clipIds);
       return;
     }
-    void audioContext.resume().then(() => facadeScheduleClipPlay(clipIds));
+    void audioContext.resume()
+      .then(() => facadeScheduleClipPlay(clipIds))
+      .catch(e => console.error("[projectSetup] clip launch resume failed: " + String(e)));
   };
   const facadeScheduleClipStop = project.engine.scheduleClipStop.bind(project.engine);
   project.engine.scheduleClipStop = (trackIds): void => {
@@ -420,7 +422,9 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
       facadeScheduleClipStop(trackIds);
       return;
     }
-    void audioContext.resume().then(() => facadeScheduleClipStop(trackIds));
+    void audioContext.resume()
+      .then(() => facadeScheduleClipStop(trackIds))
+      .catch(e => console.error("[projectSetup] clip stop resume failed: " + String(e)));
   };
 
   return { project, audioContext, frameDriver };

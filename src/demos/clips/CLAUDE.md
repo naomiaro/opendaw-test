@@ -8,10 +8,17 @@ resume a suspended context) and `references/playback.md` (region geometry, `wave
 what is specific to the jam / arrangement demo.
 
 ### How the demo uses the SDK rules
-- `scheduleClipPlay` does not resume the context (unlike this repo's wrapped `play()`; measured:
-  `skill-claims-debug-demo.html?row=clip-no-resume`, `debug/2026-12-08-skill-claims/note.md`). Resume before a
-  launch: `if (audioContext.state !== "running") await audioContext.resume()`. The launch handlers in
-  `ClipGrid.tsx` call `scheduleClipPlay` directly.
+- `scheduleClipPlay` does not resume the context in the SDK (measured:
+  `skill-claims-debug-demo.html?row=clip-no-resume`, `debug/2026-12-08-skill-claims/note.md`). This page boots
+  through `initializeOpenDAW`, which wraps the engine facade's `scheduleClipPlay` / `scheduleClipStop` to resume a
+  context that is not running first, so `ClipGrid.tsx` calls them directly and the first gesture works. Measured
+  on 0.0.192, Chrome, 44.1 kHz, a tap on the engine output (repo skill `/live-audio-probe`): with the context
+  autoplay-blocked (a fresh origin in the user's Chrome; `localhost:5180` there and the Playwright Chrome start
+  it running), a first real click on a cell is heard about 13 ms after the press (resumed 6 ms after it, the
+  first sample 6 ms later), against 2–3 ms for a cell or scene launch on a running context. A first scene click
+  and a first Enter or Space on a focused cell (emulated suspension in Playwright) are heard within about 20 ms.
+  A context suspended after the first gesture, when the document's one-shot listener is gone, is resumed by
+  the launch too (the wrapper checks on every call).
 - `playArrangement()`, `stopTransport()` and `clearArrangement()` all call `stop(true)`, so no jam-mode clip
   keeps sounding under linear arrangement playback (a bare `stop()` while playing only pauses the sequencer).
 - `useClipStates`' "waiting" state can span more than one bar before the engine confirms "sequencing" — the

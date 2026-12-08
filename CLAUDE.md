@@ -29,8 +29,9 @@ SDK boot rules: `references/setup.md` (Boot order, ProjectEnv, Samples and OPFS,
   `CaptureAudio.prepareRecording()` injects the service into `RecordingWorklet`. Real detection:
   `references/analysis.md`.
 - It registers one-shot click/keydown listeners that resume the AudioContext, and wraps the persistent engine
-  facade's `play()` to `await audioContext.resume()` first (see Build & Verification). iOS Safari can re-suspend
-  after backgrounding: check `audioContext.state` before every `play()`.
+  facade's `play()`, `scheduleClipPlay()` and `scheduleClipStop()` to resume the context first when it is not
+  running (see Build & Verification). The wrappers check on every call, so a context re-suspended later (iOS
+  Safari after backgrounding) is resumed by the next Play or launch, not only the first.
 - `installRuntimeNotifier(window)`, `clearStoredSamples()`, `installBfcacheReloadGuard`, `installFreezeClockCheck`
   and the opt-in `frameDriver` (sections below and in Build & Verification).
 
@@ -574,9 +575,10 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
 - `engine.play()` issued while the AudioContext is still SUSPENDED is silently lost
   (the document-level resume listener fires after React's click handler). Fixed
   centrally: `initializeOpenDAW` wraps the persistent engine facade's `play()` to
-  `await audioContext.resume()` first, so the first Play click works on every demo.
-  Anything bypassing the facade (raw `worklet.play()`, custom transports) must apply
-  the same resume-before-play guard.
+  `await audioContext.resume()` first, so the first Play click works on every demo;
+  `scheduleClipPlay` / `scheduleClipStop` are wrapped the same way (a clip launch does
+  not resume the context in the SDK). Anything bypassing the facade (raw
+  `worklet.play()`, custom transports) must apply the same resume-before-play guard.
 - Browser-automation verification: if a demo's transport/UI freezes (position stuck,
   `isRecording` never flips, takes never appear) while the AudioContext keeps running,
   check `document.visibilityState` FIRST — an occluded/hidden Chrome window suspends

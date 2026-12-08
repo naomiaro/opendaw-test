@@ -312,9 +312,11 @@ const App: React.FC = () => {
                   way to jam a full combo without clicking every cell.
                 </p>
                 <p>
-                  <strong>Launching starts the transport:</strong> scheduling a clip resumes
-                  the AudioContext and starts the engine if it isn't already running. There's
-                  no separate Play button for jamming — only <code>Stop clips</code>.
+                  <strong>Launching starts the transport:</strong> scheduling a clip starts the
+                  engine if it isn't already running. It doesn't resume a suspended
+                  AudioContext — the SDK leaves that to the page, and this page resumes it
+                  before every launch. There's no separate Play button for jamming — only{" "}
+                  <code>Stop clips</code>.
                 </p>
                 <p>
                   <a href="/docs/09-editing-fades-and-automation.html">Editing, fades &amp; automation</a>
