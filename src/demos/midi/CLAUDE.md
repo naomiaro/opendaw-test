@@ -4,8 +4,18 @@
 ```typescript
 import { MidiDevices } from "@opendaw/studio-core";
 import { NoteSignal } from "@opendaw/studio-adapters";  // NoteSignalOn, NoteSignalOff
+import { Errors } from "@opendaw/lib-std";
 
-await MidiDevices.requestPermission();
+// requestPermission() REJECTS: Errors.Warning ("This browser does not support MIDI",
+// "Could not request MIDI"), or Errors.AbortError after the "MIDI Blocked" approve
+// (measured, skill-claims-debug-demo.html?row=midi-permission-refused). Errors.AbortError is
+// new DOMException("AbortError"): its name is "Error", so test Errors.isAbort(reason), not .name. Catch it:
+try {
+  await MidiDevices.requestPermission();
+} catch (reason) {
+  if (!Errors.isAbort(reason)) console.warn(String(reason)); // the user saw "MIDI Blocked" on abort
+  return;
+}
 const devices = MidiDevices.inputDevices(); // includes Software Keyboard
 
 // Software keyboard for on-screen note input

@@ -65,8 +65,14 @@ project.editing.modify(() => {
 await compiler.compile(audioContext, project.editing, werkstattBox, userCode);
 // Parameters are now available via werkstattBox.parameters.pointerHub.incoming()
 ```
-`compile(audioContext, editing, deviceBox, source, append?: boolean)` — `append` adds the
-compiled module to the existing registry instead of replacing it.
+`compile(audioContext, editing, deviceBox, source, append?: boolean)` — `append: true` writes the
+code and the reconciled boxes through `editing.append` instead of `editing.modify`, so the compile
+folds into the previous undo step; it has nothing to do with the worklet registry.
+A recompile keeps a parameter's box, and so its value, only when its `@param` line is identical to the
+declaration cached for that box at its last compile or `load` in this page; a changed line, or a box
+this page never compiled or loaded (the cache is in memory), deletes the parameter box and creates it
+again at the declared default (measured: `skill-claims-debug-demo.html?row=script-recompile-params`, `debug/2026-12-08-skill-claims/note.md`; read from
+the code, `packages/studio/adapters/src/ScriptCompiler.ts` `compileInto`, `reconcileParameters`).
 `compiler.stripHeader(code)` removes the `// @werkstatt ...` header to recover user code.
 `compiler.load(audioContext, deviceBox)` reloads already-compiled code (e.g., on page load).
 `compiler.replace(audioContext, editing, deviceBox, source, create)` swaps `deviceBox` for the fresh device
@@ -247,7 +253,7 @@ Available MIDI effect adapters (process MIDI before instruments):
 - Create via `project.api.createInstrument(InstrumentFactories.Apparat)` (returns `{audioUnitBox, instrumentBox, trackBox}`), NOT `insertEffect`; compile onto `instrumentBox`.
 - `@param` grammar trap: a unit REQUIRES an explicit mapping first — `// @param detune 14 0 50 linear ct` compiles, `... 50 ct` fails ("unknown mapping 'ct'").
 - Compile failure semantics: a syntax error throws BEFORE the box is touched (old script keeps playing); an `addModule` failure rejects AFTER the code+params were written and SILENCES the device. Recover by recompiling the last-good script — `editing.undo()` bricks it (reverted update number never re-triggers the swap).
-- `reset()` is NOT called on a plain transport Stop (engine gates on `reset || !wasTransporting`); held notes end via `noteOff`. `reset()` fires on stop-while-stopped (rewind), `stop(true)`, or device disable — honor the fast-fade contract there.
+- `reset()` is NOT called on a plain transport Stop (engine gates on `reset || !wasTransporting`); held notes end via `noteOff`. `reset()` fires on stop-while-stopped (rewind), `stop(true)`, device disable, or a change to the instrument's MIDI effect chain (an effect added, removed or bypassed: `set_pull_chain` in `crates/engine/src/plugin_instrument.rs`; measured: `skill-claims-debug-demo.html?row=apparat-reset-on-chain`, `debug/2026-12-08-skill-claims/note.md`: an audio effect does not reset, each MIDI effect does) — honor the fast-fade contract there.
 - The engine splits render quanta at event boundaries: `process()` blocks can be a few samples or empty. Never judge voice removal (or any decision) on one block's samples — accumulate across blocks.
 - Apparat demo: `src/demos/effects/apparat-demo.tsx`, scripts in `src/lib/apparatScripts.ts`, deep-dive docs in `documentation/20-apparat.md`.
 

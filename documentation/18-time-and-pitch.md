@@ -56,7 +56,7 @@ Need audio to sync to BPM changes?
              ├── Percussive / rhythmic material, pitch within ±1 octave
              │   → TimeStretch. Transient-segmented playback preserves
              │     attacks. Requires ≥2 transient markers on the file
-             │     (fewer renders silence).
+             │     (fewer plays unstretched).
              │
              └── Sustained / harmonic material, big transposes (±24 st),
                  or no usable transients → Signalsmith. Spectral
@@ -382,7 +382,7 @@ export async function ensureTransientMarkers(
 ): Promise<number[]> {
   // Idempotent: files that already meet the engine's two-marker minimum are
   // returned as-is. A single stale marker falls through to re-detection —
-  // the engine renders silence below two markers anyway.
+  // the engine plays the region unstretched below two markers anyway.
   const existing = audioFileBox.transientMarkers.pointerHub.incoming();
   if (existing.length >= 2) {
     return existing.map(p => (p.box as TransientMarkerBox).position.getValue());
@@ -393,7 +393,7 @@ export async function ensureTransientMarkers(
   if (positions.length < 2) {
     throw new Error(
       "Transient detection returned fewer than two positions — " +
-      "TimeStretch renders silence below the engine's two-marker minimum."
+      "TimeStretch needs the engine's two-marker minimum to stretch."
     );
   }
 
@@ -548,7 +548,7 @@ project.editing.modify(() => {
 | Formant preservation | Not implemented. Vocals will "chipmunk" up and "darken" down. |
 | Real-time interpolation | Linear only. Aliasing audible at extreme rates. |
 | Transient segment crossfade | Fixed at `VOICE_FADE_DURATION = 0.020` (20 ms). On very short segments (<40 ms) the crossfade can soften attacks audibly — choose `Once` mode or thin the transient markers. |
-| TimeStretch without transients | Fewer than 2 markers → silence (`transients.length() < 2` bails before sequencing). ≥2 markers is what musical material wants. |
+| TimeStretch without transients | Fewer than 2 markers → the granular path is skipped and the region plays through the plain reader, unstretched (read from the code, `crates/engine/src/audio_region_player.rs`; measured: `skill-claims-debug-demo.html?row=timestretch-no-transients`, bit-identical to NoStretch, and `playbackRate` 1.5 ignored, `debug/2026-12-08-skill-claims/note.md`). `AudioContentModifier.toTimeStretch` detects transients when the file has none. ≥2 markers is what musical material wants. |
 | PitchStretch without warp markers | Needs ≥2 anchors to define a slope; otherwise no output. |
 | Mode flips | Single transaction works if you follow the SDK ordering above; `refer()` replaces the old pointer without a prior `defer()`. |
 

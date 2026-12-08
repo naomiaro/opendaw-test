@@ -511,8 +511,12 @@ on the two Bugzillas): the SDK's `MidiDevices` is a Web MIDI client, and the MID
   this pair. Read once per repeat (the input alignment and combined harnesses), the bridge carries this wander into
   the figure at the 3 ms scale, which is the size of their jitter bands; the output timing audit reads the pair every
   frame and judges the engine against the live relation for that reason (`debug/2026-10-23-midi-output-timing/note.md`).
-  The SDK itself stamps outgoing MIDI with `performance.now()` plus `outputLatency` and its compensation latency, never
-  with this pair, so a hardware note follows whatever the relation does. A context at a rate other than the device's
+  The SDK stamps outgoing MIDI through this pair too: `MIDIReceiver.outputClock` maps the engine's context time to
+  `performance.now()` time with `getOutputTimestamp()` plus the compensation latency, and falls back to
+  `performance.now()` plus `outputLatency` only when the pair is unusable (no `performanceTime`, or 0) (read from the
+  code, `packages/studio/core/src/midi/MIDIReceiver.ts`; measured by the MIDI output timing audit, runs A–C on
+  0.0.192 (2026-11-30), `debug/2026-10-23-midi-output-timing/note.md`: janked cells on-time, which a `performance.now()` base
+  is not), so a hardware note follows whatever the relation does. A context at a rate other than the device's
   is the bad case, whichever rate the device is set to: every standing sweep's "other rate" rows are the resampled
   ones, so the device rate belongs beside every figure (root CLAUDE.md, Build & Verification).
 - **Workaround:** in the harnesses, a live pair (per-frame reads) instead of one per repeat, and a context at the

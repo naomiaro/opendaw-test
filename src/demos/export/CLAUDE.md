@@ -200,6 +200,9 @@ const newUnits = TransferAudioUnits.transfer(
   targetProject.skeleton, // ProjectSkeleton
   {
     insertIndex?: int,
+    layoutOrder?: boolean,
+    includeGroupDescendants?: boolean,
+    preserveExternalConnections?: boolean, // same-project duplication: keep external output refs
     deleteSource?: boolean,
     includeAux?: boolean,
     includeBus?: boolean,
@@ -220,11 +223,12 @@ const bytes = PresetEncoder.encode(audioUnitBox, {
   includeTimeline?: boolean,        // include track regions/events
 });
 
-// Decode into a target project — returns the new audio unit boxes
-const newUnits = PresetDecoder.decode(bytes, targetProject.skeleton);
+// Decode into a target project — returns the new audio unit boxes. A bad header, an
+// unsupported version or an unreadable graph returns [] after a RuntimeNotifier.notify.
+const newUnits = PresetDecoder.decode(bytes, targetProject.skeleton, insertIndex?, destinationBus?);
 
-// Replace an existing audio unit's contents (preserving the box identity)
-PresetDecoder.replaceAudioUnit(bytes, existingAudioUnitBox, {
+// Replace an existing audio unit's contents (preserving the box identity); takes an ArrayBuffer
+PresetDecoder.replaceAudioUnit(arrayBuffer, existingAudioUnitBox, {
   keepMIDIEffects?: boolean,
   keepAudioEffects?: boolean,
   keepTimeline?: boolean,
@@ -232,8 +236,17 @@ PresetDecoder.replaceAudioUnit(bytes, existingAudioUnitBox, {
 
 // Encode just an effect chain (no audio unit)
 const chainBytes = PresetEncoder.encodeEffects(effectBoxes, PresetHeader.ChainKind.Audio);
-PresetDecoder.insertEffectChain(chainBytes, targetUnit, insertIndex, PresetHeader.ChainKind.Audio);
+PresetDecoder.insertEffectChain(chainBytes, audioEffectsField, insertIndex, PresetHeader.ChainKind.Audio);
+// (the target is the chain's Field — audioEffectsFieldOf(project, unitBox) in src/lib/adapterUtils.ts)
+
+// One instrument-composite layer's instrument
+const layerBytes = PresetEncoder.encodeLayerInstrument(instrumentBox);
+PresetDecoder.replaceLayerInstrument(layerBytes, cellBox /* InstrumentCompositeCellBox */); // Attempt<void, string>
 ```
+These decoders and `TransferAudioUnits.transfer` create and delete boxes without opening a
+transaction of their own: call them inside `project.editing.modify(() => …)` (read from the code,
+`packages/studio/adapters/src/preset/PresetDecoder.ts`, `…/transfer/TransferAudioUnits.ts`; signatures
+from the installed `dist/preset/*.d.ts`).
 `PresetHeader.ChainKind` is `{ Midi, Audio }`. `PresetHeader` also exposes
 `MAGIC_HEADER_OPEN` and `FORMAT_VERSION` constants. `PresetDecoder.peekHasTimeline(buffer)`
 checks whether a preset includes timeline content without fully decoding.

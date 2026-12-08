@@ -890,12 +890,12 @@ export async function runCellRepeat(options: CellRepeatOptions): Promise<CellRep
  * deleted here explicitly), then reset position.
  *
  * Runs unconditionally (success or failure) so a mid-recording error never
- * leaves stale regions for the next repeat/cell. Per CLAUDE.md's "Never Call
- * stop(true) During Recording Finalization" rule, an error mid-recording
+ * leaves stale regions for the next repeat/cell. An error mid-recording
  * (most commonly a `waitForPosition`/`waitForTakeCount` timeout — EXPECTED
  * in this campaign, see the WASM transport-start-delay note) can land here
- * while a take is still finalizing; `stop(true)` racing that finalization is
- * exactly what the rule warns against. So: if a take region exists whose
+ * while a take is still finalizing; `stop(true)` itself keeps the take
+ * (debug/2026-12-08-stop-paths/note.md), but deleting its boxes mid-
+ * finalization is not something to race. So: if a take region exists whose
  * loader hasn't reached a terminal state yet, wait up to a bounded grace
  * period for it before deleting boxes / calling stop(true). If the grace
  * period also expires, proceed anyway (the campaign must not hang on one

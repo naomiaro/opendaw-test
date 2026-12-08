@@ -284,6 +284,25 @@ changed for the repo, every sweep figure the next upgrade should expect, what is
 one-line `MEMORY.md` pointer; `reference_opendaw_source.md` to the new tag; a `debug/README.md`
 row for any loop the release closed.
 
+## 7. The `opendaw` skill (`plugins/opendaw/skills/opendaw/`)
+
+The public skill is stamped with one SDK release and must move with the repo:
+1. Run `skill-templates-debug-demo.html` (a real click on Run, then `?frames=off`): expect `PASS` and the control's
+   `PASS (control: …)`. A FAIL is the templates broken by the release (boot order, a renamed export, a URL).
+2. Grep the skill (`SKILL.md`, `references/`, `templates/`) for every identifier the changelog renamed or
+   removed, and re-check every behaviour the release changed against the rule that states it. A rule that no
+   longer holds is rewritten to the new behaviour, never qualified with a version.
+3. Add the release to `references/upgrades.md`: what an app on the previous stamp must change, one line each.
+4. Bump `STAMP` in `scripts/check-sdk.sh`, the version line in `SKILL.md`, and `version` in
+   `plugins/opendaw/.claude-plugin/plugin.json` (minor bump per SDK release).
+5. Re-run the skill's evaluation tasks with the plugin loaded (`claude -p … --plugin-dir plugins/opendaw`) if a
+   top rule changed.
+6. After the upgrade PR merges, tag main: `git tag opendaw-skill/sdk-<new>` and push the tag (the user's word,
+   as for any push of a tag).
+
+The skill is public and MIT: nothing private, no local paths, no openDAW source pasted (AGPL); `grep -rniE
+"moises|studio 2|/Users/|local\.md|xerj" plugins/` must be empty.
+
 ## Common mistakes
 
 - Installing before copying `node_modules/@opendaw`: the old dists are gone, and the

@@ -1,0 +1,228 @@
+# Export and offline rendering
+
+Rendering a project to audio without the live engine: `OfflineEngineRenderer` (step-by-step, `start`, `render`,
+`renderSection`), `MixdownSection`, export configurations (mixdown, stems, metronome), changing only the render's
+copy, level-true renders without the master Maximizer, encoding WAV, comparing renders bit for bit, and moving
+audio units between projects with presets and transfers. Booting the engine that every render needs: setup.md.
+
+Contents: The one render path · Render an exact range · start / render / renderSection · Change only the render ·
+Level-true renders · Export configuration · Accuracy and edges · Encode WAV · Bit-identical comparisons ·
+Presets and transfers
+
+## The one render path
+
+- Every offline render runs the WASM engine in a dedicated worker, registered by `WasmEngine.install({ …,
+  offlineWorkerUrl })` (setup.md). Without it `OfflineEngineRenderer.create` throws "No engine worker installed".
+  `OfflineEngineRenderer.isInstalled()` tells. There is no engine-selection parameter and no other offline engine.
+- Do not build an `OfflineAudioContext` + `AudioWorklets.createFor` + `createEngine` render: `WasmEngine.ensureReady`
+  registers the processor module only on the FIRST context it is called with and returns `true` for every later
+  one without registering, so engine creation on a second context throws
+  `InvalidStateError: 'engine-wasm-processor' is not defined`. (upstream:
+  packages/studio/core-wasm/src/WasmEngine.ts at the 0.0.192 tag; measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-07-15-wasm-ensure-ready-second-context/note.md)
+- Engine preferences (metronome, playback) never travel into an offline render; the metronome is part of the export
+  configuration (below).
+- The offline renderer does not run the loudness meter (engine.md): measure a rendered file yourself.
+
+## Render an exact range
+
+- Pass `project.copy()`, never the live project. `create` connects the source's `liveStreamReceiver`, which a live
+  engine already holds ("Already connected"), and `start` / `renderSection` write the source's loop area and
+  markers for the render. The copy also isolates any mutation you make for the render.
+- `create` snapshots the project bytes (`toArrayBuffer()`): edits to the source after `create` do not reach the
+  render.
+- `play()` and `waitForLoading()` poll `queryLoadingComplete` with no ceiling, and a wedged worker never answers
+  `step`: wrap them in a deadline, or an export hangs forever without an error.
+- `step(n)` returns exactly `n` frames per channel, `numberOfChannels = countStems × 2`. Validate the shape anyway.
+- `create(source, config, sampleRate = 48000, abortSignal?)`. Always `stop()` + `terminate()` the renderer and
+  `terminate()` the copy.
+```ts
+const withDeadline = <T>(work: Promise<T>, ms: number, what: string) =>
+  Promise.race([work, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${what}: no answer in ${ms} ms`)), ms))]);
+
+async function renderRange(project: Project, start: ppqn, frames: number, sampleRate: number,
+                           mutateCopy?: (copy: Project) => void): Promise<Float32Array[]> {
+  const copy = project.copy();
+  try {
+    copy.editing.modify(() => copy.timelineBox.loopArea.enabled.setValue(false));
+    mutateCopy?.(copy);                          // changes reach the render only
+    const renderer = await OfflineEngineRenderer.create(copy, Option.None, sampleRate);
+    try {
+      renderer.setPosition(start);
+      await withDeadline(renderer.play().then(() => renderer.waitForLoading()), 30_000, "loading");
+      const channels = await withDeadline(renderer.step(frames), 30_000, "step");
+      if (channels.length !== renderer.numberOfChannels || channels[0].length !== frames) throw new Error("bad render shape");
+      return channels;
+    } finally { renderer.stop(); renderer.terminate(); }
+  } finally { copy.terminate(); }
+}
+```
+- A `step` keeps the rest of its last render quantum for the next one, so a range can be rendered in several `step`
+  calls on one renderer and stays sample-exact; a `setPosition` or a stop with reset clears it. (measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-05-render-section-latency-gap/note.md)
+- Use one renderer per render. A second `play()` on one renderer after `stop()` comes back delayed by the chain's
+  plug-in compensation (the trim is spent once). (measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md)
+
+## start / render / renderSection
+
+- `OfflineEngineRenderer.start(source, config, progress, abortSignal?, sampleRate = 48000)` → `Promise<AudioData>`.
+  `progress` is a `DefaultObservableValue<number>` (not a `Progress.Handler`). It turns the loop area off for the
+  render and renders `[0, project.lastRegionAction()]`, or `config.range` (`"full"` or `{ start, end }` in PPQN).
+- The range on `start` is a MINIMUM, not an end: rendering goes on past `end` until 10 s of silence (at most
+  `end + 30 s`), then trims trailing silence to its first quarter second. A 0..2 s range over a 4 s region returns
+  ~4.25 s. Step an exact range instead.
+- `renderer.render(config, start, end, progress, abortSignal?)` takes an `OfflineEngineRenderConfig`
+  (`silenceThresholdDb`, `silenceDurationSeconds`, `minDurationSeconds`, `maxDurationSeconds`), not an
+  `ExportConfiguration`. It does not stop at `end` (that only drives `progress`): it stops at silence past
+  `minDurationSeconds`, or at `maxDurationSeconds`. Without `minDurationSeconds` a gap of 10 s inside the music ends
+  the file there. `render`, `start` and `renderSection` terminate the renderer themselves.
+  (upstream: packages/studio/core/src/OfflineEngineRenderer.ts at the 0.0.192 tag)
+- `MixdownSection.collect(project)` lists the entire song (`key: "song"`), the loop area once (`"loop"`) and twice
+  (`"loop-two-passes"`, keeps the second pass) when `loopArea.to > from`, and one section per marker (key = marker
+  UUID). `MixdownSection.find(sections, key)` falls back to the entire song for an unknown key.
+- `OfflineEngineRenderer.renderSection(source, config, section, progress, abortSignal?, sampleRate?)` sets the loop
+  area and turns the marker track off for the render, restoring them with a raw transaction (no undo entry).
+  Sections with `tail: false` (loop, a marker followed by another) are sample-exact; the song and the last marker
+  render to silence like `start`.
+- Every offline path settles plug-in delay compensation and trims it before the first kept frame: an export starts
+  aligned.
+
+## Change only the render
+
+`project.copy()` builds new box instances; the copy has its own `editing`. Two ways to render a variant:
+- Mutate the COPY (preferred): `copy.editing.modify(() => …)` before `create` (the `mutateCopy` hook above). The live
+  project and its undo history are untouched.
+- Mutate-copy-restore on the live project, when the change is easier to make there: modify, `project.copy()`
+  (synchronous), restore — all in one synchronous task, so no audio block runs between. It adds two undo steps.
+- Never write the original's boxes inside the copy's `modify` (or the reverse): it throws "Modification only
+  prohibited in transaction mode".
+- `project.copy()` validates the copy: a region with a negative position or a duration ≤ 0 is deleted, an
+  overlapping region is trimmed to the next one's start (both deleted when they start together), and
+  `RuntimeNotifier.info` reports "Some data is corrupt". A project with overlaps renders differently from what the
+  live engine plays. (upstream: packages/studio/core/src/project/ProjectValidation.ts at the 0.0.192 tag)
+
+## Level-true renders (the master Maximizer)
+
+`Project.new` puts a `MaximizerDeviceBox` ("Master Maximizer", look-ahead off) on the output unit whenever the studio
+preference `engine["auto-create-output-maximizer"]` is true — its default. Every project carries one, and every
+offline render includes it. A render whose LEVELS matter (peaks, velocity, loudness, comparisons against a
+reference) removes it from the copy and asserts it found exactly one:
+```ts
+function removeMasterMaximizer(copy: Project): number {
+  const master = copy.rootBoxAdapter.audioUnits.adapters().find(unit => unit.isOutput);
+  if (master === undefined) throw new Error("no output unit");
+  const maximizers = master.audioEffects.unwrap("output hosts no audio effects").adapters()
+    .map(effect => effect.box)
+    .filter((box): box is MaximizerDeviceBox => box instanceof MaximizerDeviceBox);
+  copy.editing.modify(() => maximizers.forEach(box => box.delete()));
+  return maximizers.length;
+}
+await renderRange(project, 0, frames, 48_000, copy => {
+  if (removeMasterMaximizer(copy) !== 1) throw new Error("expected one master Maximizer");
+});
+```
+To create projects without it: `StudioPreferences.settings.engine["auto-create-output-maximizer"] = false`
+(`@opendaw/studio-core`) before `Project.new`. That preference persists in `localStorage["preferences"]` for the
+origin. (upstream: packages/studio/core/src/project/Project.ts, packages/studio/adapters/src/project/ProjectSkeleton.ts)
+A stock Maximizer inserted by your code has look-ahead ON by default (adds latency; the Compressor's is off).
+
+## Export configuration
+
+`ExportConfiguration` (`@opendaw/studio-adapters`): `{ stems?, metronome?, range? }`. Pass `Option.None` or
+`Option.wrap(config)`.
+- Channel layout: `ExportConfiguration.countStems(config)` stereo pairs. `Option.None` or no `stems` → 1 (a stereo
+  mixdown). With `stems`: one pair per entry, in key order, plus one pair for a metronome stem, LAST. 0 pairs →
+  "Nothing to export". Name channel pairs with `ExportConfiguration.stemFileNames(config)` (it includes the click);
+  `sanitizeExportNamesInPlace(config)` fixes collisions and illegal characters.
+- A stem is keyed by `UUID.toString(audioUnitBox.address.uuid)`:
+  `{ includeAudioEffects, includeSends, useInstrumentOutput, skipChannelStrip?, fileName }` (the first three are
+  required). `useInstrumentOutput: true` takes the raw instrument output: effects, sends AND the channel strip are
+  bypassed, so `includeAudioEffects` / `includeSends` do nothing — set it `false` for a normal stem.
+  `skipChannelStrip: true` bypasses volume/pan/mute and also drops sends whatever `includeSends` says.
+- Metronome: audible only when the configuration says so (`ExportConfiguration.isMetronomeAudible`).
+  ```ts
+  // click mixed into a stereo mixdown (no stems)
+  const mix: ExportConfiguration = { metronome: { includeInMixdown: true, settings: { gain: -6 } } };
+  // click as its own stem, after the unit stems
+  const stems: ExportConfiguration = { stems: { [UUID.toString(drums.address.uuid)]:
+      { includeAudioEffects: true, includeSends: false, useInstrumentOutput: false, fileName: "drums" } },
+    metronome: { stem: { fileName: "Click" } } };
+  // click only
+  const clickOnly: ExportConfiguration = { stems: {}, metronome: { stem: { fileName: "Click" } } };
+  ```
+  `settings` is `Partial` of the engine's metronome settings without `enabled` (`gain`, `beatSubDivision`,
+  `monophonic`; schema defaults otherwise). `clickSounds: { downbeat?, beat? }` (`AudioData`) replaces the
+  synthesized 880 / 440 Hz clicks. `includeInMixdown` is ignored when `stems` is present; `stem` without `stems`.
+- `range` is read only by `OfflineEngineRenderer.start`; a live engine never reads it.
+
+## Accuracy and edges
+
+- Inside a 128-frame block the render is frame-accurate: a metronome click, and a region or note starting on a whole
+  frame, plays on that frame. (measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md)
+- A render that starts mid-content (`setPosition`, a section start) treats the first block as a jump and fades the
+  sounding material in over about 5 ms: its first frames differ from the same span of a continuous pass from 0.
+  Compare against a reference rendered the same way, or start earlier and discard. (same note)
+- Scripted devices (Werkstatt, Spielwerk, Apparat): the renderer re-registers each script from its stored `code`,
+  and only when the code starts with the header `ScriptCompiler.compile` writes. A script stored without it is
+  skipped: a Spielwerk then forwards its input, so the row renders as a pass-through, not as the script.
+  (upstream: packages/studio/core/src/OfflineEngineRenderer.ts, `loadScriptDevice`)
+
+## Encode WAV
+
+`WavFile` is in `@opendaw/lib-dsp`: `encodeFloats` (32-bit float), `encodeInts16`, `encodeInts24` (clamp to ±1),
+each taking `AudioData` or any `{ sampleRate, length, numberOfChannels, getChannelData(ch) }`, plus an optional
+`maxLength`. `decodeFloats(buffer)` returns `AudioData` (`{ sampleRate, numberOfFrames, numberOfChannels, frames }`),
+not `{ channels, numFrames }`. Wrap a stem pair without copying:
+```ts
+const wav = WavFile.encodeFloats({ sampleRate: audio.sampleRate, length: audio.numberOfFrames, numberOfChannels: 2,
+  getChannelData: (ch: number) => audio.frames[pair * 2 + ch] });
+```
+
+## Bit-identical comparisons
+
+- An offline render loads the project from its bytes, so audio units arrive sorted by UUID, and a bus sums them in
+  that order; float addition depends on order. A live engine appends units as they arrive, so its order also
+  depends on edit history. (upstream crate: crates/engine/src/audio_unit/mod.rs)
+- A render of `project.copy()` (same UUIDs) is bit-identical. The same content BUILT AGAIN (fresh UUIDs) differs in
+  the last bits wherever several units sum (about −138 dBFS without the master Maximizer, about −113 dBFS through
+  it); one soloed unit and stems stay bit-identical. A mismatch of that size between two builds is rounding, not a
+  regression. (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-mixdown-uuid-order/note.md)
+- To compare mixdowns across builds or SDK versions, replace `UUID.generate` with an ASCENDING counter before the
+  project is created (`Project.new`, `createInstrument`, `insertEffect` all use it), in test code only. Ascending, not
+  a seeded stream: extra `generate()` calls between units keep their relative order. Assert the units' UUIDs read
+  back as expected, so an upstream change that bypasses the replacement fails loudly.
+  ```ts
+  let next = 1;
+  (UUID as { generate: () => UUID.Bytes }).generate = () => {
+    const bytes = new Uint8Array(UUID.length);
+    new DataView(bytes.buffer).setUint32(12, next++);
+    bytes[6] = 0x40; bytes[8] = 0x80;
+    return bytes;
+  };
+  ```
+- Hash the AUDIO (SHA-256 of the WAV or the float frames), never `project.toArrayBuffer()`: the skeleton stamps the
+  creation time, so the bytes differ on every build.
+
+## Presets and transfers
+
+All in `@opendaw/studio-adapters`; they create boxes, so call them inside the target project's `editing.modify()`.
+- `PresetEncoder.encode(audioUnitBox, { excludeEffect?, includeTimeline? })` → bytes for one audio unit (instrument,
+  effects, optionally its regions). `encodeEffects(boxes, PresetHeader.ChainKind.Audio | .Midi)` encodes a chain;
+  `encodeLayerInstrument(box)` one composite layer's instrument.
+- `PresetDecoder.decode(bytes, target.skeleton, insertIndex?, destination?)` → the new `AudioUnitBox`es. Bytes with a
+  wrong magic header or version return `[]` and only `RuntimeNotifier.notify` — check the length.
+- `PresetDecoder.replaceAudioUnit(arrayBuffer, unit, { keepMIDIEffects?, keepAudioEffects?, keepTimeline? })`,
+  `insertEffectChain(bytes, field, index, kind)` and `replaceLayerInstrument(bytes, cellBox)` return
+  `Attempt<void, string>`: check it. `peekHasTimeline(arrayBuffer)` reads without decoding.
+- `TransferAudioUnits.transfer(units, target.skeleton, options?)` copies whole channels (effects, routing,
+  automation) across box graphs; options `insertIndex`, `deleteSource`, `includeAux`, `includeBus`,
+  `excludeTimeline`, `layoutOrder`, `includeGroupDescendants`, `preserveExternalConnections` (same project only).
+- `TransferRegions.transfer(region, targetTrack, insertPosition, deleteSource?)` copies one region with its
+  dependencies. Both share resources (samples, grooves) already present in the target instead of duplicating them.
+```ts
+const bytes = PresetEncoder.encode(unitBox, { includeTimeline: true });
+const units = target.editing.modify(() => PresetDecoder.decode(bytes, target.skeleton)).unwrap();
+if (units.length === 0) throw new Error("preset was not decoded");
+```

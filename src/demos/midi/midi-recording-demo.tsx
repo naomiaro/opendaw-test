@@ -275,9 +275,9 @@ const App: React.FC = () => {
   const handleStopRecording = useCallback(() => {
     if (!project) return;
     // MIDI finalization writes NoteEventBoxes on the main thread — there are
-    // no sample loaders to wait for (RecordMidi has no worklet), so an
-    // immediate stop(true) after stopRecording() is safe. The audio demos'
-    // deferred-stop pattern is not needed here.
+    // no sample loaders to wait for (RecordMidi has no worklet). An immediate
+    // stop(true) after stopRecording() is safe for audio takes too
+    // (debug/2026-12-08-stop-paths/note.md).
     project.engine.stopRecording();
     project.engine.stop(true);
   }, [project]);

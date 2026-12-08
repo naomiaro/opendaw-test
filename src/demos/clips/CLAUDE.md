@@ -55,8 +55,12 @@ should stop — there's no "stop this specific clip" call, because only one clip
 play per track at a time (see takeover, below).
 
 ### Launching starts the transport; stopping it resets the sequencer — only with reset=true
-`scheduleClipPlay` resumes the AudioContext and starts the engine transport if it
-isn't already running — there's no separate "arm" step before a clip can play.
+`scheduleClipPlay` starts the engine transport if it isn't already running — there's no
+separate "arm" step before a clip can play. It does NOT resume the AudioContext
+(`EngineFacade.scheduleClipPlay` has no resume, unlike the repo's wrapped `play()`), and it
+returns without doing anything while the transport is locked (measured: `skill-claims-debug-demo.html?row=clip-no-resume`, `debug/2026-12-08-skill-claims/note.md`; the lock read from the code,
+`packages/studio/core/src/EngineFacade.ts`). Resume the context before launching:
+`if (audioContext.state !== "running") await audioContext.resume()`.
 `project.engine.stop(reset?: boolean)` only resets the clip sequencer (every
 playing clip stops, state forgotten, no "resume where the clips left off" on the
 next `play()`) when `reset` is `true`, or when the transport wasn't already

@@ -66,12 +66,13 @@ export function setTransientMarkers(
  * Skips detection (returns the existing positions) if the file already has at
  * least two markers, so calling it on every TimeStretch mode-switch is cheap.
  * A file with a single stale marker is re-detected — one marker is below the
- * engine's minimum and would render silence anyway.
+ * engine's minimum and would play unstretched anyway.
  *
  * **Throws** if detection completes with fewer than two positions. The engine
- * renders silence for TimeStretch regions whose file has fewer than 2 transient
- * markers (the Rust audio-region player only engages its time-stretch sequencer
- * when `region.transients.len() >= 2`), so a result with 0 or 1 marker is a real
+ * plays a TimeStretch region whose file has fewer than 2 transient markers
+ * through its plain reader, unstretched (the Rust audio-region player only
+ * engages its time-stretch sequencer when `region.transients.len() >= 2`; read
+ * from the code, not measured), so a result with 0 or 1 marker is a real
  * failure rather than something the caller should silently pass through. Catch
  * this and either pick a different play-mode or set markers manually via
  * {@link setTransientMarkers}.

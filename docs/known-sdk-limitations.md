@@ -72,8 +72,10 @@ checked.
 - **Behaviour (SDK 0.0.183):** `AutomationSuspension` (`studio-core` `project/AutomationSuspension.ts`) is
   started by every `Project` (`Project.ts:260`) and reads no preference. It listens to
   `parameterFieldAdapters.subscribeWrites`. The one source of that event is
-  `AutomatableParameterFieldAdapter.setValue`, which `setUnitValue` and `setPrintValue` go through. On the
-  first such write to a parameter that has a lane, while `engine.isPlaying` reads true, it sends
+  `AutomatableParameterFieldAdapter.setValueAt`, which `setValue` delegates to and `setUnitValue`,
+  `setPrintValue` and `reset` go through. A write of the value the field already holds returns before the
+  event and notifies nothing (read from the code, `packages/studio/adapters/src/AutomatableParameterFieldAdapter.ts`).
+  On the first write that does notify to a parameter that has a lane, while `engine.isPlaying` reads true, it sends
   `engine.suspendAutomation(lane)`. From then on the engine bypasses the lane's curve and plays the
   parameter's own field (`crates/engine/src/param_automation.rs`, `resolve_base` checks the suspension
   first). The engine clears the set only in `pause`, `halt` (`stop`, `stop_faded`) and `stop_recording`

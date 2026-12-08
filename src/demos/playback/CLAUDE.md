@@ -81,8 +81,10 @@ Beyond field access, `adapter.fading` provides:
 
 ### Region Adapter Full API (AudioRegionBoxAdapter)
 Beyond `.box`, `.fading`, `.file`:
-- `.offset` / `.loopOffset` / `.loopDuration` — content/loop boundaries (settable)
-- `.position` / `.duration` / `.complete` — timeline placement (settable)
+- `.position` / `.duration` / `.loopOffset` / `.loopDuration` — the settable ones. `duration =`
+  scales the fades down when `in + out` no longer fits; `loopOffset =` wraps the value modulo
+  `loopDuration`
+- `.offset` (`position − loopOffset`) / `.complete` (`position + duration`) — getters only
 - `.gain` — `MutableObservableValue<number>` for region gain (dB)
 - `.optFile` — `Option<AudioFileBoxAdapter>` if file is resolvable
 - `.observableOptPlayMode` — `ObservableOption<AudioPlayMode>` for play-mode swaps
@@ -97,13 +99,16 @@ Beyond `.box`, `.fading`, `.file`:
 - `.resolveLoopDuration(ppqn)` / `.resolveDuration(ppqn)` / `.resolveComplete(ppqn)` —
   compute boundaries at a timeline position (looped regions)
 - `.copyTo({ target, position?, duration?, loopOffset?, loopDuration?, consolidate? })` —
-  copy region (`target` is the destination `RegionCollection` pointer field)
-- `.consolidate()` — bake loop into single region
-- `.mute` / `.label` / `.hue` — region metadata
+  copy region (`target` is the destination `RegionCollection` pointer field);
+  `consolidate: true` gives the copy its own copy of the automation event collection instead
+  of sharing the source's
+- `.consolidate()` — an empty method on audio regions (and `flatten()` returns `None`)
+- `.mute` / `.label` / `.hue` — region metadata, getters only (write the box fields)
 - `.isSelected` — selection state
 - `.canResize` / `.canMirror` / `.isMirrowed` — capability/state flags
 - `.waveformOffset` — `MutableObservableValue<number>` (seconds offset into source audio)
 
+(Read from the code, `packages/studio/adapters/src/timeline/region/AudioRegionBoxAdapter.ts`.)
 Fades: use `.fading.in` / `.fading.out`. For automation values at a position, use
 `ValueRegionBoxAdapter.valueAt(position, fallback)`.
 
@@ -130,14 +135,17 @@ sophisticated one. Mode-swap helpers: `AudioContentModifier.toPitchStretch` /
 or as an A/B baseline ("is this artifact TimeStretch-specific?"), use NoStretch
 (`region.playMode.defer()`, `timeBase = Seconds`, duration in seconds).
 
-### TimeStretch Without Transients Renders Silence
+### TimeStretch Without Transients Falls Back to the Plain Reader
 `AudioTimeStretchBox` needs `TransientMarkerBox` entries on the *file* box (not
-the region): fewer than 2 markers render silence (`transients.length() < 2` bails
-before sequencing); ≥2 = normal musical use. Detect with `Workers.Transients.detect(audioData): Promise<number[]>`
+the region): with fewer than 2 markers the granular path is skipped and the region
+plays through the plain reader `render_region`, not stretched and not silent (read from the
+code, `crates/engine/src/audio_region_player.rs`: the granular arm is guarded by
+`region.transients.len() >= 2`; measured: `skill-claims-debug-demo.html?row=timestretch-no-transients`, bit-identical to NoStretch, and `playbackRate` 1.5 ignored, debug/2026-12-08-skill-claims/note.md); ≥2 = normal musical use.
+`AudioContentModifier.toTimeStretch` detects transients itself when the file has none. Detect with `Workers.Transients.detect(audioData): Promise<number[]>`
 from `@opendaw/studio-core` (worker, non-blocking) or `TransientDetector.detect(audioData):
 number[]` from `@opendaw/lib-dsp` (sync, main thread). Reusable helper at
 `src/lib/transientDetection.ts` — `ensureTransientMarkers` throws if detection
-returns fewer than 2 positions so callers can't silently end up with a silent region.
+returns fewer than 2 positions so callers can't silently end up with an unstretched region.
 
 ### Play-Mode Swap Works in One Transaction
 SDK pattern (per `AudioContentModifier.toPitchStretch` / `toTimeStretch`):

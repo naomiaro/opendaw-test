@@ -6,38 +6,27 @@
 // Arming is explicit (see Track arming below); with zero armed captures the
 // engine enters recording state but records nothing.
 project.startRecording(useCountIn: boolean);
+// startRecording returns void: a failed start (a refused input, an Errors.Warning) is
+// caught inside, logged with console.warn and shown through RuntimeNotifier.info; an
+// abort is dropped. Only project.recordingSession.start(countIn) / Recording.start(project,
+// countIn) return a promise that rejects. Preparation also fails when the AudioContext is
+// still not "running" after its resume (refused input measured, skill-claims row start-refused; read from the code: packages/studio/core/src/project/Project.ts startRecording,
+// …/capture/RecordingSession.ts start, …/io/browser/BrowserAudioInput.ts prepareRecording).
 
-// CRITICAL: Use stopRecording() to stop recording, NOT stop(true).
-// stopRecording() stops transport and clears the recording flags without
-// resetting position or processors; finalization (sample import, peaks)
-// completes asynchronously on the main thread. stop(true) additionally
-// resets position to 0 — triggering spurious loop-wrap detection in loop
-// recording (muting the last take) — and resets all processors, racing the
-// in-flight async finalization. Call stop(true) only AFTER finalization completes.
-project.engine.stopRecording();
-// Wait for finalization, then reset engine. Pre-check loader.state —
-// subscribe() fires synchronously for terminal states ("loaded" AND "error"),
-// so a sub.terminate() inside the callback could hit `const sub` in its TDZ:
-// guard it with a flag. Real barriers also keep a timeout — see SampleLoader section.
-const isTerminal = (type: string) => type === "loaded" || type === "error";
-if (isTerminal(sampleLoader.state.type)) {
-  project.engine.stop(true);
-} else {
-  let subscribed = false;
-  const sub = sampleLoader.subscribe((state) => {
-    if (isTerminal(state.type)) {
-      if (subscribed) sub.terminate();
-      project.engine.stop(true);
-    }
-  });
-  subscribed = true;
-}
-
-// Stop everything and reset position to 0
-project.engine.stop(true);
-
-// Stop without resetting position
-project.engine.stop(false);
+// Any of the three stop paths keeps the take: stopRecording() alone, stopRecording()
+// then stop(true) at once (what the SDK's own Project.restartRecording does), and
+// stop(true) alone each left the take loaded with its full length and level
+// (measured, debug/2026-12-08-stop-paths/note.md, stop-paths-debug-demo.html). The take
+// finishes on the engine's stop anchor, not on the playhead. They differ in the playhead:
+project.engine.stopRecording(); // pauses where it is (no reset)
+project.engine.stop(false);     // leaving a recording: back to the playback start
+                                // (playback.timestampEnabled) or 0; nothing reset
+project.engine.stop(true);      // rewinds to 0 and resets every device (voices, tails)
+// Finalization (sample storage, peaks) completes asynchronously on the main thread
+// either way. To act once the take is ready, wait on its loader:
+// SampleLoader.loaded(loader) (@opendaw/studio-adapters) resolves on "loaded" and
+// rejects on "error" — but see the SampleLoader section: a RecordingWorklet replays
+// only "loaded" to a late subscriber, so keep a timeout.
 ```
 
 ### Audio Input & Capture
@@ -53,7 +42,9 @@ const inputs = AudioDevices.inputs; // ReadonlyArray<MediaDeviceInfo>
 // Access capture device for an armed track
 const capture = project.captureDevices.get(audioUnitBox.address.uuid).unwrap();
 if (capture instanceof CaptureAudio) {
-  // deviceId, requestChannels, gainDb are box graph fields — require transaction
+  // deviceId, requestChannels, gainDb are box graph fields — require transaction.
+  // Reading back: capture.requestChannels returns Option<1 | 2> (None = not set), and
+  // capture.gainDb is a getter only (write captureBox.gainDb)
   project.editing.modify(() => {
     capture.captureBox.deviceId.setValue(deviceId);
     capture.requestChannels = 1;        // 1 = mono (inputs 1+2 mixed), 2 = stereo; clears the masks below
@@ -129,16 +120,20 @@ When `allowTakes` is true AND `loopArea.enabled` is true, each time playback wra
 `settings.recording.inputLatency` (seconds, ≥ -1) is the engine-wide default;
 `captureBox.inputLatency` (Float32 box graph field — needs `editing.modify()`)
 overrides it per capture. Sentinels from `InputLatency` (`@opendaw/studio-core`):
-- `InputLatency.Inherit` (-2, field default) — use the engine preference
+- `InputLatency.Inherit` (-2, field default) — use the engine preference; any value ≤ −2 inherits
 - `InputLatency.EqualsOutput` (-1) — equal to output latency (doubles the compensation)
-- values ≥ 0 — seconds added to output latency
+- values ≥ 0 — seconds added to output latency; any other negative (between −2 and 0, not −1)
+  resolves to 0 (`Math.max(0, value)` in `InputLatency.resolve`, read from the code,
+  `packages/studio/core/src/capture/InputLatency.ts`)
 `InputLatency.resolve(localOverride, preference, outputLatency)` returns the
 resolved seconds; the result feeds the recording's first take's `waveformOffset`.
 
 ### capture.armed Is Not a Box Graph Field
 - `capture.armed` is a `MutableObservableValue<boolean>`, not a box graph field
 - Set directly: `capture.armed.setValue(false)` — do NOT wrap in `editing.modify()`
-- Same as `monitoringMode` — runtime observable, not persisted in the box graph
+- Mirrored into `captureBox.armed` when the project's `ProjectEnv.storeArmed` is `true` (and the
+  project is not in a live room); otherwise a runtime observable only, not persisted (measured: `skill-claims-debug-demo.html?row=store-armed`, `debug/2026-12-08-skill-claims/note.md`; read from
+  the code, `packages/studio/core/src/capture/Capture.ts` `#storeArmed`)
 
 ### Monitor Signal Chain
 Monitoring taps the input AFTER channel mapping and BEFORE the recording gain, through a mixdown node at the
@@ -187,19 +182,28 @@ opens the stream; a 50 ms entry measured −25.85 ms netted against +1.15). The 
 served against an override build without round trips, does not check. The SDK readme's "Latency
 calibration" section and `documentation/08-recording.md` describe the API.
 
-### Never Call stop(true) During Recording Finalization
-`stopRecording()` stops transport; the SDK then finalizes asynchronously on the main
-thread (imports sample, generates peaks). Calling `stop(true)` during this window
-resets position (spurious loop-wrap muting) and resets all processors, racing the
-in-flight finalization. OpenDAW's record button calls `stopRecording()` only —
-`stop(true)` is a separate user action. Only call `stop(true)` for:
-- Cancelling count-in (no loaders to finalize)
-- Stopping playback (state is "ready" or "playing")
-- Resetting position before `play()` for playback
+### Every Stop Path Keeps the Take
+`stopRecording()`, `stop(true)` alone, and `stopRecording()` followed at once by `stop(true)` each
+keep the take: loaded, its full length, its level (measured, two runs,
+`debug/2026-12-08-stop-paths/note.md`, page `stop-paths-debug-demo.html`). The SDK's own
+`Project.restartRecording` calls `stopRecording()` then `stop(true)` at once. The take ends on the
+engine's stop stamp (`engine.recordingStop`) and finalizes asynchronously on the main thread
+(sample storage, peaks) whichever path stopped it. The paths differ in the playhead only:
+`stopRecording()` pauses where it is; `stop(false)` ending a recording returns to where playback
+started (`playback.timestampEnabled`) or 0; `stop(true)` rewinds to 0 and resets every device.
 
 ### SampleLoader Has subscribe() Only (Not catchupAndSubscribe)
-`sampleLoader.subscribe()` invokes the callback synchronously when the loader is
+`DefaultSampleLoader.subscribe()` invokes the callback synchronously when the loader is
 already in a terminal state ("loaded"/"error") and returns `Terminable.Empty`.
+`RecordingWorklet.subscribe()` (the loader during recording) replays only `"loaded"`: a
+subscriber that arrives after it went to `"error"` hears nothing — read `loader.state` first.
+`SampleLoader.loaded(loader)` (`@opendaw/studio-adapters`) wraps this in a promise that resolves
+on `"loaded"` and rejects on `"error"`, with the same blind spot for a late subscriber to an
+errored `RecordingWorklet` (measured: `skill-claims-debug-demo.html?row=recording-loader-late-subscriber`, a
+failed save: an early subscriber hears `error`, a late one nothing in 5 s and `loaded()` times out; a loaded take
+calls a late subscriber back at once, `debug/2026-12-08-skill-claims/note.md`; read from the code: `packages/studio/core/src/RecordingWorklet.ts`,
+`packages/studio/core/src/samples/DefaultSampleLoader.ts`,
+`packages/studio/adapters/src/sample/SampleLoader.ts`).
 Always read `loader.state.type` synchronously first and handle terminal states
 directly — short recordings may be `"loaded"` before `subscribe()` is called.
 `loader.state` is typed as `SampleLoaderState` with
@@ -301,8 +305,9 @@ manipulates Web Audio nodes), so set it outside the transaction. As of SDK 0.0.1
 Setting any non-`"off"` monitoring mode auto-arms the capture (`armed.setValue(true)`). An input the
 browser refuses (`getUserMedia` rejecting, an `Errors.Warning`) disarms the capture again and is reported once
 through `RuntimeNotifier.info` (headline "Warning") and a `console.warn`; the monitoring mode is kept. A
-refusal met at a recording start (`prepareRecording`) disarms and the record call rejects with an
-`Errors.Warning` instead (`RecordingSession`). So
+refusal met at a recording start (`prepareRecording`) disarms, and `project.recordingSession.start` /
+`Recording.start` reject with an `Errors.Warning` (`RecordingSession`); `project.startRecording` catches
+that and shows it through `RuntimeNotifier.info` (read from the code, `packages/studio/core/src/project/Project.ts`). So
 `capture.armed` reading `false` after an arm is how a page learns the microphone was refused.
 `captureBox.recordMode` (`"normal" | "replace" | "punch"`) exists in the schema but
 has no runtime consumer — don't build on it.
@@ -366,37 +371,44 @@ outgoing take's tail fades out over 5 ms from its current level. The sample-rate
 families measure it (no step at the wrap; about 3 dB of dip, and a hit on the loop start
 about 3 dB softer and 1 ms later, when what follows the loop end differs).
 
-**Playback audio read formula** (engine audio-region playback — Rust `render_region`
-in `crates/engine/src/audio_region_player.rs`):
-`sampleIndex = ((elapsedSeconds + waveformOffset) * sampleRate) | 0`
-where `elapsedSeconds = tempoMap.intervalToSeconds(cycle.rawStart, cycle.resultStart)`
+**Playback audio read** (engine audio-region playback — Rust `render_region`
+in `crates/engine/src/audio_region_player.rs`; measured: `skill-claims-debug-demo.html?row=read-position-seating`,
+a 48 kHz file at 44.1 kHz reads at 1.0884354 with no drift over 8 s, a mid-region entry and each loop wrap land on
+the predicted frame within 0.06 frames, `debug/2026-12-08-skill-claims/note.md`): the read position is
+seated only at a discontinuity (region entry, loop wrap, transport jump) at
+`(elapsedSeconds + waveformOffset) * sourceRate`, where
+`elapsedSeconds = tempoMap.intervalToSeconds(cycle.rawStart, cycle.resultStart)`; between
+discontinuities it runs freely at the source rate (`sourceRate / engineRate` frames per output
+sample) with linear interpolation. A warped region reads through its warp map instead.
 
 ### Proper Recording to Playback Flow
 1. Call `project.startRecording(useCountIn)`
 2. During recording, discover `sampleLoader` via `sampleManager.getOrCreate(audioFileBox.address.uuid)`
-3. Call `engine.stopRecording()` (NOT `stop(true)`) to stop recording
+3. Call `engine.stopRecording()` to stop recording (any stop path keeps the take — see above)
 4. Subscribe to `sampleLoader.subscribe()` — wait for `state.type === "loaded"`
 5. Call `engine.stop(true)` to reset, then `engine.play()`
-**Multi-device**: When recording multiple tracks, subscribe to ALL sampleLoaders and only call
-`stop(true)` after all have reached a terminal state — `"loaded"` or `"error"` (counting
-barrier pattern). Keep a safety timeout: a RecordingWorklet finalization failure emits
-no terminal state at all (see the SampleLoader section).
+**Multi-device**: When recording multiple tracks, subscribe to ALL sampleLoaders and play the
+takes back after all have reached a terminal state — `"loaded"` or `"error"` (counting
+barrier pattern). Subscribe while recording: a finalization failure reaches a subscriber that was
+already there as `"error"`, but one that arrives after it hears nothing (measured, see the SampleLoader
+section). Keep a safety timeout anyway.
 **Note**: `queryLoadingComplete()` resolves before `sampleLoader.data` is set — do NOT use it to detect recording data availability. It waits for the engine processor's own pending resource loads (`#pendingResources`), not for the main-thread `SampleLoader` that finalizes a recording.
 
 ### Stop Button Behavior
 - `stopRecording()` - Stops transport and clears recording flags; does not reset
   position or processors — finalization completes asynchronously
 - `stop(true)` - Resets position to 0, clears all voices, resets processors (like DAW stop button)
-- `stop(false)` - Pauses without resetting position
-- **NEVER call `stop(true)` while recording or before loaders reach a terminal state** —
-  the position reset triggers spurious loop-wrap muting and the processor reset races
-  the async finalization
+- `stop(false)` - Pauses; while recording it returns the playhead to where playback started
+  (`playback.timestampEnabled`) or 0; on a transport already stopped it resets like `stop(true)`
+- All three keep the take, `stop(true)` while recording included (measured,
+  `debug/2026-12-08-stop-paths/note.md`)
 
-### Loop Recording Finalizes Takes Only on Loop Wrap
-A take finalizes each time the loop **wraps**, not continuously — recording must run
-through the count-in AND ≥1 full loop before the first take exists (1-bar count-in +
-2-bar loop @120 BPM ≈ 6s minimum). Too-short recordings finalize 0 takes. Watch for
-`[RecordAudio] createTakeRegion → finalizeTake` per wrap in the console.
+### Loop Recording: Take 1 Exists From the Start, Wraps Split It
+`RecordAudio` places take 1 as soon as the engine's `recordingStart` arrives (after the count-in)
+and grows it while recording; each loop **wrap** finalizes the current take and starts the next. A
+recording stopped before the first wrap gives one take, cut at the stop (measured: `skill-claims-debug-demo.html?row=loop-short-take`, `debug/2026-12-08-skill-claims/note.md`; read from the code,
+`packages/studio/core/src/capture/RecordAudio.ts` `placeFirstTake` / `splitTakes`). Watch for
+`[RecordAudio] createTakeRegion` and `finalizeTake` per wrap in the console.
 
 ### Don't Synthesize Input to Verify Recording — Use the Real Mic
 A `getUserMedia` override returning a `MediaStreamAudioDestinationNode` stream reads

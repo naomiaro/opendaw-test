@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Stop paths: is a take kept?</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+</head>
+<body style="font: 14px ui-monospace, Menlo, monospace; padding: 20px">
+    <h1 style="font-size: 18px">Stop paths: is a take kept?</h1>
+    <p>Records 1.5 s of a synthetic tone, stops via stopRecording / stopRecording+stop(true) / stop(true), reads the take. ?stop=pause|then-reset|reset|all</p>
+    <p>State: <span id="audit-state" data-audit-state="loading">loading</span></p>
+    <button id="run" type="button">Run</button>
+    <pre id="out"></pre>
+    <script type="module" src="/src/demos/recording/stop-paths-debug-demo.ts"></script>
+</body>
+</html>

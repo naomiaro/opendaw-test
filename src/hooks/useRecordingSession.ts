@@ -48,11 +48,11 @@ export const FINALIZATION_TIMEOUT_MS = 30_000;
  * are already loaded — if so, transitions directly to "ready". Otherwise
  * waits for the remaining subscriptions to fire, with a 30s safety timeout.
  *
- * The hook does NOT call engine.stop(true) during finalization — stopRecording()
- * stops transport but does not reset position/processors, and the SDK imports
- * the recorded audio asynchronously on the main thread. Once all loaders report
- * a terminal state, the hook calls stop(true) to reset position and transitions
- * to "ready".
+ * The hook stops with stopRecording(), which pauses without resetting
+ * position/processors; the SDK stores the recorded audio asynchronously on the
+ * main thread (any stop path keeps the take: debug/2026-12-08-stop-paths/note.md).
+ * Once all loaders report a terminal state, the hook calls stop(true) to reset
+ * position and transitions to "ready".
  *
  * Error surface: a RecordingWorklet failure produces NO terminal state (the
  * loader stays in "record" forever), so the 30s timeout is the real safety
