@@ -11,6 +11,20 @@ npm run dev
 
 Visit http://localhost:5173 to explore the demos.
 
+## Claude Code Plugin
+
+The `opendaw` skill teaches Claude Code the openDAW SDK: the rules whose violations compile and then fail silently,
+the API shapes, and the browser workarounds, each checked against `@opendaw/studio-sdk` 0.0.192. Install it in
+Claude Code:
+
+```
+/plugin marketplace add naomiaro/opendaw-test
+/plugin install opendaw@opendaw-test
+```
+
+It then loads by itself when Claude writes, reviews or debugs openDAW code, or on `/opendaw`. Inside this repo it
+needs no install: `.claude/skills/opendaw` links to it. Source: [`plugins/opendaw`](./plugins/opendaw/skills/opendaw/SKILL.md).
+
 ## Demos
 
 | Demo | Description |
