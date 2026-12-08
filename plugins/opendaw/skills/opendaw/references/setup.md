@@ -124,11 +124,14 @@ Per AudioContext / project:
   sees and returns `true` for later ones without registering it, so a project on a second context fails at
   `startAudioWorklet`. Share one context between a page's projects; a project at another rate needs a page load
   (the template throws on a rate that differs from the shared context's).
-- Autoplay: the context starts `suspended`. `engine.play()` on a suspended context is lost without an error.
-  `scheduleClipPlay` does not resume the context either: the launch waits and sounds only once it is resumed
-  (measured). Resume inside the user gesture, before play:
+- Autoplay: the context starts `suspended`. `engine.play()` resumes a `"suspended"` context itself, then plays
+  (`EngineFacade` `#play` through `AudioContexts.resume`, which raises a "Audio Device Unavailable" notice if the
+  resume is refused; measured: a direct `play()` on a suspended context left it `running` and the position moving).
+  It checks only `"suspended"`, not Safari's `"interrupted"`. `scheduleClipPlay` does not resume the context: the
+  launch waits and sounds only once it is resumed (measured). Resume inside the user gesture before a launch, and
+  before `play()` too to cover the other states:
   `if (ctx.state !== "running") await ctx.resume(); project.engine.play();`. iOS Safari can re-suspend after the
-  page is backgrounded; check again on every Play.
+  page is backgrounded; check again on every Play or launch.
 - Only a TRUSTED click resumes audio: a programmatic `button.click()` in a test does not (testing.md).
 
 ## RuntimeNotifier

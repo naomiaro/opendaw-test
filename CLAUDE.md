@@ -572,13 +572,15 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   or dispatched event is UNTRUSTED and silently fails to start the AudioContext/
   transport (UI may toggle but 0 takes/no playback). Untrusted `.click()` is fine
   for non-audio buttons (Add Tape, config, Stop).
-- `engine.play()` issued while the AudioContext is still SUSPENDED is silently lost
-  (the document-level resume listener fires after React's click handler). Fixed
-  centrally: `initializeOpenDAW` wraps the persistent engine facade's `play()` to
-  `await audioContext.resume()` first, so the first Play click works on every demo;
-  `scheduleClipPlay` / `scheduleClipStop` are wrapped the same way (a clip launch does
-  not resume the context in the SDK). Anything bypassing the facade (raw
-  `worklet.play()`, custom transports) must apply the same resume-before-play guard.
+- The SDK's `engine.play()` resumes a `"suspended"` context itself before playing
+  (`EngineFacade` `#play` through `AudioContexts.resume`; measured on 0.0.192), but
+  `scheduleClipPlay` / `scheduleClipStop` do not, and the document-level resume listener
+  fires after React's click handler. `initializeOpenDAW` wraps all three on the
+  persistent engine facade to resume a context in ANY non-running state first (the
+  SDK's `play()` checks only `"suspended"`, not Safari's `"interrupted"`), so a first
+  Play click or clip launch works on every demo. Anything bypassing the facade (raw
+  `worklet.play()` or `worklet.scheduleClipPlay()`, custom transports) must apply the
+  same resume-first guard.
 - Browser-automation verification: if a demo's transport/UI freezes (position stuck,
   `isRecording` never flips, takes never appear) while the AudioContext keeps running,
   check `document.visibilityState` FIRST — an occluded/hidden Chrome window suspends

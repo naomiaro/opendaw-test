@@ -360,14 +360,15 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
     document.addEventListener("keydown", resume);
   }
 
-  // First-click fix: the document-level resume listener above fires AFTER React's
-  // click handler (bubble order), so a demo's very first Play click calls
-  // engine.play() while the context is still suspended — and that transport command
-  // is LOST (verified: fresh load, first Play click leaves the position at 0.000;
-  // the second click plays). Wrap the persistent facade's play() to resume the
-  // context first — one central guarantee instead of `await resume()` at every
-  // demo call site. resume() here always runs inside a user gesture (the click
-  // that invoked the handler), so autoplay policy is satisfied.
+  // First-click guarantee: the document-level resume listener above fires AFTER React's
+  // click handler (bubble order), so a demo's very first Play click calls engine.play()
+  // while the context is still suspended. The SDK's facade play() resumes a "suspended"
+  // context itself (measured on 0.0.192; an earlier release lost that first command),
+  // but not one in another non-running state (Safari's "interrupted"). Wrap the
+  // persistent facade's play() to resume any non-running context first — one central
+  // guarantee instead of `await resume()` at every demo call site. resume() here always
+  // runs inside a user gesture (the click that invoked the handler), so autoplay
+  // policy is satisfied.
   // The hidden-safe driver: the engine's flags arrive through the sync the driver pumps, so a
   // transport request issued while the page is hidden and idle is counted as activity itself.
   if (driver !== null) {
