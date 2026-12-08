@@ -113,7 +113,14 @@ const { audioUnitBox, trackBox } = project.editing
   `onAdded` / `onRemoved`.
 - `SampleLoader` has `subscribe()` only, and it calls back **synchronously** when the loader is already
   `"loaded"` or `"error"`. Read `loader.state` first and handle terminal states directly; terminating `sub`
-  inside the synchronous callback hits `const sub` in its temporal dead zone. Error text is `state.reason`.
+  inside the synchronous callback hits `const sub` in its temporal dead zone. Error text is `state.reason`
+  (not `state.error`); the optional `state.cause` is the thrown value
+  (.d.ts: @opendaw/studio-adapters/dist/sample/SampleLoaderState.d.ts).
+- The ordinary loader (`DefaultSampleLoader`) returns `Terminable.Empty` from that synchronous terminal call: there is
+  nothing to terminate. It goes to `"error"` whenever its sample cannot be had — the provider's fetch rejects (a
+  network or decode failure) and no stored copy loads — so a loaded project's sample, not only a recording, can end in
+  `"error"` (upstream: packages/studio/core/src/samples/DefaultSampleLoader.ts, GlobalSampleLoaderManager.ts at the
+  0.0.192 tag). The recording loader differs: it replays only `"loaded"` (recording.md).
 
 ```ts
 const loader = project.sampleManager.getOrCreate(uuid);
@@ -152,19 +159,58 @@ const allAudioRegions = (project: Project) =>
 - `adapter.box` is already typed (`AudioRegionBoxAdapter.box: AudioRegionBox`) — no casts. Adapters expose
   typed setters (`regionAdapter.position = p`); use them where they exist.
 
+### The main adapters' wider surface
+
+(.d.ts: @opendaw/studio-adapters/dist/RootBoxAdapter.d.ts, audio-unit/AudioUnitBoxAdapter.d.ts,
+timeline/TrackBoxAdapter.d.ts, BoxAdaptersContext.d.ts, DeviceAdapter.d.ts; @opendaw/studio-core/dist/project/Project.d.ts)
+
+- `rootBoxAdapter` also has `.groove` (the Global Shuffle, midi.md), `.modulators`, `.pianoMode`,
+  `.midiOutputDevices` (`MIDIOutputBox[]`) and `.labeledAudioOutputs()`. `.timeline` carries the harmony:
+  `.keyTrack.keyAt(ppqn)` → `Harmony.Key`, `.chordTrack.chordAt(ppqn)` → `Option<Harmony.Chord>`; the project key
+  is stored in `timelineBox.keyTrack.root` / `.scale`.
+- `AudioUnitBoxAdapter`, beyond its strip parameters and effect chains: `.input`, `.output` (its routing target),
+  `.auxSends` (an `IndexedBoxAdapterCollection<AuxSendBoxAdapter>`; each send's `routingField` holds
+  `AudioSendRouting.Pre` (the send taps the unit before its strip) or `.Post` (the strip's output, the schema
+  default) — upstream crate: crates/engine/src/audio_unit/routing.rs at the 0.0.192 tag), `.isBus` /
+  `.isInstrument` / `.isOutput`, `.label`, `.move(delta)` (mixer order), `.moveTrack(track, delta)`,
+  `.deleteTrack(track)`, `.labeledAudioOutputs()`.
+- `asCompositeCell()` → `Option<CompositeCell>` is on every `DeviceHost`: `None` for an audio unit; an
+  effect-composite entry or an instrument-composite layer returns itself, with `cellKind`
+  (`"audio-effect" | "instrument"`), `namedParameter` gain / pan / mute / solo, `siblings()` and
+  `compositeDevice()`.
+- `TrackBoxAdapter`: `.regions`, `.clips`, `.enabled` (a `BooleanField`), `.type` (`TrackType`), `.listIndex`,
+  `.target` (the automation target's pointer), `.accepts(regionOrClip)`, `.valueAt(ppqn, fallback)`,
+  `.catchupAndSubscribePath(observer)`. `.audioUnit` is the parent `AudioUnitBox` — a box, not an adapter
+  (`.optAudioUnit` for an `Option`).
+- `Project` also exposes `project.skeleton` (`ProjectSkeleton`: what `PresetDecoder.decode`,
+  `TransferAudioUnits.transfer` and `AudioBusFactory.create` take), `project.parameterFieldAdapters`
+  (automation.md) and `project.editing`.
+- Every adapter is built with a `BoxAdaptersContext`: `boxGraph`, `boxAdapters`, `sampleManager`,
+  `soundfontManager`, `rootBoxAdapter`, `timelineBoxAdapter`, `liveStreamReceiver`, `liveStreamBroadcaster`,
+  `clipSequencing`, `parameterFieldAdapters`, `tempoMap`, `isMainThread`, `isAudioContext`.
+
 ## Collections
 
 ```ts
 // BoxAdapterCollection<T> (unordered) and IndexedBoxAdapterCollection<T> (ordered)
 collection.adapters();                                   // T[] (sorted by index when indexed)
+collection.size(); collection.isEmpty();
 collection.catchupAndSubscribe({ onAdd, onRemove });     // + onReorder on indexed collections
+collection.subscribe({ onAdd, onRemove });               // future changes only
+// IndexedBoxAdapterCollection only
+collection.getAdapterByIndex(0);                         // Option<T>, not T
+collection.move(adapter, delta);                         // reorder
 ```
+Both subscribe methods return a `Subscription`: terminate it. (.d.ts: @opendaw/studio-adapters/dist/BoxAdapterCollection.d.ts,
+IndexedBoxAdapterCollection.d.ts)
 
 ## Regions
 
 - Type guards on the base region adapter: `isAudioRegion()`, `isNoteRegion()`, `isValueRegion()` — narrow
   without casts, prefer the positive guard. A visitor (`region.accept({ visitAudioRegionBoxAdapter, … })`)
-  handles all three.
+  handles all three. For an adapter of unknown kind, `UnionAdapterTypes.isRegion(adapter)` /
+  `.isLoopableRegion(adapter)` (`@opendaw/studio-adapters`) narrow to the region union (.d.ts:
+  @opendaw/studio-adapters/dist/UnionAdapterTypes.d.ts).
 - Overlapping regions on one track are not allowed (playback.md): copies of the project repair them.
 
 ## Devices
@@ -189,7 +235,9 @@ string stores app state with undo for free: `box.label.setValue("myapp:" + JSON.
 
 - `AnimationFrame` → `@opendaw/lib-dom`; `PeaksPainter` → `@opendaw/lib-fusion`; `AudioData`, `PPQN`,
   `WavFile` → `@opendaw/lib-dsp`; `SampleMetaData`, `InstrumentFactories`, `AudioBusFactory` →
-  `@opendaw/studio-adapters`; `Project`, `Workers`, `AudioWorklets`, `PeaksWriter` → `@opendaw/studio-core`.
+  `@opendaw/studio-adapters`; `Project`, `Workers`, `AudioWorklets`, `PeaksWriter` → `@opendaw/studio-core`;
+  `Address` (a box or field address, the key of live streams) → `@opendaw/lib-box`; `LiveStreamReceiver` →
+  `@opendaw/lib-fusion` (.d.ts: @opendaw/lib-box/dist/address.d.ts).
 - `box.address.uuid` is `UUID.Bytes`, not a string: `UUID.toString(uuid)` for Map keys and React keys.
 - Verify an import in `node_modules/@opendaw/<pkg>/dist/**/*.d.ts` before writing it; names move between
   releases. Read SDK internals in the upstream repo at the installed release's tag

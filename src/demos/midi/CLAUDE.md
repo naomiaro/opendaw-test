@@ -1,226 +1,36 @@
-# MIDI Demo — OpenDAW SDK Reference
+# MIDI Demos — repo map
 
-### MIDI Devices & Recording
-```typescript
-import { MidiDevices } from "@opendaw/studio-core";
-import { NoteSignal } from "@opendaw/studio-adapters";  // NoteSignalOn, NoteSignalOff
-import { Errors } from "@opendaw/lib-std";
+SDK rules: read the opendaw skill first, `plugins/opendaw/skills/opendaw/references/midi.md` (Web MIDI access and the
+software keyboard, arming a `CaptureMidi`, channel / device filter, recording and where a note lands, note regions and
+events, stock MIDI effect devices, MIDI output, grooves), with `effects.md` (MIDI effects as pull links, chain
+changes, Spielwerk and `ScriptCompiler`, Zeitgeist), `instruments.md` (`createInstrument`, adapters) and
+`recording.md` (`startRecording`, takes, the `setArm` toggle). This file holds what is specific to this repo: the
+demos, their helpers, and the audits' run and reading recipes.
 
-// requestPermission() REJECTS: Errors.Warning ("This browser does not support MIDI",
-// "Could not request MIDI"), or Errors.AbortError after the "MIDI Blocked" approve
-// (measured, skill-claims-debug-demo.html?row=midi-permission-refused). Errors.AbortError is
-// new DOMException("AbortError"): its name is "Error", so test Errors.isAbort(reason), not .name. Catch it:
-try {
-  await MidiDevices.requestPermission();
-} catch (reason) {
-  if (!Errors.isAbort(reason)) console.warn(String(reason)); // the user saw "MIDI Blocked" on abort
-  return;
-}
-const devices = MidiDevices.inputDevices(); // includes Software Keyboard
+### SDK facts the demos lean on (pointers)
+- Permission, software keyboard, arming, channel filter, "keyboard plays but no sound" (`captureNoteOnCount`):
+  midi.md (Access and the software keyboard; Arm a MIDI capture). The `Errors.isAbort` reading of a refused
+  permission was measured here on `skill-claims-debug-demo.html?row=midi-permission-refused`.
+- MIDI recording needs a note instrument (the demos use `Vaporisateur`); zero armed captures record nothing:
+  midi.md (Arm a MIDI capture), recording.md (Start and stop).
+- Note regions and events (the `loopDuration: 0` silent region, `createNoteRegion` / `createEvent`,
+  `NoteEventFeatures`, delete through `box.delete()`): midi.md (Build note regions in code; Read and edit notes).
+  Repo: `StepRecordingSection.tsx` omits `loopDuration` (its regions are recording-driven), so do not copy it as a
+  playing-region template.
+- Where a recorded note lands (heard time of the event's stamp, the transport-anchor log): midi.md (Where a recorded
+  note lands); the measurement is the MIDI Input Alignment Audit below.
+- Stock MIDI effects (Arpeggio, Note Filter, Scale Matrix, …): midi.md (MIDI effect devices), effects.md (MIDI
+  effects). Repo: insert through `project.api.insertEffect(midiEffectsFieldOf(project, audioUnitBox),
+  EffectFactories.Arpeggio)` (`midiEffectsFieldOf` in `src/lib/adapterUtils.ts`).
+- Zeitgeist and grooves: midi.md (Grooves and notes), effects.md (Zeitgeist and grooves).
+- MIDI output (`MIDIOutputBox`, `delayInMs`, audio-clock timing): midi.md (MIDI output); the measurement is the MIDI
+  Output Timing Audit below.
 
-// Software keyboard for on-screen note input
-MidiDevices.softwareMIDIInput.sendNoteOn(60, 0.8); // note, velocity (0-1)
-MidiDevices.softwareMIDIInput.sendNoteOff(60);
-
-// Subscribe to MIDI events
-const sub = MidiDevices.subscribeMessageEvents(event => { ... }, channel?);
-
-// IMPORTANT: CaptureMidi must be explicitly armed for MIDI to produce sound.
-// Unlike CaptureAudio (which auto-arms when monitoringMode is set), CaptureMidi
-// has no implicit arming. Without arming, softwareMIDIInput notes never reach
-// the synth (no live monitoring) and Recording.start() skips the capture (no recording).
-// armed.setValue() is the deterministic arm/disarm; setArm() TOGGLES
-// (second param = exclusivity only) — see src/demos/recording/CLAUDE.md.
-const capture = project.captureDevices.get(audioUnitBox.address.uuid).unwrap();
-capture.armed.setValue(true);
-
-// MIDI capture channel filter: set on CaptureMidiBox
-captureMidiBox.channel.setValue(-1); // -1=all, 0-15=specific channel
-```
-
-### MIDI Recording Requires a Synth Instrument
-`startRecording()` records only ARMED captures — with zero armed captures the engine
-enters recording state but records nothing and creates no instrument. Tape can't play
-MIDI notes. For MIDI recording, pre-create a synth instrument and arm its capture:
-```typescript
-// editing.modify() returns the callback's value as Option<R>
-const { audioUnitBox } = project.editing
-  .modify(() => project.api.createInstrument(InstrumentFactories.Vaporisateur)) // built-in synth, no files
-  .unwrap("instrument not created");
-// Then arm its capture, after the creating transaction has committed (armed is
-// runtime-only — no transaction).
-project.captureDevices.get(audioUnitBox.address.uuid).unwrap().armed.setValue(true);
-```
-Available MIDI instruments: `Vaporisateur` (synth), `Soundfont` (sf2 player), `Nano` (sampler), `Playfield` (drums), `Apparat` (scriptable DSP).
-
-### NoteRegionBoxAdapter (MIDI Region)
-After recording or creating MIDI regions, access via the adapter layer:
-```typescript
-import { NoteRegionBoxAdapter, NoteEventCollectionBoxAdapter } from "@opendaw/studio-adapters";
-
-// Properties
-region.offset         // content offset (PPQN)
-region.loopOffset     // loop start offset (PPQN)
-region.loopDuration   // loop duration (PPQN)
-region.hasCollection  // boolean — true if an event collection is attached
-region.optCollection  // Option<NoteEventCollectionBoxAdapter> — guarded access
-
-// Methods
-region.moveContentStart(delta)           // shift content start position (consolidates a mirrored
-                                         // region first; each event moves once; delta 0 is a no-op)
-region.resolveLoopDuration(ppqn)         // compute duration at position
-region.copyTo({ target, position?, duration?, loopOffset?, loopDuration?, consolidate? })
-region.consolidate()                     // bake loop into single region
-region.resetLoopOffset(truncateNotesAtRegionEnd) // loop starts at the region start, same playback;
-                                         // pass engine.preferences.settings.playback.truncateNotesAtRegionEnd
-region.flatten(regions, truncateNotesAtRegionEnd?) // Option<NoteRegionBox>; None unless EVERY region
-                                         // is a selected note region on one track (headless code must
-                                         // project.selection.select() them first). KEEPS the region it
-                                         // is called on when it is among `regions` (else the first of
-                                         // them), deletes every other region of the track in the range
-region.iterateActiveNotesAt(position)    // IterableIterator<NoteEvent> at a PPQN
-```
-Read events via `region.optCollection.unwrap().events` (or guard with `hasCollection`).
-`NoteEventBoxAdapter.copyTo` copies every field and the note's feature boxes (repeat, chance; a group
-through `groups`, a `NoteEventFeatures.GroupMapping`: without one each copy of a grouped note gets a group of its own,
-so copies meant to share a group pass one mapping to every `copyTo`), so a copied or duplicated note keeps fine tune,
-chance, play count and curve. `NoteEventBox.chance` / `.playCount` / `.playCurve` are deprecated: a write throws. Write
-through `NoteEventFeatures.writeChance` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`),
-which create or remove `NoteEventChanceBox` / `NoteEventRepeatBox`; `createEvent({…, chance: 100, playCount: 1})`
-writes nothing for the defaults.
-
-### Programmatic Note Regions Need loopDuration (or they play silently)
-A hand-built `NoteRegionBox` schedules events within `[loopOffset, loopOffset+loopDuration]`;
-with the default `loopDuration:0` the engine plays ZERO notes (silent) even though the events,
-collection, note track and output routing all look correct and `iterateActiveNotesAt` yields
-nothing. Setting `box.duration` + the timeline `loopArea` is NOT enough. Set
-`box.loopOffset.setValue(0)` + `box.loopDuration.setValue(contentLenPPQN)`, or use
-`project.api.createNoteRegion(...)`, which defaults `loopDuration` to `duration` and
-`loopOffset` to 0 when omitted and writes both (only raw `NoteRegionBox.create` leaves
-`loopDuration` at 0). `StepRecordingSection` omits loopDuration (its regions are
-recording-driven), so don't copy it as a playing-region template.
-
-### NoteEventCollectionBoxAdapter (Event Container)
-Container for MIDI note events within a region:
-```typescript
-const collection = region.optCollection.unwrap(); // or: if (!region.hasCollection) return
-collection.events         // EventCollection<NoteEventBoxAdapter>
-
-// All seven params are REQUIRED; call inside editing.modify() (createEvent
-// does not open a transaction itself). Returns NoteEventBoxAdapter.
-collection.createEvent({
-  position: 0 as ppqn,    // region-local
-  duration: 960 as ppqn,  // quarter note (PPQN.Quarter = 960)
-  pitch: 60,              // MIDI note number (60 = middle C)
-  cent: 0,                // microtuning offset, -50..+50 cents
-  velocity: 0.8,          // float, 0-1
-  chance: 100,            // playback probability (0-100)
-  playCount: 1,           // note-repeat count
-});
-collection.copy()                              // copy all events into a new collection
-collection.overlapping(from, to, pitch)        // events touching a PPQN range at a pitch
-collection.selectableAt({ u: ppqn, v: pitch }) // events at a (position, pitch) coordinate — Coordinates<U, V> is { u, v }
-```
-`createEvent` is the prescribed creation path — manual `NoteEventBox.create` +
-`box.events.refer(collection.events)` mirrors the SDK internals but adds a box-class
-import and pointer wiring for no gain. Remove events via `adapter.box.delete()`
-(cascade-deletes mandatory dependents), not bare `unstageBox`. Query position-bound
-events via `collection.overlapping()` or `region.iterateActiveNotesAt(position)`.
-
-### NoteEventBoxAdapter (Individual Note)
-Each MIDI note event:
-- `.position` — PPQN position (region-local)
-- `.duration` — note length (PPQN)
-- `.pitch` — MIDI note number (`int`, 0-127)
-- `.cent` — microtuning offset (-50..+50 cents)
-- `.velocity` — note velocity (`float`, 0-1)
-- `.chance` — playback probability (`int`, 0-100), read from the note's chance or group box
-- `.playCount` — note-repeat count (`int`, 1-128), from its `NoteEventRepeatBox`
-- `.playCurve` — repeat spacing curve
-- `.repeatLength` / `.velocityFade` — each part's length, the velocity walk across parts
-- `.group` — `Option<NoteEventGroupBox>`; `.parts()` — the parts a repeated note plays
-- `.collection` — `Option<NoteEventCollectionBoxAdapter>` (back-reference)
-- `.isSelected` — selection state
-- `.type` — event type discriminator (`"note-event"`)
-- `.copyTo({ position?, duration?, pitch?, playCount?, playCurve?, velocity?, split?, groups?, events? })` — copy with overrides
-- `.normalizedPitch()` — `pitch / 127` as a `unitValue` (for UI lanes)
-- `.computeCurveValue(ratio)` — a part's position ratio inside `duration` (the spacing curve); velocity across parts comes from `NoteEventFeatures.velocityGain`
-- `.canConsolidate()` / `.consolidate()` — fold repeat events into separate adapters
-
-Move via `box.position.setValue()` in `editing.modify()`. Delete via
-`adapter.box.delete()` — a `NoteEventBox`'s feature boxes (`NoteEventRepeatBox`, `NoteEventChanceBox`)
-are mandatory dependents, which bare `unstageBox` would orphan.
-
-### MIDI Effect Adapters (Pre-Instrument Processing)
-MIDI effects sit between capture and instrument in the signal chain.
-Access via `audioUnitBoxAdapter.midiEffects` — an
-`Option<IndexedBoxAdapterCollection>` (unwrap first; `None` means the host has no
-midi chain, e.g. an effect-composite branch):
-- **ArpeggioDeviceBoxAdapter** — 18 walks (`ArpeggioDeviceBoxAdapter.Modes`; 0..2 Up, Down, UpDown), `order` (Played / Pitch), `hold`, `retrigger` (Off / Note / Bar / Beat), `offset` 0–15, `followChords` (while the transport runs, the chord-track chord at the step replaces the held keys, voiced in the lowest held key's octave or from C3 with none; no chord → the held keys); plain box fields `seed` (0–999999) and the 64-step lanes (`stepKinds`, `stepVelocities`, `stepGates`, `stepTransposes`, `stepOctaves`, `stepChances`, `stepRatchets`, `patternLength`, default 16). A control over `modeIndex` needs `Modes.length` positions. A played note keeps the cents of the held note it comes from. The notes it sounds end at once when the transport starts or stops
-- **NoteFilterDeviceBoxAdapter** — key range (`min` / `max`, both included; a note outside it is dropped) then `transpose` semitones or one `key` (`set`); a transposed note outside 0..127 is dropped, velocity and cent pass through, a note ends on the key it started with; `EffectFactories.NoteFilter`
-- **PitchDeviceBoxAdapter** — pitch transpose/shift
-- **ScaleMatrixDeviceBoxAdapter** — every note onto the nearest key of a scale, ties down (`root` 0–11, `scale` an index into `MidiKeys.StockScales`, the next index `CustomScale` = Custom, `follow` = the project key at the note's position; plain box field `custom`: 12 per-pitch-class offsets from the root, −6..12, 12 = `Mute`); notes landing on one key share it (first note-on, last note-off); `EffectFactories.ScaleMatrix`
-- **VelocityDeviceBoxAdapter** — velocity curve mapping
-- **SpielwerkDeviceBoxAdapter** — scriptable MIDI effect (JavaScript)
-- **ZeitgeistDeviceBoxAdapter** — note timing through a groove of the project's list (a new device points at the shared Global Shuffle, which stays when the device goes; `groove()` is `Option<GrooveAdapter>`, `None` passes the notes through; unwrap, then `instanceof GrooveShuffleBoxAdapter` for `namedParameter.amount` / `duration`). See "Grooves Are Project Resources" in the root CLAUDE.md
-
-Insert via the adapter layer: `project.api.insertEffect(midiEffectsFieldOf(project,
-audioUnitBox), EffectFactories.Arpeggio)` (`midiEffectsFieldOf` from
-`src/lib/adapterUtils.ts` unwraps `AudioUnitBoxAdapter.midiEffectsField`)
-
-### Instrument Adapters
-Available instrument adapters (each implements `InstrumentDeviceBoxAdapter`):
-- `VaporisateurDeviceBoxAdapter` — built-in synth (no external files)
-- `SoundfontDeviceBoxAdapter` — SF2 soundfont player
-- `TapeDeviceBoxAdapter` — audio sample playback (default for audio recording)
-- `NanoDeviceBoxAdapter` — polyphonic sampler (region, crossfade loop, root key); see `src/demos/instruments/CLAUDE.md`
-- `TubularDeviceBoxAdapter` — six-operator FM synth, DX7 compatible (`InstrumentFactories.Tubular`;
-  a voice is a 155-byte `Uint8Array` loaded with `TubularPreset.apply(box, voice)`;
-  `Dx7Sysex.decode(bytes)` parses a cartridge into `{name, data}` voices — pass `data`; the
-  device always runs the msfa "Modern" operator kernel — the box's `engine` field is deprecated
-  and ignored)
-- `InstrumentCompositeBoxAdapter` — layered instruments (`InstrumentFactories.InstrumentComposite`);
-  each layer is an `InstrumentCompositeCellBoxAdapter` with its own instrument, MIDI and audio
-  chains and a gain / pan / mute / solo strip. Layers are managed through `project.api`
-  (`createCompositeLayer`, `setLayerInstrument`, `moveCompositeLayer`, `duplicateCompositeLayer`,
-  `deleteCompositeLayer`, `wrapInstrumentIntoComposite`, which moves the unit's MIDI and audio
-  effects into the new layer). Any notes instrument can be a layer, `MIDIOutput` included (a
-  layer sends its notes and CCs exactly as a MIDI Output unit does, through the track's MIDI
-  effects and its own); Tape cannot. `project.api.wrapEffectsIntoComposite(effects)` puts
-  audio effects of one chain into the first entry of a new `AudioEffectCompositeBox` at the
-  lowest index among them (`Attempt<AudioEffectCompositeBox, string>`)
-- `PlayfieldDeviceBoxAdapter` — drum pad sampler with `Gate` triggers
-- `WclapInstrumentBoxAdapter` — a CLAP plugin compiled to WebAssembly (`InstrumentFactories.Wclap`;
-  the factory writes label, icon and host only — a headless consumer sets `box.url` (the
-  `.wclap.tar.gz` bundle) and `box.clapId` itself, through `adapter.urlField` /
-  `adapter.clapIdField`; the worklet reports the plugin's parameter list and state, and
-  `EngineWorklet` writes them on the main thread — `WclapParameters.reconcile` creates one
-  `WclapParameterBox` per automatable parameter, `WclapStates.store` fills `box.state` —
-  exposed through `adapter.parameters`)
-- `ApparatDeviceBoxAdapter` — scriptable instrument (JavaScript DSP)
-- `MIDIOutputDeviceBoxAdapter` — routes to external MIDI hardware
-- `KorpusDeviceBoxAdapter` — physical-modelling instrument (`InstrumentFactories.Korpus`:
-  an `exciter` — Strike, Breath, Bow, Pick, Wind — playing a modelled object A (Marimba,
-  Vibraphone, Bell, Membrane, Plate, Piano Wire; under Pick or Wind a string or a pipe), and an
-  optional object B (the same, or Off, the default) routed parallel or serial with a `couple`
-  amount that defaults to 0; 16 voices; no built-in presets — the SDK's preset system saves
-  and loads them)
-
-### Diagnosing "keyboard plays but no sound"
-`capture.captureNoteOnCount` (observable) increments when an armed capture receives a note-on outside recording — read it before/after a key press to prove MIDI reached the capture without any audio tap. If it increments but output RMS is 0, the fault is engine-side rendering, not MIDI routing.
-
-### Where a Recorded Note Lands
-`RecordMidi` places a key at the HEARD context time of its MIDI event's `timeStamp`
-(carried on `NoteSignalOn` / `NoteSignalOff`; a stamp in the future counts as now):
-`CaptureMidi`'s clock maps the stamp through `audioContext.getOutputTimestamp()`
-(`BrowserContextClock.audibleTimeAt`; `currentTime − outputLatency` while the output stamp still
-reads zero), `RecordMidi` subtracts `engine.compensationLatency`, and the position is what a `TransportLog` of the engine's transport anchors (start, every jump, stop,
-in context time) extrapolates for that time. A release is written from its own stamp
-(`transport.advance(on, off)`, jumps excluded), so a late handler (GC, main-thread jank)
-moves neither the note nor its length. A key heard past the loop end before the wrap's anchor
-arrived waits and is replayed into the new take. Firefox stamps on a clock of its own
-(`MidiClock` converts it). An audition signal, or a hand-built `noteSignal` without a stamp,
-is placed at `performance.now()`.
+### Instrument adapters
+SDK rules: `plugins/opendaw/skills/opendaw/references/instruments.md` (every stock instrument's adapter: Tape,
+Vaporisateur, Nano, Cubed, Neon, Apparat, Tubular, Korpus, Playfield, composite layers, the WebCLAP instrument).
+Nano in this repo: `src/demos/instruments/CLAUDE.md`. Not yet in the skill (unverified there): a `MIDIOutput` layer
+sends its notes and CCs exactly as a MIDI Output unit does, through the track's MIDI effects and its own.
 
 ### Loop Switch on the MIDI Recording Demo
 `useTimelineLoop(project, { from: 0, to: 4 bars, enabled: false })`. Off: a recording is one
@@ -376,20 +186,10 @@ disabled, and reads each row against what the device's own rule predicts. Regist
 `debug/2026-10-21-midi-effect-placement/note.md`; library `src/lib/audit/midiEffect*.ts`;
 table `node scripts/audit/midi-effect-placement/table.ts`.
 
-- **A MIDI effect is a pull link, not an audio node.** The instrument pulls events for a pulse
-  range and each effect pulls its upstream and returns transformed events; everything is in
-  pulses, and the instrument resolves them to sample offsets. A live key is pushed into the
-  same sequencer that plays the regions, so one offline render covers live playing and
-  playback. A disabled effect is left out of the chain. A change to an instrument's MIDI
-  chain (an effect bypassed, removed, added or reordered) drops the instrument's sounding voices, every
-  effect that left the chain ends the notes it started (its `release_all` export, Arpeggio / Spielwerk /
-  Note Filter / WebCLAP MIDI; the note-offs are handed out first on the instrument's next pull, after the
-  chain change has already reset the instrument's voices, so they end the notes on the note indicator and
-  on anything downstream, not on a sounding voice), and a MIDI Output discards them and sends its own
-  note offs for the notes it holds, so no note hangs; Arpeggio, and a Spielwerk whose script defines
-  `reset`, start clean when enabled again. A change that leaves the MIDI
-  effects as they were (an audio effect added) keeps them. The audit sets `enabled` before it
-  renders, so a row never sees the drop or the release.
+- **Chain mechanics** (a MIDI effect is a pull link, so one offline render covers live playing and playback; a
+  disabled effect is left out; a chain change drops voices and each leaving effect releases its notes): effects.md
+  (MIDI effects, which also lists the effects with a `release_all` export and when their note-offs arrive). The
+  audit sets `enabled` before it renders, so a row never sees the drop or the release.
 - **Two judgements.** A device meant to pass timing through (Pitch, Velocity, the Note Filter, a Spielwerk
   that forwards or re-yields, every device disabled) is read by cross-correlation against the dry
   render of the same run: expected lag 0. A device meant to move notes (Arpeggio, Zeitgeist,
@@ -405,22 +205,14 @@ table `node scripts/audit/midi-effect-placement/table.ts`.
   a 20 ms take imports). The burst still sits at the head of a one-second sample so the register's
   frames stay comparable. `?sampleMs=20` now loads and renders; `?importMs=20` runs a synthetic
   take of that length through `sampleService.importRecording` first and reports it (`ok`).
-- **A script that throws at module load still "compiles", and is now reported.** Chrome's `addModule`
-  resolves for a module whose top level throws (a misnamed `Processor`, a bare `throw`), so
-  `ScriptCompiler.compile` resolves after writing `code` and the parameter boxes; the SDK's wrapper now
-  catches the load error, registers the version anyway and rethrows it from the processor's constructor,
-  so the device is silenced and the error arrives through `subscribeDeviceMessage` ("Failed to
-  instantiate Processor: …") about half a second after Compile (openDAW#523, filed from
-  `debug/2026-11-03-spielwerk-addmodule-resolves/`, fixed and re-measured). Before the fix the worklet kept
-  the previous script behind the new parameters and nothing was reported.
-  Build and construct the Processor on the main thread first (`preflightScript`,
-  `src/lib/midiEffects/spielwerkCompile.ts`); runtime failures (a yield in the past, the 128-note
-  scheduler) do arrive through `engine.subscribeDeviceMessage(uuid, …)` and silence the device until
-  the next successful compile.
-- **Spielwerk offline.** `ScriptCompiler.compile` on the live context writes the header the
-  offline renderer re-registers from. A script the renderer finds without a header is not
-  registered, and an unregistered Spielwerk forwards its input, so such a row reads as a
-  pass-through, not as the script.
+- **Spielwerk compile and offline rules** (a script that throws at module load still compiles and reports through
+  `subscribeDeviceMessage`; runtime failures silence the device until the next good compile; an offline render
+  re-registers from the stored header and a headerless Spielwerk forwards its input): effects.md (Scriptable
+  devices). Repo: openDAW#523 was filed from `debug/2026-11-03-spielwerk-addmodule-resolves/` and is fixed and
+  re-measured (the error arrives about half a second after Compile; before the fix the worklet kept the previous
+  script behind the new parameters and nothing was reported); the demos build and construct the Processor on the main thread first (`preflightScript`,
+  `src/lib/midiEffects/spielwerkCompile.ts`). For this audit, a Spielwerk compiled without
+  `ScriptCompiler.compile` on the live context reads as a pass-through row, not as the script.
 
 ### MIDI Effect Semantics Audit (unlisted)
 `midi-effect-semantics-audit-debug-demo.html[?rate=48000|44100][&rows=all|quick|<id,id,…>][&device=all|arpeggio|pitch|velocity|zeitgeist|note-filter|order|disabled][&pattern=<id>]`
@@ -610,11 +402,8 @@ MIDI capture and the clicks through a Tape pinned to the microphone, and reports
   the MIDI term to 0, so an uncalibrated cell reads the band as "audio late by the microphone
   latency the SDK was not told"; on the earlier recorder the term is `expectedLateMedianMs`.
 
-## Cross-References
-- For recording preferences (takes, count-in), see `src/demos/recording/CLAUDE.md`
-- For general recording flow (startRecording, stopRecording), see `src/demos/recording/CLAUDE.md`
-
 ## Reference Files
 - MIDI recording demo: `src/demos/midi/midi-recording-demo.tsx`
 - On-screen keyboard: `src/demos/midi/PianoKeyboard.tsx`
 - Step recording (createEvent path): `src/demos/midi/StepRecordingSection.tsx`
+- Recording flow and preferences (takes, count-in): `src/demos/recording/CLAUDE.md`

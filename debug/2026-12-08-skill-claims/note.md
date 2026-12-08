@@ -77,7 +77,8 @@ Observations:
 - Row 14: the error state IS notified to a subscriber present when it happens (the early subscriber saw
   `error`). Only a late one is never called. `src/demos/recording/CLAUDE.md` ("Proper Recording to Playback Flow",
   Multi-device) says "a RecordingWorklet finalization failure emits no terminal state at all". That is wrong for a
-  subscriber attached before the failure and right for one attached after it. The reason is that `RecordingWorklet.subscribe` replays
+  subscriber attached before the failure and right for one attached after it (corrected the same day; the rule now
+  lives in the opendaw skill's `references/recording.md`). The reason is that `RecordingWorklet.subscribe` replays
   `loaded` and nothing else (`packages/studio/core/src/RecordingWorklet.ts`, `subscribe`). Also, after a
   failure `RecordAudio` removes the loader from the sample manager. A later `getOrCreate(fileUuid)` then
   yields a fresh loader that fetches from the sample provider, not the errored worklet.
@@ -88,3 +89,23 @@ Observations:
 - Row 15: an in-region loop wrap has no fade. The right channel stays at 0.5 across both wraps. A render that
   starts inside a region has the 5 ms jump fade-in. A region with `loopOffset > 0` has the 20 ms start declick.
 - Not covered: the 48 kHz page rate, and a tempo ramp (seating under a varying tempo map).
+
+## Row 16 (added 2026-12-08)
+
+`src/demos/instruments/CLAUDE.md` said (measured) "35 ≈ 2 s"; the skill's `references/instruments.md` said (from
+`full_swing_seconds`, `crates/stock-devices/device-neon/src/envelope.rs`) "a full 0..99 swing takes about 2.5 s at
+rate 35". In the crate a stage moves the raw 0..99 value LINEARLY toward its level, `99 · dt / full_swing_seconds(rate)`
+per step (2.519 s at 35, 0.428 s at 53), and the DCA turns the raw value into a gain through its own dB knots
+(`dca_gain` in `voice.rs`: raw 50 / 70 / 90 / 99 = −23.7 / −12.0 / −3.3 / 0 dB). Same page, same Chrome 158,
+context 44 100. Two runs on fresh loads of the final code (`?row=neon-envelope-rate`), identical to every digit; a
+first run on an earlier verdict rule (the t90 − t70 span) read `inconclusive` on the control with the same figures.
+
+| # | Row | Claim | Method | Figures | Verdict |
+|---|---|---|---|---|---|
+| 16 | neon-envelope-rate | A Neon envelope rate is the time of a full 0..99 raw swing: 2.519 s at 35; rate 53 (0.428 s) the control | Neon, line "1" only, DCA env rate1 R / level1 99 / sustain 1 / end 2, DCA key follow 0; offline render of a held A4 (69, velocity 1). 10 ms RMS every 2 ms in dB re the plateau (last 0.4 s); crossings of the knot levels, linearly interpolated. Swing time `(t90 − t50) · 99/40` (offset-free) and the time to −0.05 dB; both within 5 % | rate 35: −23.7 dB 1.265 s, −12 dB 1.772, −3.3 dB 2.279, −1 dB 2.429, full (−0.05 dB) 2.507 s; swing from the slope 2.509 s (t90 − t70 gives 2.509 too). Rate 53: 0.216 / 0.301 / 0.392 / 0.414 / full 0.429 s; swing 0.436 s (t90 − t70 gives 0.454: the 10 ms window smears a 90 ms span). Plateau RMS 0.177 both | holds |
+
+Reading: both documents measured something true under different definitions. The swing time (the rate's meaning)
+is 2.5 s at 35; the attack is within about 8 dB of full level at 2.0 s (raw 78.6, between the −12 dB knot at 70 and the −7.4 dB knot at 80, which falls at 2.04 s),
+which is what "≈ 2 s" by ear reads. Both now name the definition. The CLAUDE.md's other figures (75 ≲ 0.1 s,
+50 ≈ 0.4 s) were not measured here and were replaced by a pointer to the skill's table (crate: 0.57 s at 50,
+0.04 s at 75 for the full swing).

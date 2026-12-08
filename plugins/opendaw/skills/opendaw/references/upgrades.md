@@ -58,7 +58,10 @@ Each line: the release that made the change, and what an app written against an 
 - 0.0.133 — the engine worklet has a second output (monitoring); `monitoringMode` and the monitor setters arrive.
 - 0.0.132 — `ScriptParamDeclaration` is renamed `ScriptDeclaration`; `@label` / `@group` in scripts.
 - 0.0.129 — `WavFile` moved from `@opendaw/studio-core` to `@opendaw/lib-dsp`; scriptable devices (Apparat,
-  Werkstatt, Spielwerk) arrive; effect display names change ("Free Reverb", "Tone3000").
+  Werkstatt, Spielwerk) arrive; effect display names change ("Free Reverb", "Tone3000"); `EffectFactories.AudioNamed`
+  is reordered by display name and always includes NeuralAmp (the internal `includeNeuralAmp` switch that dropped it
+  is gone) — a menu built from `AudioList` changes order and gains an entry. (upstream:
+  packages/studio/core/src/EffectFactories.ts at the 0.0.128 and 0.0.129 tags)
 - 0.0.126 — `PeaksPainter.renderBlocks` is replaced by `renderPixelStrips`.
 - Open upstream at the stamp: openDAW#493 (count-in pickups of a MIDI recording dropped or snapped). Re-check on
   every upgrade.

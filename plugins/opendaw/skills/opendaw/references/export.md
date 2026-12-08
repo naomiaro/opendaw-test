@@ -13,7 +13,9 @@ Presets and transfers
 
 - Every offline render runs the WASM engine in a dedicated worker, registered by `WasmEngine.install({ …,
   offlineWorkerUrl })` (setup.md). Without it `OfflineEngineRenderer.create` throws "No engine worker installed".
-  `OfflineEngineRenderer.isInstalled()` tells. There is no engine-selection parameter and no other offline engine.
+  `WasmEngine.install` does it by calling `OfflineEngineRenderer.install(offlineWorkerUrl, {wasmUrl, extraDevices})`
+  (upstream: packages/studio/core-wasm/src/WasmEngine.ts at the 0.0.192 tag); call that directly only for a custom
+  worker. `OfflineEngineRenderer.isInstalled()` tells. There is no engine-selection parameter and no other offline engine.
 - Do not build an `OfflineAudioContext` + `AudioWorklets.createFor` + `createEngine` render: `WasmEngine.ensureReady`
   registers the processor module only on the FIRST context it is called with and returns `true` for every later
   one without registering, so engine creation on a second context throws
@@ -78,6 +80,10 @@ async function renderRange(project: Project, start: ppqn, frames: number, sample
   `minDurationSeconds`, or at `maxDurationSeconds`. Without `minDurationSeconds` a gap of 10 s inside the music ends
   the file there. `render`, `start` and `renderSection` terminate the renderer themselves.
   (upstream: packages/studio/core/src/OfflineEngineRenderer.ts at the 0.0.192 tag)
+- The silence check reads only the channels the render returns, not the master: in a single-stem export the stem's
+  own silence ends the render even while other units still sound; with several stems all of theirs must be silent.
+  (upstream: packages/studio/core-wasm/src/offline-worker.ts at the 0.0.192 tag; the single-stem case measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md)
 - `MixdownSection.collect(project)` lists the entire song (`key: "song"`), the loop area once (`"loop"`) and twice
   (`"loop-two-passes"`, keeps the second pass) when `loopArea.to > from`, and one section per marker (key = marker
   UUID). `MixdownSection.find(sections, key)` falls back to the entire song for an unknown key.
@@ -159,8 +165,10 @@ A stock Maximizer inserted by your code has look-ahead ON by default (adds laten
 ## Accuracy and edges
 
 - Inside a 128-frame block the render is frame-accurate: a metronome click, and a region or note starting on a whole
-  frame, plays on that frame. (measured:
-  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md)
+  frame, plays on that frame: each block carries the transport's anchor pulse and that pulse's frame in the quantum,
+  and the engine places a pulse at `anchor_frame + floor(frames from the anchor)`, not from the block's start pulse
+  (upstream crates: crates/transport/src/transport.rs `Block`, crates/dsp/src/ppqn.rs `frame_at` at the 0.0.192 tag;
+  measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md)
 - A render that starts mid-content (`setPosition`, a section start) treats the first block as a jump and fades the
   sounding material in over about 5 ms: its first frames differ from the same span of a continuous pass from 0.
   Compare against a reference rendered the same way, or start earlier and discard. (same note)
@@ -174,7 +182,8 @@ A stock Maximizer inserted by your code has look-ahead ON by default (adds laten
 `WavFile` is in `@opendaw/lib-dsp`: `encodeFloats` (32-bit float), `encodeInts16`, `encodeInts24` (clamp to ±1),
 each taking `AudioData` or any `{ sampleRate, length, numberOfChannels, getChannelData(ch) }`, plus an optional
 `maxLength`. `decodeFloats(buffer)` returns `AudioData` (`{ sampleRate, numberOfFrames, numberOfChannels, frames }`),
-not `{ channels, numFrames }`. Wrap a stem pair without copying:
+not `{ channels, numFrames }`; it reads 16-bit and 24-bit PCM and 32-bit float, and panics on any other format
+(upstream: packages/lib/dsp/src/wav-file.ts at the 0.0.192 tag). Wrap a stem pair without copying:
 ```ts
 const wav = WavFile.encodeFloats({ sampleRate: audio.sampleRate, length: audio.numberOfFrames, numberOfChannels: 2,
   getChannelData: (ch: number) => audio.frames[pair * 2 + ch] });
@@ -212,7 +221,9 @@ All in `@opendaw/studio-adapters`; they create boxes, so call them inside the ta
   effects, optionally its regions). `encodeEffects(boxes, PresetHeader.ChainKind.Audio | .Midi)` encodes a chain;
   `encodeLayerInstrument(box)` one composite layer's instrument.
 - `PresetDecoder.decode(bytes, target.skeleton, insertIndex?, destination?)` → the new `AudioUnitBox`es. Bytes with a
-  wrong magic header or version return `[]` and only `RuntimeNotifier.notify` — check the length.
+  wrong magic header (`PresetHeader.MAGIC_HEADER_OPEN`), an unsupported version (`PresetHeader.FORMAT_VERSION`) or a
+  box graph that does not parse return `[]` and only `RuntimeNotifier.notify` — check the length.
+  (upstream: packages/studio/adapters/src/preset/PresetDecoder.ts at the 0.0.192 tag)
 - `PresetDecoder.replaceAudioUnit(arrayBuffer, unit, { keepMIDIEffects?, keepAudioEffects?, keepTimeline? })`,
   `insertEffectChain(bytes, field, index, kind)` and `replaceLayerInstrument(bytes, cellBox)` return
   `Attempt<void, string>`: check it. `peekHasTimeline(arrayBuffer)` reads without decoding.

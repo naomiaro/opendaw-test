@@ -69,7 +69,10 @@ Consequences:
 - Depth is in unit space, so the audible size of a depth depends on the parameter's mapping (a dB or
   exponential mapping is not linear in unit space).
 - `StepsModulatorBoxAdapter.emitted(stored)` / `stored(emitted)` / `neutral` give the per-step value
-  before `amount`, matching the engine for both polarities.
+  before `amount`, matching the engine for both polarities. They do not smooth: the `smooth` parameter's ramp from
+  the previous step (a smoothstep over that share of the step) is applied by the engine alone;
+  `patternAt(step, ascending)` repeats it for drawing a curve (upstream crate: crates/engine/src/modulation.rs;
+  upstream: packages/studio/adapters/src/modulation/StepsModulatorBoxAdapter.ts at the 0.0.192 tag).
 
 ## When modulators move
 

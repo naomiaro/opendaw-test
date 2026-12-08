@@ -137,7 +137,7 @@ async function createMatrixContext(effect: MidiEffectArm): Promise<MatrixContext
   const loopback = new MidiLoopbackSender(output, input);
 
   // Synth + capture: createInstrument, then the capture's box fields in a second
-  // transaction (CLAUDE.md "Pointer Re-Routing"); armed is not a box field.
+  // transaction (plugins/opendaw/skills/opendaw/references/core.md, "Pointers and reads inside a transaction"); armed is not a box field.
   const audioUnitBox: AudioUnitBox = project.editing
     .modify(() => project.api.createInstrument(InstrumentFactories.Vaporisateur).audioUnitBox)
     .unwrap("createInstrument did not return audioUnitBox");

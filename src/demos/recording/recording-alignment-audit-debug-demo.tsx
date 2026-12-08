@@ -803,7 +803,8 @@ async function runAudit(
 
       // loop-wrap classifies over wrap takes 2..5 (0-based indices 1..4) —
       // take 1 isn't loop-scoped and the final in-progress take's duration
-      // is RenderQuantum-granular by design (see CLAUDE.md take-durations rule).
+      // is RenderQuantum-granular by design (see plugins/opendaw/skills/opendaw/references/recording.md, "Takes": a
+      // take's duration is what the engine rendered).
       const alignmentsForClassification =
         scenario === "loop-wrap"
           ? repeats.flatMap((r) => r.alignments.filter((a) => a.takeIndex >= 1 && a.takeIndex <= LOOP_WRAP_TAKES - 1).map((a) => a.alignment))
@@ -1075,7 +1076,8 @@ interface MultitrackTapes {
 /**
  * Create two Tape instruments, one per loopback device — mirrors runAudit's
  * single-tape setup, capture field writes in a SEPARATE transaction from
- * createInstrument per CLAUDE.md's "Pointer Re-Routing" rule.
+ * createInstrument per plugins/opendaw/skills/opendaw/references/core.md ("Pointers and reads
+ * inside a transaction").
  *
  * Fix round 1 (C1 confirmation): `sameDeviceB`, when true, arms tape B on
  * `loopbackDeviceId(1)` too — the SAME device as tape A, not `(2)` — so both

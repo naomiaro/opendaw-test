@@ -11,10 +11,12 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 ## One engine
 
 - The WASM (Rust) engine is the SDK's only engine, live and offline. `WasmEngine` (`@opendaw/studio-core-wasm`):
-  `install(urls)`, `ensureReady(context)`, `isReady()`, `probe(context)` (logs which step of a worklet start fails),
-  `recentUpdates()` (the last box-update ops sent to the engine: box types and field keys, no values — useful in a
-  crash report). `urls.extraDevices` adds device modules the host ships itself.
-  (.d.ts: @opendaw/studio-core-wasm/dist/WasmEngine.d.ts)
+  `install(urls)`, `ensureReady(context)`, `isReady()`, `probe(context)` (logs which step of a worklet start fails;
+  before the modules are loaded it only warns and returns), `recentUpdates()` (the last box-update ops sent to the
+  engine: box types and field keys, no values, plus every sample request and its outcome — useful in a crash
+  report). `urls.extraDevices` adds device modules the host ships itself, to the live and the offline engine.
+  (.d.ts: @opendaw/studio-core-wasm/dist/WasmEngine.d.ts;
+  upstream: packages/studio/core-wasm/src/WasmEngine.ts at the 0.0.192 tag)
 - `install` registers an `EngineVariant` provider (the seam `studio-core` resolves when an engine node is
   CONSTRUCTED) and the offline worker. `EngineVariant.current()` has no fallback: an engine created before `install`
   throws "No engine installed …"; one created before `ensureReady` succeeded throws "WasmEngine.ensureReady must
@@ -56,14 +58,16 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
   resets every device (voices, tails, detectors). Scriptable devices get `reset()` here too (and when
   disabled, or when their MIDI effect chain changes: instruments.md); a pause does not reset them.
   (upstream: packages/studio/core-wasm/src/processor.ts at the 0.0.192 tag, `#stop`)
-- Every pause and stop clears the metronome's sounding clicks (a click cut inside its ~52 ms body does not resume on
+- Every pause and stop clears the metronome's sounding clicks (a click cut inside its ~52 ms body — the default click is a 2 ms attack plus a 50 ms release — does not resume on
   the next play) and lifts every automation suspension. (upstream crate: crates/engine/src/lib.rs, metronome.rs)
 - `engine.lockTransport()` returns a `TransportLock` (`play`, `stop(reset?)`, `setPosition`, `terminate`); while it
   is held every other transport call is ignored silently, and a second lock panics.
 
 ## Plug-in delay compensation
 
-- A device that buffers reports its latency: Compressor / Maximizer with look-ahead, Fold oversampling, Autotune, a
+- A device that buffers reports its latency: Compressor / Maximizer with look-ahead (5 ms, 240 frames at 48 kHz;
+  upstream crates: crates/stock-devices/device-compressor/src/lib.rs, device-maximizer/src/lib.rs at the 0.0.192
+  tag), Fold oversampling, Autotune, a
   CLAP plug-in's `clap.latency`, a Werkstatt `// @latency`. The engine delays every other input at each junction
   (bus, aux return, composite sum, effects-stack dry path, sidechain) to the latest one, so a latent device does not
   shift its track against the mix.
@@ -74,7 +78,9 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
   change of compensation crossfades over 10 ms.
   (upstream crate: crates/engine-env/src/compensation.rs)
 - `await engine.querySignalGraph()` (live engine) → `SignalGraph { sampleRate, maxCompensation, nodes: { id, label,
-  owner, latency, arrival }[], edges: { source, target, data, delay }[] }` in frames.
+  owner, latency, arrival }[], edges: { source, target, data, delay }[] }` in frames. The offline worker answers an
+  empty graph (`sampleRate` 0, no nodes).
+  (upstream: packages/studio/core-wasm/src/offline-worker.ts at the 0.0.192 tag)
 - Offline renders settle the compensation and trim it from the start (export.md). (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-10-19-plugin-delay-compensation/note.md)
 
@@ -84,13 +90,18 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
   While on, the engine node leases a high-resolution clock worker (a worker spinning `performance.now()` into shared
   memory, one core busy); with fewer than four hardware threads the lease is empty and the meter reads nothing.
 - `engine.cpuLoad` (`ObservableValue<number>`) is already an integer percent of the block budget — the worst block
-  of the last second, updated once a second, above 100 on an overrun. Do not multiply by 100. `engine.perfBuffer` /
+  of the last second, updated once a second, above 100 on an overrun. Do not multiply by 100. `project.engine` is a
+  facade that re-subscribes to each new engine node, so a subscription to its `cpuLoad` survives a worklet restart
+  (upstream: packages/studio/core/src/EngineFacade.ts at the 0.0.192 tag). `engine.perfBuffer` /
   `perfIndex` hold the per-block milliseconds.
 - With measurement on, 30 consecutive overrunning blocks put the engine to sleep (playback stops, a notice through
   `RuntimeNotifier.notify`) while the studio preference `engine["stop-playback-when-overloading"]` is true, its
   default. (upstream: packages/studio/core/src/EngineWorklet.ts, project/Project.ts `handleCpuOverload`)
-- Dropout counts come from the browser: `audioContext.playbackStats` (Chromium only; feature-check it). The SDK's
-  underrun detector exposes nothing.
+- Dropout counts come from the browser: `audioContext.playbackStats.underrunEvents` (Chromium only; feature-check
+  it). The SDK's `BufferUnderrunDetector` (studio-core) has no public getter and writes nothing to the console;
+  `Project` does not construct it — an app that does gets, while playing, a once-a-second poll that after ten
+  rising readings in a row sleeps the engine and notifies "Audio dropout" (when `stop-playback-when-overloading` is
+  true) (upstream: packages/studio/core/src/BufferUnderrunDetector.ts at the 0.0.192 tag).
 ```ts
 project.engine.preferences.settings.debug.dspLoadMeasurement = true;
 const sub = project.engine.cpuLoad.catchupAndSubscribe(obs => showPercent(obs.getValue()));
@@ -171,4 +182,7 @@ the read position picks the frame). Within one loop cycle the read free-runs, lo
 automation does not jitter it. With warp markers (pitch/time-stretch play modes) the warp map gives the source
 seconds instead (time-pitch.md). A cycle entered past the region's start fades in over 5 ms; a region starting
 with an offset fades in over the 20 ms declick (playback.md).
-(upstream crate: crates/engine/src/audio_region_player.rs)
+(upstream crate: crates/engine/src/audio_region_player.rs; measured offline at 44.1 kHz with a 48 kHz file: read
+rate 1.0884354, no drift over 8 s, a mid-region entry and each loop wrap on the predicted frame within 0.06 frames —
+the wrap reseats to the loop window's start, `loopOffset` only sets the phase on entry:
+https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-08-skill-claims/note.md)

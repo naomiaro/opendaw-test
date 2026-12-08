@@ -1,8 +1,7 @@
 // Clip launcher grid: scene-launch header row + one row per track, each with
 // CLIP_COLUMNS.length cells. Mini waveform per cell, live blink while
 // "waiting" and a per-frame progress strip while "playing" — no setState in
-// the frame loop, direct DOM via refs (repo rule, CLAUDE.md "AnimationFrame
-// Overlays: Direct DOM, Not setState").
+// the frame loop, direct DOM via refs (repo rule, root CLAUDE.md "Overlays").
 import React, { useEffect, useRef } from "react";
 import { Project } from "@opendaw/studio-core";
 import { AnimationFrame } from "@opendaw/lib-dom";

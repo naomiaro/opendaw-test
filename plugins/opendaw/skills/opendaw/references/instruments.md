@@ -6,7 +6,7 @@ instrument adapters' `namedParameter`, and writing parameter values safely. Tran
 are in core.md; arming a capture so keys play is in midi.md / recording.md.
 
 Contents: Create an instrument · Instrument adapters and parameters · Write parameter values safely · Tape ·
-Vaporisateur · Nano · Cubed · Neon · Apparat
+Vaporisateur · Nano · Cubed · Neon · Apparat · Tubular · Korpus · Playfield · Composite layers · WebCLAP instrument
 
 ## Create an instrument
 
@@ -138,7 +138,9 @@ exponential), `sampleStart` / `sampleEnd` (0..1), `loop` (bool), `loopFade` (0.0
   `loopStart + fade`, so the loop repeats every `span − fade`. Switching the loop off mid-note lets the voice run out.
 - Play modes: Mono fades the sounding voice out over 5 ms when a new note starts (squared: about 40 dB down within
   ~6 ms). One-shot ignores the note-off and plays to the region's end — unless the loop is on, then the note-off
-  still releases it. Fixed pitch plays every key at the root key, octave and tune still applied. Pan keeps the near
+  still releases it (measured: a looped one-shot eighth note stops 250.8 ms after its start, the eighth plus the
+  1 ms release the measurement set; `release` is 0.001..8 s, default 0.1 s — upstream:
+  packages/studio/forge-boxes/src/schema/devices/instruments/NanoDeviceBox.ts at the 0.0.192 tag). Fixed pitch plays every key at the root key, octave and tune still applied. Pan keeps the near
   side at 1 and turns the far side down linearly. `polyphone` is read at note-on; `oneShot` at note-off and every
   block (switching it off after the note-off releases the note).
 - `tail` decides what the end of the PLAYED part of the sample does (`sampleEnd`, or `sampleStart` reversed): off, the
@@ -190,8 +192,12 @@ mono voice.
 - `CubedPatternData.parseNote` accepts `60`, `C3`, `C#3` (60 = C3) → `Option<int>`; `fromJSON` → `Option`.
   `CubedPatternTransform` (`transpose`, `invert` → Option; `double`, `reverse`), `CubedPatternNotes` (`toNotes`,
   `fromNotes`) and `CubedRandomize` (`Default`, `Motifs`, `Contours`) are in `@opendaw/studio-adapters`.
+- `CubedRandomize`: notes start at `(octave + 2) * 12 + root`, and `Default.octave` is 1 (so about MIDI 36, "C1");
+  `density`, `accent`, `slide` are probabilities 0..1; `Motifs` is `[0, 2, 3, 4, 8]`.
+  (upstream: packages/studio/adapters/src/devices/instruments/Cubed/CubedRandomize.ts at the 0.0.192 tag)
 - `AblPattern.parse(text)` reads ABL2/ABL3 `.pat` text and does not throw on garbage: check
-  `parsed.steps.length === 0`. `AblPattern.BASE_NOTE` is the file's pitch 0 — not `CubedStep.DefaultNote`.
+  `parsed.steps.length === 0`. `AblPattern.BASE_NOTE` (36, "C1") is the file's pitch 0 — not `CubedStep.DefaultNote`.
+  (upstream: packages/studio/adapters/src/devices/instruments/Cubed/AblPattern.ts at the 0.0.192 tag)
 
 ### Playback rules
 
@@ -218,12 +224,21 @@ CZ-101-style phase-distortion synth.
   (line 2's settings unused), "1+2'" both lines with line 2 detuned. `detune` applies only to the primed line, so in
   modes "1" and "2" it is inaudible by design. Check Line Select before debugging "detune does nothing".
   (upstream crate: crates/stock-devices/device-neon/src/voice.rs, `routing`)
+- `octave` and `tune` fold into one whole-instrument frequency multiplier, `2^(octave + tune/1200)`: global pitch
+  for both lines, unlike `detune` (octave ±1 doubles or halves every frequency) (upstream crate:
+  crates/stock-devices/device-neon/src/lib.rs at the 0.0.192 tag).
 - Labels come from the SDK: `Neon.Waves`, `Neon.LineSelect`, `Neon.Modulation`, `Neon.VibratoWaves`.
-- Envelope rate → time follows a measured hardware table, not one exponential: a full 0..99 swing takes about 2.5 s
-  at rate 35, 0.43 s at 53, 64 ms at 70, 2 ms at 99. A DCA attack slower than about rate 55 barely rises during a
-  short click on a key; very fast decays collapse to a tick; key follow shortens times up the keyboard.
+- Envelope rate → time follows a measured hardware table, not one exponential. The time is that of a FULL 0..99
+  swing of the raw value, which moves linearly in raw units (a 0→70 stage takes 70/99 of it): about 2.5 s at rate
+  35, 0.43 s at 53, 64 ms at 70, 2 ms at 99. The DCA maps the raw value to a gain through its own dB curve, so a
+  rate-35 attack from 0 is −12 dB at 1.77 s, about −8 dB at 2 s, −1 dB at 2.43 s and at full level at 2.51 s
+  (measured: [skill-claims note](https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-08-skill-claims/note.md),
+  rate 53 full at 0.43 s). A DCA attack slower than about rate 55 barely rises during a short click on a key; very
+  fast decays collapse to a tick; key follow shortens times up the keyboard.
   (upstream crate: crates/stock-devices/device-neon/src/envelope.rs, `full_swing_seconds`)
-- CZ sysex: `CzSysex.isToneDump(bytes)`, `decode(bytes)` (reads the tone at the END of the buffer) → `CzTone`,
+- CZ sysex: `CzSysex.isToneDump(bytes)` (checks the framing only — first bytes `F0 44`, last `F7` — and a minimum
+  length of one tone's nibbles plus two; upstream: packages/studio/adapters/src/devices/instruments/Neon/CzSysex.ts at
+  the 0.0.192 tag), `decode(bytes)` (throws unless `isToneDump`) (reads the tone at the END of the buffer) → `CzTone`,
   `encode(tone, channel?, program?)`. The codec quantizes (panel 0–99 ↔ hardware bytes): `decode(encode(t))` is a
   projection, a fixpoint after one round trip, not identity. Test round trips as fixpoint plus ±1, never deep-equal.
 - `NeonPreset.apply(box, tone)` writes the box: run it inside `editing.modify()`. It writes fractional cents to
@@ -252,3 +267,63 @@ Spielwerk: effects.md.
   decide (e.g. voice removal) on one block's samples; accumulate across blocks.
 - An offline render registers a script only when its stored `code` starts with the compiler's header; a script
   without it is not loaded offline (export.md).
+
+## Tubular
+
+Six-operator FM synth, DX7 compatible (`InstrumentFactories.Tubular`, `TubularDeviceBoxAdapter`).
+- A voice is a 155-byte DX7 patch (`Dx7Sysex.PATCH_SIZE`): `TubularPreset.apply(box, voice)` writes it (inside
+  `editing.modify()`), `TubularPreset.read(box)` reads it back.
+- `Dx7Sysex.decode(bytes)` parses a single voice or a 32-voice cartridge into `{ name, data }` entries — pass `data`
+  to `apply`. Also `encodeVoice`, `encodeBank`, `pack` / `unpack`, `voiceName`, `withName`.
+  (.d.ts: @opendaw/studio-adapters/dist/devices/instruments/Tubular/Dx7Sysex.d.ts, TubularPreset.d.ts)
+- The box's `engine` field is deprecated: the device always runs msfa's "Modern" operator kernel.
+  (upstream crate: crates/stock-devices/device-tubular/src/lib.rs; upstream:
+  packages/studio/forge-boxes/src/schema/devices/instruments/TubularDeviceBox.ts at the 0.0.192 tag)
+
+## Korpus
+
+Physical-modelling instrument (`InstrumentFactories.Korpus`, 16 voices). `exciter` (Strike, Breath, Bow, Pick, Wind)
+plays object A (Marimba, Vibraphone, Bell, Membrane, Plate, Piano Wire; under Pick the labels name strings, under
+Wind pipes); `objectB` is the same list plus Off (the default); `routing` Parallel or Serial; `couple` 0..1, default 0.
+(upstream: packages/studio/adapters/src/devices/instruments/KorpusDeviceBoxAdapter.ts,
+packages/studio/forge-boxes/src/schema/devices/instruments/KorpusDeviceBox.ts at the 0.0.192 tag; upstream crate:
+crates/stock-devices/device-korpus/src/device.rs `POLY_VOICES`)
+Korpus ships no built-in presets (no preset module beside the adapter, as Neon and Tubular have); save and load its
+settings with the SDK's preset system, `PresetEncoder` / `PresetDecoder` (export.md) (upstream:
+packages/studio/adapters/src/devices/instruments/, packages/studio/adapters/src/preset/ at the 0.0.192 tag).
+
+## Playfield
+
+Drum pads (`InstrumentFactories.Playfield`, attachment = a pad list). Each pad is a composite cell holding its own
+instrument; a pad's sample has a `gate` of Off, On or Loop (`Gate` in the Playfield adapters). Pads are managed
+through `project.api.createPlayfieldPad(playfield, key, factory, attachment?)`, `copyPlayfieldPad(cell, key)`,
+`pasteAudioUnitAsPad(playfield, key, data)` and `movePadToUnit(cell, insertion?)`; Nano pads are created with
+`tail` on. (.d.ts: @opendaw/studio-core/dist/project/ProjectApi.d.ts; upstream:
+packages/studio/forge-boxes/src/schema/devices/instruments/PlayfieldDeviceBox.ts at the 0.0.192 tag)
+
+## Composite layers
+
+`InstrumentFactories.InstrumentComposite` layers instruments: each layer is an `InstrumentCompositeCellBoxAdapter`
+with its own instrument, MIDI and audio chains and a gain / pan / mute / solo strip (`asCompositeCell()`, core.md).
+Through `project.api`: `createCompositeLayer(composite, factory, attachment?, atIndex?)`,
+`setLayerInstrument(cell, factory, attachment?)`, `moveCompositeLayer(composite, from, to)`,
+`duplicateCompositeLayer(cell)`, `deleteCompositeLayer(cell)`, `pasteAudioUnitAsLayer(composite, data, notes?)`,
+`wrapInstrumentIntoComposite(instrumentBox)` (re-hosts the unit's MIDI and audio effects into the new layer by
+pointer, so automation keeps its targets). The layer calls return an `Attempt`.
+- Any notes-track instrument can be a layer, `MIDIOutput` included; Tape (an audio track) cannot, and neither can
+  Playfield or InstrumentComposite itself (`InstrumentFactories.isLayerInstrument`).
+- `project.api.wrapEffectsIntoComposite(effects)` moves audio effects of ONE chain into the first entry of a new
+  `AudioEffectCompositeBox` placed at the lowest index among them (`Attempt<AudioEffectCompositeBox, string>`; MIDI
+  effects or effects from two chains are refused).
+(upstream: packages/studio/core/src/project/ProjectApi.ts, packages/studio/adapters/src/factories/InstrumentFactories.ts
+at the 0.0.192 tag)
+
+## WebCLAP instrument
+
+`InstrumentFactories.Wclap` (`WclapInstrumentBoxAdapter`) hosts a CLAP instrument compiled to WebAssembly. The factory
+writes only label, icon and host: set `box.url` (the `.wclap.tar.gz` bundle) and `box.clapId` yourself, through
+`adapter.urlField` / `adapter.clapIdField`. Parameters and state come from the running worklet as for the WebCLAP
+effect (effects.md, Stock audio effects): one `WclapParameterBox` per parameter that is neither hidden nor read-only,
+exposed through `adapter.parameters`; `box.pluginState` (bytes) holds the plugin state, `box.state` is a legacy base64 copy read only while `pluginState` is empty (effects.md, the WebCLAP row).
+(upstream: packages/studio/adapters/src/factories/InstrumentFactories.ts,
+packages/studio/core/src/wclap/ at the 0.0.192 tag)

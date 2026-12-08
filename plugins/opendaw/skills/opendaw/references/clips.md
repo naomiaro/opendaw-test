@@ -60,7 +60,8 @@ project.engine.scheduleClipStop([trackBox.address.uuid]);  // TRACK uuids
   to `scheduleClipStop` stops nothing.
 - Launching starts the transport if it is stopped — no separate `play()` (upstream crate:
   crates/engine/src/lib.rs `schedule_clip_play`). Both calls are ignored while the transport is locked
-  (`engine.lockTransport()`).
+  (`engine.lockTransport()`). It does not resume a suspended `AudioContext`: resume it in the click handler
+  first (setup.md, AudioContext).
 - `engine.stop()` while playing is a pause: playing clips stay marked playing and resume on `play()`.
   `engine.stop(true)` (or `stop()` while already stopped) resets the clip sequencer: every clip stops and
   its state is forgotten (upstream: packages/studio/core-wasm/src/processor.ts `#stop`). Use `stop(true)`

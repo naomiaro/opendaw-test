@@ -7,7 +7,7 @@ Parameter adapters, unit values and automation: see automation.md. Transactions,
 adapters: see core.md. The groove list itself: see midi.md.
 
 Contents: Insert an effect · Walk, reorder, remove · Device parameters · Stock audio effects ·
-Convolver · Scriptable devices · Write a Werkstatt script · MIDI effects · Zeitgeist and grooves ·
+Convolver · Scriptable devices · Write a Werkstatt script · Modular · MIDI effects · Zeitgeist and grooves ·
 Live meters
 
 ## Insert an effect
@@ -49,7 +49,7 @@ function addReverb(project: Project, audioUnitBox: AudioUnitBox): ReverbDeviceBo
   Compressor, Gate, Reverb, Tuner, Autotune, Crusher, Corrode, Fold, Waveshaper, Tidal, Revamp, NeuralAmp,
   Wclap, Vocoder, Werkstatt, Sink, Modular, AudioEffectComposite, StereoComposite, MidSideComposite,
   FrequencySplit`; MIDI `Arpeggio, NoteFilter, ScaleMatrix, ChordKeys, Euclid, Pitch, Velocity, Zeitgeist,
-  Spielwerk, WclapMidi`; `MidiNamed` / `AudioNamed` for menus. Instruments (Apparat included) come from
+  Spielwerk, WclapMidi`; `MidiNamed` / `AudioNamed` for menus (`AudioNamed` lists the composites first, then the effects by display name, Sink last; upstream: packages/studio/core/src/EffectFactories.ts at the 0.0.192 tag). Instruments (Apparat included) come from
   `InstrumentFactories` through `project.api.createInstrument` (see instruments.md).
 - Every new project's output unit already carries a Maximizer (see export.md before reading levels).
 
@@ -91,19 +91,25 @@ Ranges are the adapter mappings (raw units). (upstream: packages/studio/adapters
 | Device | Parameters |
 |---|---|
 | Compressor | `lookahead`, `automakeup`, `autoattack`, `autorelease` (bool); `inputgain` −30..30 dB; `threshold` −60..0 dB; `ratio` 1..24 (exponential); `knee` 0..24 dB; `attack` 0..100 ms; `release` 5..1500 ms; `makeup` −40..40 dB (the field is `makeup`, not `gain`); `mix` 0..1 |
-| Reverb ("Free Reverb") | `decay`, `damp` 0..1; `preDelay` 0.001..0.5 **seconds** (exponential); `filter` bipolar; `dry`, `wet` DefaultDecibel |
+| Reverb ("Free Reverb") | `decay` (labelled "Room-Size"), `damp` 0..1; `preDelay` 0.001..0.5 **seconds** (exponential); `filter` bipolar; `dry`, `wet` DefaultDecibel |
 | DattorroReverb | `preDelay` 0..1000 **milliseconds** (linear); `bandwidth`, diffusions, `decay`, `damping`, excursion 0..1; `wet`, `dry` DefaultDecibel |
 | Convolver | `wet` (default −3 dB), `dry` (0 dB) DefaultDecibel; `preDelay` 0..0.5 **seconds** (power curve centred on 0.05, prints in ms); `normalize`, `reverse` plain booleans, not automatable |
 | StereoTool | `volume` decibel(−72, 0, +12); `panning` and `stereo` (width) **bipolar** −1..1, 0 = unchanged; `invertL`, `invertR`, `swap` |
 | Crusher | `crush` 0..1, **higher = more crushing** (the engine receives `1 − crush`; it is also the sample-rate reduction); `bits` 1..16; `boost` 0..24 dB; `mix` 0..1, 0 = dry |
-| Delay | timing fields index `DelayDeviceBoxAdapter.Fractions` (index 0 = Off) |
+| Delay | timing fields index `DelayDeviceBoxAdapter.Fractions` (21 entries ascending: index 0 = Off, then 1/128 up to 1/1) |
+| Gate | `inverse` (bool); `threshold` −80..0 dB; `return` 0..24 dB; `attack` 0..1000 ms; `hold` 0..500 ms; `release` 1..2000 ms (all linear); `floor` decibel(−72, −12, 0) |
 | Tidal | rate indexes `TidalDeviceBoxAdapter.RateFractions` (17 entries, 1/1 down to 1/128) — a different table from Delay's |
-| Maximizer | `threshold` (adapter −24..0 dB), `lookahead` |
-| Sink | `box.targetBus` (optional `AudioOutput` pointer) receives the full signal at the Sink's chain position; `namedParameter.pass` (DefaultDecibel, default −∞) is the level the chain continues at. A unit holding a Sink cannot be frozen |
-| WebCLAP (`Wclap`) | `adapter.urlField` (a `.wclap.tar.gz` bundle) + `clapIdField` pick the plugin; `box.state` is its base64 state. Parameter boxes are created by the running engine worklet from the plugin's report (non-undoable), exposed via `adapter.parameters`; an offline render never creates them. Audio passes through until the plugin is up or if it failed to load |
+| Maximizer | `threshold` −24..0 dB (adapter and box schema agree), `lookahead` |
+| NeuralAmp ("Tone3000") | runs a Neural Amp Modeler capture (a NAM model file) |
+| Sink | `box.targetBus` (optional `AudioOutput` pointer) receives the full signal at the Sink's chain position; `namedParameter.pass` (DefaultDecibel, default −∞) is the level the chain continues at. A unit holding a Sink cannot be frozen: `project.audioUnitFreeze.hasSink(unitAdapter)` tells, and `freeze` shows a notice and returns (upstream: packages/studio/core/src/AudioUnitFreeze.ts at the 0.0.192 tag) |
+| WebCLAP (`Wclap`) | `adapter.urlField` (a `.wclap.tar.gz` bundle) + `clapIdField` pick the plugin; the plugin's state is `box.pluginState` (bytes), and `box.state` is a legacy base64 copy read only while `pluginState` is empty. `WclapStates.store` (studio-core) writes `pluginState` and clears `state` when the plugin pushes a save: a change the plugin made on its own is an undo step of its own, a save after its parameter edits joins their step, any other save (a load) joins the next step (upstream: packages/studio/core/src/wclap/WclapStates.ts, packages/studio/forge-boxes/src/schema/devices/audio-effects/WclapDeviceBox.ts at the 0.0.192 tag). Parameter boxes are created by the running engine worklet from the plugin's report (non-undoable; `WclapParameters.reconcile` in studio-core keeps one `WclapParameterBox` per parameter that is neither hidden nor read-only), exposed via `adapter.parameters` in the plugin's own units, mapped linear or, for a CLAP stepped parameter, `linearInteger` (upstream: packages/studio/core/src/wclap/WclapParameters.ts, packages/studio/adapters/src/devices/WclapParameterAdapters.ts at the 0.0.192 tag); an offline render never creates them. Audio passes through until the plugin is up or if it failed to load |
 
 Notes:
 - Crusher in the crate: (upstream crate: crates/stock-devices/device-crusher/src/lib.rs).
+- Gate, Delay, Reverb labels and the NeuralAmp display name: (upstream: packages/studio/adapters/src/devices/audio-effects/GateDeviceBoxAdapter.ts,
+  DelayDeviceBoxAdapter.ts, ReverbDeviceBoxAdapter.ts and packages/studio/core/src/EffectFactories.ts at the 0.0.192 tag).
+- Autotune's `follow` (boolean) replaces its own key and scale with the project key at the block's position
+  (`timelineBox.keyTrack`, core.md) (upstream: crates/stock-devices/device-autotune/src/lib.rs at the 0.0.192 tag).
 - A Convolver's wet at −3 dB sums on top of dry at 0 dB, so a full-scale source clips the master: leave
   headroom.
 
@@ -168,6 +174,10 @@ the device renders silence (a Spielwerk without a loaded Processor forwards its 
   NaN or |sample| > 1000 in the output) also silence the device and arrive there. Subscribe before
   compiling. (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-03-spielwerk-addmodule-resolves/note.md)
+- A Spielwerk's own runtime failures arrive the same way and silence it: a yielded note positioned before the block
+  start ("… is in the past"), an invalid pitch (outside 0..127), velocity (outside 0..1) or a non-positive duration,
+  more than 128 notes in one block ("Note flood") or more than 128 notes waiting in its scheduler ("Scheduler full")
+  (upstream: packages/studio/core-wasm/src/script-spielwerk.ts, script-bridge.ts at the 0.0.192 tag).
 - A silenced device stays silent until the next successful compile.
 - Already-compiled scripts load by themselves: `project.startAudioWorklet()` calls
   `project.loadScriptDevices()`, which loads every script device's stored code. `compiler.load(context,
@@ -183,7 +193,7 @@ the device renders silence (a Spielwerk without a loaded Processor forwards its 
 |---|---|
 | `// @param <name> [default] [min max mapping [unit]] [omit-default-ui]` | an automatable parameter box; mapping `linear`, `exp`, `int`, `bool`; one token = unipolar 0..1; `<name> true/false/bool` = boolean. A unit needs an explicit mapping before it (`… 0 50 linear ct`, not `… 0 50 ct`) |
 | `// @sample <name>` | a sample slot, read as `this.samples.<name>` |
-| `// @sidechain <name>` | Werkstatt/Apparat: a sidechain input, `this.sidechains.<name>` = `[L, R]` |
+| `// @sidechain <name>` | Werkstatt/Apparat: a sidechain input, `this.sidechains.<name>` = `[L, R]`; one `WerkstattSidechainBox` per name under the box's `sideChains` field |
 | `// @latency <ms>` | reported latency, compensated by the engine; `this.latency = frames` at runtime overrides it |
 | `// @label <name>` | sets the device label on compile |
 | `// @group <name> [color]` | groups the following params for a UI |
@@ -216,8 +226,10 @@ default value. Removed names are deleted.
 - Stop vs pause: a reset stop (`engine.stop(true)`) resets every device; a pause (`stop(false)`) keeps
   device state. On a reset a Werkstatt's `reset()` runs; a Werkstatt without `reset()` is rebuilt on the
   next block (cached params and samples replayed), so class-field tails start fresh. A Spielwerk's
-  `reset()` runs when the engine makes it release its notes (a chain change, see MIDI effects). (upstream crate: crates/engine/src/lib.rs `stop` / `pause`;
-  upstream: packages/studio/core-wasm/src/script-bridge.ts)
+  `reset()` runs on a discontinuous block (a loop wrap or a seek) and when the transport stops, after its held
+  notes are released, and also when the engine makes it release its notes (a chain change, see MIDI effects).
+  (upstream crate: crates/engine/src/lib.rs `stop` / `pause`; upstream: packages/studio/core-wasm/src/script-bridge.ts
+  and script-spielwerk.ts at the 0.0.192 tag)
 - `this.keyAt(ppqn)` → `{root, steps}` and `this.chordAt(ppqn)` → `{root, notes}` or `null` read the
   timeline's key and chord tracks; call them in `process`, not the constructor; the objects are frozen
   and shared (a chord note plays as `60 + root + note`).
@@ -253,6 +265,15 @@ async function addWerkstatt(project: Project, unit: AudioUnitBox, context: Audio
 }
 ```
 
+## Modular
+
+`ModularDeviceBoxAdapter.modular()` returns the device's `ModularAdapter` (`@opendaw/studio-adapters`): `modules`
+(`ReadonlyArray<ModuleAdapter>`: `ModuleGainAdapter`, `ModuleDelayAdapter`, `ModuleMultiplierAdapter`,
+`ModularAudioInputAdapter`, `ModularAudioOutputAdapter`), `connections` (`ReadonlyArray<ModuleConnectionAdapter>`,
+an output linked to an input), and `catchupAndSubscribe(listener)` with the optional `onModuleAdded`,
+`onModuleRemoved`, `onConnectionAdded`, `onConnectionRemoved` (`ModularSystemListener`); terminate the returned
+subscription. (.d.ts: @opendaw/studio-adapters/dist/modular/modular.d.ts)
+
 ## MIDI effects
 
 A MIDI effect is a pull link, not an audio node: the instrument pulls events for a pulse range, each
@@ -266,6 +287,13 @@ offsets (floored). Live keys enter the same sequencer that plays regions, so an 
   `release_all`); a MIDI Output sends note-offs for what it holds. No note hangs. Arpeggio, and a Spielwerk
   that defines `reset`, start clean when re-enabled. Adding an AUDIO effect leaves the MIDI chain and
   its voices alone. (upstream crate: crates/engine/src/plugin_midi_effect.rs)
+- The effects with a `release_all` export (the ones that end their notes on leaving): Arpeggio, Chord Keys, Euclid,
+  Note Filter, Scale Matrix, Spielwerk, WebCLAP MIDI; Pitch, Velocity and Zeitgeist have none. The released
+  note-offs are handed out at the start of the instrument's NEXT pull, after the chain change has already reset
+  its voices — so they end the notes on the unit's note indicator and downstream (a MIDI Output, a layer), not on
+  a sounding voice. (upstream crate: crates/stock-devices/device-*/src/lib.rs `release_all`;
+  crates/engine/src/plugin_instrument.rs `set_pull_chain`; crates/engine/src/lib.rs `release_leavers`,
+  `host_pull_events` at the 0.0.192 tag)
 - The MIDI recorder reads the capture's notes BEFORE the MIDI effect chain: a recorded take holds what
   was played, not what the arpeggiator made of it. (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-10-20-midi-input-alignment/note.md)
