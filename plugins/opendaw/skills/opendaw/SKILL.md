@@ -60,8 +60,9 @@ simple. Booting a page? Start from `templates/bootstrap.ts`, not from scratch.
    (even via the adapter's own `createEvent`), and `project.captureDevices.get(uuid)` does not know a new capture
    yet. Create in `modify`, then edit in `append` (same undo step) or a second transaction. Constructor-set
    pointers (`targetVertex`) DO read inside the transaction.
-5. **Resume before Play.** `engine.play()` on a suspended `AudioContext` is lost without an error:
-   `if (ctx.state !== "running") await ctx.resume()` inside the click handler, every time.
+5. **Resume before Play and before a clip launch.** `engine.play()` resumes only a `"suspended"` context (not
+   Safari's `"interrupted"`), and `scheduleClipPlay` resumes none: its launch waits silently.
+   `if (ctx.state !== "running") await ctx.resume()` inside the click handler, every time (setup.md, AudioContext).
 6. **Install a `RuntimeNotifier`.** Without one, every SDK `approve()` answers yes unasked and `info()` /
    `notify()` vanish. `templates/runtimeNotifier.ts`.
 7. **Boxes held across undo are stale.** Undo restores a new instance under the same uuid; writes to the old

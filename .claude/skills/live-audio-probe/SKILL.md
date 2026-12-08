@@ -144,6 +144,14 @@ path, a delay or a moment in time, use the helper above.
 - Playwright `browser_console_messages` with `all: true` returns history across prior agent
   sessions on the same browser context (HMR `createRoot` errors, other agents' test output) —
   judge your run on the per-navigation "Console: N errors" count, not the `all: true` log.
+- A first-gesture probe (does the first click or key resume audio?) needs a context that starts SUSPENDED,
+  and neither usual browser gives one on `localhost:5180`: the Playwright MCP's Chrome starts every context
+  running, and the user's Chrome does on that origin because it has media-engagement history there (measured
+  2026-12-08: `running` with `navigator.userActivation.hasBeenActive` false). A silent-first-click bug cannot
+  show there. Load the page from an origin with no history, such as `https://127.0.0.1:5180/…`, in the user's
+  Chrome, and read `audioContext.state` before the click; in Playwright, an init script that calls
+  `this.suspend()` in a wrapped `AudioContext` constructor emulates it (it resumes without user activation, so
+  it cannot catch a resume made outside the gesture).
 - Which browser for which probe: the Playwright MCP's Chrome runs with
   `--disable-back-forward-cache` (read on `chrome://version`), so a back/forward-cache run there
   always reads not-cached — run those through the user's Chrome (claude-in-chrome). Two agents on

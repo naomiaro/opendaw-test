@@ -109,3 +109,24 @@ is 2.5 s at 35; the attack is within about 8 dB of full level at 2.0 s (raw 78.6
 which is what "≈ 2 s" by ear reads. Both now name the definition. The CLAUDE.md's other figures (75 ≲ 0.1 s,
 50 ≈ 0.4 s) were not measured here and were replaced by a pointer to the skill's table (crate: 0.57 s at 50,
 0.04 s at 75 for the full swing).
+
+## Claim 17, by hand (added 2026-12-08, no page row yet)
+
+The skill said `engine.play()` on a suspended context "is lost without an error". The installed `EngineFacade`
+`#play` resumes a `"suspended"` context through `AudioContexts.resume` and then plays. Measured by hand on the jam
+demo (0.0.192, the user's Chrome, 44.1 kHz), in a fresh tab at `https://127.0.0.1:5180/jam-arrangement-demo.html`,
+an origin with no media-engagement history: the context `suspended`, `navigator.userActivation.hasBeenActive`
+false. A listener on the page heading called the SDK's own play (`Object.getPrototypeOf(engine).play`, past the
+repo's `initializeOpenDAW` wrapper) and stopped propagation, so the page's document-level resume listener never saw
+the click. One real click.
+
+| Arm | Result 1.5 s after the click |
+|---|---|
+| SDK `play()` in the click handler | `running`, position 3242, `isPlaying` true |
+| Control: the same click and `stopPropagation`, no `play()` (new tab, no activation) | `suspended`, position 0, `isPlaying` false |
+
+The control shows the click alone resumes nothing with the document listener kept out, so the resume came from
+`play()`. An earlier Playwright run, with the suspension emulated (`suspend()` in a wrapped constructor), agreed:
+`suspended`, position 0 → `running`, 2879. Not measured: `play()` with no user activation, and a context in
+Safari's `"interrupted"` state (the source checks `"suspended"` only). Verdict: the claim was wrong; corrected in
+skill 0.2.1 (SKILL.md rule 5, setup, playback, testing, the bootstrap template).

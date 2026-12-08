@@ -169,8 +169,8 @@ export async function createProject(options: CreateProjectOptions): Promise<Crea
   }
 }
 
-/** Start the transport from a user gesture. engine.play() on a suspended context is lost without an error,
- *  and resume() can resolve before the context runs (iOS Safari): wait for "running", or throw. */
+/** Start the transport from a user gesture. engine.play() resumes only a "suspended" context (not Safari's
+ *  "interrupted"), and resume() can resolve before the context runs (iOS Safari): wait for "running", or throw. */
 export async function play(project: Project, audioContext: AudioContext): Promise<void> {
   if (audioContext.state !== "running") await audioContext.resume();
   if (audioContext.state !== "running") {

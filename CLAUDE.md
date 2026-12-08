@@ -29,8 +29,9 @@ SDK boot rules: `references/setup.md` (Boot order, ProjectEnv, Samples and OPFS,
   `CaptureAudio.prepareRecording()` injects the service into `RecordingWorklet`. Real detection:
   `references/analysis.md`.
 - It registers one-shot click/keydown listeners that resume the AudioContext, and wraps the persistent engine
-  facade's `play()` to `await audioContext.resume()` first (see Build & Verification). iOS Safari can re-suspend
-  after backgrounding: check `audioContext.state` before every `play()`.
+  facade's `play()`, `scheduleClipPlay()` and `scheduleClipStop()` to resume the context first when it is not
+  running (see Build & Verification). The wrappers check on every call, so a context re-suspended later (iOS
+  Safari after backgrounding) is resumed by the next Play or launch, not only the first.
 - `installRuntimeNotifier(window)`, `clearStoredSamples()`, `installBfcacheReloadGuard`, `installFreezeClockCheck`
   and the opt-in `frameDriver` (sections below and in Build & Verification).
 
@@ -571,12 +572,15 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   or dispatched event is UNTRUSTED and silently fails to start the AudioContext/
   transport (UI may toggle but 0 takes/no playback). Untrusted `.click()` is fine
   for non-audio buttons (Add Tape, config, Stop).
-- `engine.play()` issued while the AudioContext is still SUSPENDED is silently lost
-  (the document-level resume listener fires after React's click handler). Fixed
-  centrally: `initializeOpenDAW` wraps the persistent engine facade's `play()` to
-  `await audioContext.resume()` first, so the first Play click works on every demo.
-  Anything bypassing the facade (raw `worklet.play()`, custom transports) must apply
-  the same resume-before-play guard.
+- The SDK's `engine.play()` resumes a `"suspended"` context itself before playing
+  (`EngineFacade` `#play` through `AudioContexts.resume`; measured on 0.0.192), but
+  `scheduleClipPlay` / `scheduleClipStop` do not, and the document-level resume listener
+  fires after React's click handler. `initializeOpenDAW` wraps all three on the
+  persistent engine facade to resume a context in ANY non-running state first (the
+  SDK's `play()` checks only `"suspended"`, not Safari's `"interrupted"`), so a first
+  Play click or clip launch works on every demo. Anything bypassing the facade (raw
+  `worklet.play()` or `worklet.scheduleClipPlay()`, custom transports) must apply the
+  same resume-first guard.
 - Browser-automation verification: if a demo's transport/UI freezes (position stuck,
   `isRecording` never flips, takes never appear) while the AudioContext keeps running,
   check `document.visibilityState` FIRST — an occluded/hidden Chrome window suspends

@@ -224,7 +224,8 @@ export function driveFrames() {
 - **Start audio with a REAL click.** A programmatic `element.click()` or dispatched event is untrusted: the
   `AudioContext` does not resume and the transport does not start, while the UI may still toggle. Use the
   automation tool's real mouse click. Untrusted clicks are fine for buttons that do not start audio.
-- **`engine.play()` issued while the context is suspended is lost.** `await audioContext.resume()` first.
+- **A clip launch on a suspended context waits silently** (`scheduleClipPlay` does not resume it; `engine.play()`
+  resumes only `"suspended"`). `await audioContext.resume()` first, inside the real click (setup.md, AudioContext).
 - **Verify by the OUTPUT SIGNAL, never by `isPlaying` or a disabled Play button.** A transport reports playing
   while the engine renders silence. Tap the destination and read the level:
 
