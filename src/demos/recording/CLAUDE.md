@@ -381,7 +381,7 @@ where `elapsedSeconds = tempoMap.intervalToSeconds(cycle.rawStart, cycle.resultS
 `stop(true)` after all have reached a terminal state — `"loaded"` or `"error"` (counting
 barrier pattern). Keep a safety timeout: a RecordingWorklet finalization failure emits
 no terminal state at all (see the SampleLoader section).
-**Note**: `queryLoadingComplete()` resolves before `sampleLoader.data` is set — do NOT use it to detect recording data availability.
+**Note**: `queryLoadingComplete()` resolves before `sampleLoader.data` is set — do NOT use it to detect recording data availability. It waits for the engine processor's own pending resource loads (`#pendingResources`), not for the main-thread `SampleLoader` that finalizes a recording.
 
 ### Stop Button Behavior
 - `stopRecording()` - Stops transport and clears recording flags; does not reset
