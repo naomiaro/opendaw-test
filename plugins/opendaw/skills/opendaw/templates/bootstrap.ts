@@ -37,11 +37,16 @@ function deadline(ms: number, what: string): Promise<never> {
   return new Promise((_, reject) => setTimeout(() => reject(new Error(`${what}: no answer in ${ms / 1000} s`)), ms));
 }
 
-let installation: Promise<void> | null = null;
+/** Page-wide state lives on window, not in this module: a hot reload or a second copy of the module (another
+ *  import URL) would otherwise start from empty and hit the SDK's "Workers are already installed" assert. */
+const page = window as unknown as {
+  __opendawInstall?: Promise<void>;
+  __opendawContext?: Promise<{ audioContext: AudioContext; audioWorklets: AudioWorklets }> | null;
+};
 
 /** Once per page: the SDK asserts on a second Workers.install, so a failed install needs a page reload. */
 export function installOpenDaw(urls: OpenDawUrls): Promise<void> {
-  installation ??= (async () => {
+  page.__opendawInstall ??= (async () => {
     // The SDK never starts the frame loop; without it the engine's main-thread view (position, isPlaying,
     // isRecording, meters) never updates.
     AnimationFrame.start(window);
@@ -52,7 +57,7 @@ export function installOpenDaw(urls: OpenDawUrls): Promise<void> {
     AudioWorklets.install(urls.worklets);
     WasmEngine.install({ processorUrl: urls.wasmProcessor, offlineWorkerUrl: urls.wasmOfflineWorker, wasmUrl: urls.wasmBase });
   })();
-  return installation;
+  return page.__opendawInstall;
 }
 
 /** Samples from decoded AudioBuffers, keyed by `UUID.toString(uuid)` of the AudioFileBox that points at them.
@@ -86,7 +91,8 @@ export interface CreateProjectOptions {
   urls: OpenDawUrls;
   samples?: SampleProvider;
   soundfonts?: SoundfontProvider;
-  /** Leave unset to take the output device's rate (a forced rate is resampled by the browser) */
+  /** Leave unset to take the output device's rate (a forced rate is resampled by the browser). The first call sets
+   *  the page's rate; a later call asking for another rate throws. */
   sampleRate?: number;
   bpm?: number;
   /** After an engine crash the SDK starts a new worklet: the node returned earlier is dead from then on. */
@@ -102,10 +108,8 @@ export interface CreatedProject {
 
 /** One engine context per page: WasmEngine registers its processor on the first context only, so a second
  *  AudioContext would have no engine. Every project of the page shares this one. */
-let engineContext: Promise<{ audioContext: AudioContext; audioWorklets: AudioWorklets }> | null = null;
-
 function contextFor(options: CreateProjectOptions) {
-  engineContext ??= (async () => {
+  page.__opendawContext ??= (async () => {
     const audioContext = new AudioContext(options.sampleRate === undefined
       ? { latencyHint: 0 } : { latencyHint: 0, sampleRate: options.sampleRate });
     try {
@@ -117,11 +121,11 @@ function contextFor(options: CreateProjectOptions) {
       return { audioContext, audioWorklets };
     } catch (error) {
       await audioContext.close().catch(() => {});
-      engineContext = null;
+      page.__opendawContext = null;
       throw error;
     }
   })();
-  return engineContext;
+  return page.__opendawContext;
 }
 
 export async function createProject(options: CreateProjectOptions): Promise<CreatedProject> {
@@ -131,6 +135,10 @@ export async function createProject(options: CreateProjectOptions): Promise<Crea
   if (!RuntimeNotifier.installed) installRuntimeNotifier(window);
   await installOpenDaw(options.urls);
   const { audioContext, audioWorklets } = await contextFor(options);
+  if (options.sampleRate !== undefined && options.sampleRate !== audioContext.sampleRate) {
+    // the page's one engine context keeps the rate of the first call; a project at another rate needs a new page
+    throw new Error(`this page's AudioContext runs at ${audioContext.sampleRate} Hz; a project at ${options.sampleRate} Hz needs its own page load`);
+  }
   const project = Project.new({
     audioContext,
     audioWorklets,

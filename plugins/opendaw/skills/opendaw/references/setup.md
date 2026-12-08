@@ -115,6 +115,10 @@ Per AudioContext / project:
 - Create it without `sampleRate` to take the output device's rate; a forced rate runs resampled. The rate is
   the DEFAULT output's at creation time (plugging in headphones can change it for the next page load), and
   `setSinkId` later does not change it.
+- One engine context per page: `WasmEngine.ensureReady` registers the engine processor on the FIRST context it
+  sees and returns `true` for later ones without registering it, so a project on a second context fails at
+  `startAudioWorklet`. Share one context between a page's projects; a project at another rate needs a page load
+  (the template throws on a rate that differs from the shared context's).
 - Autoplay: the context starts `suspended`. `engine.play()` on a suspended context is lost without an error.
   `scheduleClipPlay` does not resume the context either: the launch waits and sounds only once it is resumed
   (measured). Resume inside the user gesture, before play:
