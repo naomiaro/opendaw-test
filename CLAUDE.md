@@ -567,6 +567,9 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   value can also be tested without a DOM, by rendering to markup
   (`renderToStaticMarkup`); a themed Radix `Slider` rendered that way carries its value
   in the filled range's `right:` style, not in the thumb's `aria-valuenow`.
+- Third-party scripts without CORP headers are blocked under COEP `require-corp` (the dev server AND the public host, which
+  send the same header): the GoatCounter tag on the demo pages was blocked this way and never counted, so it was removed.
+  The docs site (`/docs/*`, exempt from COEP) keeps it in `documentation/.vitepress/config.ts`.
 - Web fonts under the COOP/COEP dev server need `crossorigin` on BOTH the preconnect
   and stylesheet `<link>`s (verified with Google Fonts on warp-demos.html).
 - In-browser audio demos: start the transport (Record/Play) with a REAL click
@@ -730,10 +733,9 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
 4. Add card in `src/index.tsx`
 5. Add URL to `public/sitemap.xml`
 6. Take 1200x630 screenshot, save as `public/og-image-<name>.png`, add `og:image` + `twitter:image` tags to the HTML
-7. Add GoatCounter script before `</body>` (copy from any existing demo HTML)
-8. Follow the design language in `docs/design/2026-06-11-mastering-console-editorial.md`
+7. Follow the design language in `docs/design/2026-06-11-mastering-console-editorial.md`
    (tokens, type, motion, accessibility floors) — reference implementation `src/demos/warp/warp-overview.tsx`
-9. Add a row to the README demo table and an entry to its source-tree listing
+8. Add a row to the README demo table and an entry to its source-tree listing
 
 ## Demo-Specific SDK Knowledge
 
