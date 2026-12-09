@@ -6092,9 +6092,27 @@ As on 0.0.174 through 0.0.192. Netted +1.167 on every row. No tail deficit.
 
 `one-quantum-events.ts` after these runs: 0.1.1 **0 in 82** repeats, as on every release since 0.0.175 (forced runs left out).
 
-### Device at 48 kHz
+### Device at 48 kHz (the same day)
 
-Not run yet for 0.1.1 (it needs the output device's format switched by hand); see the changelog.
+The Mac's output device at **48 kHz** (speakers and microphone the defaults, both 48 000 in `system_profiler`), the user's Chrome
+158 through claude-in-chrome, real clicks, the tab visible:
+
+| file | context rate | rows | error rows | cells `aligned` | netted medians | tail deficit rows |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1796844044770.json` | 48000 (native) | 60 | 0 | 10 of 10 | +1.10…+1.17 ms (1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6) | 0 |
+| `recaudit-summary-1796844454998.json` | 44100 (resampled) | 60 | 0 | **1 of 10** (9 `investigate`) | +1.09…+4.18 ms | 10 (up to 0.77 ms, 6 `loop-wrap`) |
+| `recaudit-summary-1796844892894.json` | 44100 (resampled), repeated | 60 | 0 | 10 of 10 | +1.09…+1.19 ms | 17 (up to 1.07 ms, 6 `loop-wrap`) |
+| `recaudit-mt-summary-1796845307843.json` | 48000 multi-mic | 32 | 0 | 2 of 2 | +1.167 every row | 0 |
+
+48 000 reads as on the 44.1 kHz device, bucket for bucket. **The first resampled run read `investigate` on nine cells**, every
+one on a netted median 1, 2 or 3 ms late, in whole milliseconds (1.18 ×7, 2.17–2.19 ×10, 3.09–3.18 ×38, 4.18 ×1). Read from
+its rows: the region's `waveformOffset` (what the recorder skips for the output latency it read) moved between 24.5 and 26.6 ms
+in the same 1 ms steps, take to take, and `netted + waveformOffset` stayed at 28.78 ms on the rows compared. In the 0.0.192 device
+pass and in the repeat ten minutes later the offset was a constant 24.4–24.9 ms and every cell `aligned`. The recorder's code
+is unchanged in the range but for the region colour and two debug logs (read from the diff). So: the output latency Chrome
+reported on a resampled context moved in 1 ms steps for the length of one run, and the take skipped what it read while the click
+landed where it always does. Not provoked again; not an SDK finding on this evidence. The tail deficits are the resampled
+context's known sub-millisecond kind (the 2026-10-30 device pass, 43 rows on 0.0.192).
 
 ## Standing sweep on 0.0.192 (2026-11-30)
 

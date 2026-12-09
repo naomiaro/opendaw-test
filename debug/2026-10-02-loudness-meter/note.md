@@ -814,6 +814,13 @@ Run `loudness-audit-1796842064397.json`, 28 of 28 `pass`; every judged figure as
 | `kweight-16000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
 | `kweight-20000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
 
+### SDK 0.1.1 on the 48 kHz device, 2026-12-09, Chrome 158 on macOS
+
+The Mac's output device at **48 kHz**, the user's Chrome through claude-in-chrome, real clicks, the tab visible. `?case=all`
+(`loudness-audit-1796846140232.json`, a 48 000 Hz context) and `&rate=44100` (`loudness-audit-1796846841943.json`, resampled):
+**28 of 28 `pass`** each, every judged figure as on the 44.1 kHz device above to the hundredth; the unjudged readouts within
+0.1 LU (LRA of the 3341 rows, `kweight` integrated −18.45 against −18.46, `3342-1` integrated −22.56 against −22.55).
+
 ### SDK 0.0.192, 48 kHz, 2026-11-30, Chrome on macOS
 
 `loudness-audit-1796062183093.json`, run from the Playwright browser with a real click, the tab

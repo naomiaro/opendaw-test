@@ -464,6 +464,14 @@ Run `1796842474949`: `?scenario=loop-wrap&bpm=120&repeats=5`, the same browser a
 deviation 0.00 ms, 0 missing. As on 0.0.192; the two effects are plugin devices now, written through their fields
 by name.
 
+### SDK 0.1.1 on the 48 kHz device
+
+The Mac's output device at **48 kHz**, the user's Chrome 158 through claude-in-chrome, a real click, the tab visible, the IAC bus,
+a 48 000 Hz context: `midiaudit-summary-1796846862563.json`, `?scenario=all&bpm=all`, **36 of 36 `aligned`**, every median 0.00 ms,
+max deviation 0.00 ms, 0 missing / no-receipt / extra / stuck / collapsed, count-in 2 of 6 per cell (#493), heard lag 23.96–24.47
+ms. The page measured the display at 30.0 Hz on this run (the browser's own frame rate for the window, 60 Hz on the Playwright
+runs); no figure moved with it. As 0.0.192 on the 48 kHz device.
+
 ## SDK 0.0.192 (2026-11-30)
 
 `midiaudit-summary-1796062955862.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,

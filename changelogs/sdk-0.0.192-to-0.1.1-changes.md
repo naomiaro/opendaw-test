@@ -140,8 +140,17 @@ forgetting a deleted device, and the opensound.io publish button.
     (register: `debug/2026-10-20-midi-input-alignment/note.md`, "SDK 0.1.1");
   - hidden-page recording, the three `modal` rows: both takes `intact` (31 of 31 beats) on each (register:
     `debug/2026-10-21-hidden-page-recording/note.md`);
-  - waiting for the user's hardware or hand: the MIDI output timing audit (the user's Chrome), the combined MIDI + audio
-    audit (microphone and speakers), the hidden-page `cover` row, and the pass with the Mac's output device at 48 kHz;
+  - in the user's Chrome, **the Mac's output device at 48 kHz**: the MIDI output timing audit (Runs A, B, C) every PAGE cell
+    `bus-true` and every engine cell `on-time` on the 10 ms delay, janked cells included, after one janked cell that read
+    `investigate` on a live spread over a quantum during a pair-drift excursion read `on-time` on three repeats of its own;
+    the combined MIDI + audio audit calibrated `together` (0.00 ms) in all three scenarios, default `matches-known-defect` at
+    −47.94 ms, 144 of 144 clicks per cell;
+  - the same 48 kHz device pass: sample-rate 240 of 240 (maxima as on the 44.1 kHz device); recording alignment 10 of 10 at a
+    48 000 Hz context, multi-mic +1.167, and at a resampled 44 100 Hz context 10 of 10 on a repeat after a first run read 9
+    cells `investigate` 1–3 ms late in whole milliseconds, the take's skipped output latency moving in 1 ms steps for that run
+    alone (the recorder's code is unchanged in the range; not an SDK finding on this evidence, register "Device at 48 kHz");
+    loudness 28 of 28 at both rates; MIDI input 36 of 36 `aligned`;
+  - not run: the hidden-page `cover` row (a hand);
   - not run: the vendor (Chromium probe) rows, which are not part of an SDK upgrade.
 - **Tests:** `npm run typecheck` clean; `npx vitest run` 160 files, 2636 tests; `npm run build` and `npm ci` pass.
 - **Docs:** `documentation/` (the effects, MIDI, automation, devices-internals, boot and troubleshooting chapters), the category
