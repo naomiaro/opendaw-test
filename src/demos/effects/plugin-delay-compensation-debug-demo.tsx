@@ -2,12 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { UUID } from "@opendaw/lib-std";
 import { PPQN } from "@opendaw/lib-dsp";
+import type { EffectDeviceSchemaBox } from "@opendaw/lib-box";
 import { EffectFactories, type Project } from "@opendaw/studio-core";
 import {
   AudioFileBox,
   AudioRegionBox,
-  type CompressorDeviceBox,
-  type MaximizerDeviceBox,
   ValueEventCollectionBox,
 } from "@opendaw/studio-boxes";
 import { InstrumentFactories } from "@opendaw/studio-adapters";
@@ -18,6 +17,7 @@ import { BackLink } from "@/components/BackLink";
 import { TestStep, type TestStepRow } from "@/components/TestStep";
 import { DebugLinkBar } from "@/components/DebugLinkBar";
 import { initializeOpenDAW } from "@/lib/projectSetup";
+import { boolField, floatField } from "@/lib/deviceFields";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
 import { renderOfflineSlice } from "@/lib/offlineScan";
 import { firstOnsetIndex } from "@/lib/audit/clickHead";
@@ -145,28 +145,28 @@ const App: React.FC = () => {
   const measure = useCallback(async (scenario: Scenario, reference: Float32Array | null): Promise<Measurement> => {
     if (!project || !audioUnitRef.current) throw new Error("not ready");
     const effectsField = audioEffectsFieldOf(project, audioUnitRef.current);
-    let effectBox: CompressorDeviceBox | MaximizerDeviceBox | null = null;
+    let effectBox: EffectDeviceSchemaBox | null = null;
     if (scenario.device === "compressor") {
       effectBox = project.editing
         .modify(() => {
-          const box = project.api.insertEffect(effectsField, EffectFactories.AudioNamed.Compressor, 0) as CompressorDeviceBox;
-          box.threshold.setValue(0);
-          box.ratio.setValue(1);
-          box.knee.setValue(0);
-          box.inputgain.setValue(0);
-          box.makeup.setValue(0);
-          box.automakeup.setValue(false);
-          box.mix.setValue(1);
-          box.lookahead.setValue(scenario.lookahead);
+          const box = project.api.insertEffect(effectsField, EffectFactories.AudioNamed.Compressor, 0) as EffectDeviceSchemaBox;
+          floatField(box, "threshold").setValue(0);
+          floatField(box, "ratio").setValue(1);
+          floatField(box, "knee").setValue(0);
+          floatField(box, "inputgain").setValue(0);
+          floatField(box, "makeup").setValue(0);
+          boolField(box, "automakeup").setValue(false);
+          floatField(box, "mix").setValue(1);
+          boolField(box, "lookahead").setValue(scenario.lookahead);
           return box;
         })
         .unwrap("compressor");
     } else if (scenario.device === "maximizer") {
       effectBox = project.editing
         .modify(() => {
-          const box = project.api.insertEffect(effectsField, EffectFactories.AudioNamed.Maximizer, 0) as MaximizerDeviceBox;
-          box.threshold.setValue(0);
-          box.lookahead.setValue(scenario.lookahead);
+          const box = project.api.insertEffect(effectsField, EffectFactories.AudioNamed.Maximizer, 0) as EffectDeviceSchemaBox;
+          floatField(box, "threshold").setValue(0);
+          boolField(box, "lookahead").setValue(scenario.lookahead);
           return box;
         })
         .unwrap("maximizer");

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { ArpeggioDeviceBoxAdapter, GrooveShuffleBoxAdapter, ParameterFieldAdapters, VelocityDeviceBoxAdapter, type BoxAdaptersContext } from "@opendaw/studio-adapters";
+import { GrooveShuffleBoxAdapter, ParameterFieldAdapters, type BoxAdaptersContext } from "@opendaw/studio-adapters";
+import { floatField } from "@/lib/deviceFields";
+import { arpeggioRateFractions } from "@/lib/midiEffects/arpeggio";
+import { computeVelocity } from "@/lib/midiEffects/velocity";
 import { graphWithZeitgeist, midiEffectFixture, transact } from "@/lib/testing/boxGraphFixtures";
 import { READER_DEFAULTS, frequencyToPitch, readNotes } from "./midiEffectSemanticsReader";
 import {
@@ -18,9 +21,9 @@ describe("arpeggioRule", () => {
   const range = { from: 3840, to: 3840 + 7680 };
   const pitches = (notes: RuleNote[], count: number) => notes.map((n) => n.pitch).slice(0, count);
 
-  it("has the adapter's 17 rates as floor(3840 / d) × n", () => {
-    expect(ArpeggioDeviceBoxAdapter.RateFractions).toHaveLength(17);
-    expect(ARPEGGIO_RATE_PPQN).toEqual(ArpeggioDeviceBoxAdapter.RateFractions.map(([n, d]) => Math.floor(3840 / d) * n));
+  it("has the device's 17 rates as floor(3840 / d) × n", () => {
+    expect(arpeggioRateFractions()).toHaveLength(17);
+    expect(ARPEGGIO_RATE_PPQN).toEqual(arpeggioRateFractions().map(([n, d]) => Math.floor(3840 / d) * n));
   });
   it("walks a triad up over two octaves from the absolute grid index (3840 / 240 = 16), steps 120 pulses long", () => {
     // crate: step_index = index / repeat with index absolute; 16 % 3 = 1, (16 % 6) / 3 = 1 -> 64 + 12; then 79, 60, 64, 67, 72, 76
@@ -202,13 +205,26 @@ describe("questionsFor", () => {
 });
 
 describe("velocityRule", () => {
-  it("calls the adapter's computeVelocity with the absolute position and matches it exactly", () => {
+  const velocityDevice = (values: Record<string, number>) => {
     const { adapter, boxGraph, box } = midiEffectFixture("velocity");
-    if (!(adapter instanceof VelocityDeviceBoxAdapter) || !("magnetStrength" in box)) throw new Error("not a velocity fixture");
-    transact(boxGraph, () => { box.magnetStrength.setValue(1); box.magnetPosition.setValue(0.25); box.randomAmount.setValue(0.5); });
-    const out = velocityRule([{ position: 4080, duration: 120, pitch: 60, cent: 0, velocity: 0.6 }], (p, v) => adapter.computeVelocity(p, v));
-    expect(out[0].velocity).toBe(adapter.computeVelocity(4080, 0.6));
-    expect(out[0].velocity).not.toBe(adapter.computeVelocity(4081, 0.6));
+    transact(boxGraph, () => Object.entries(values).forEach(([name, value]) => floatField(box, name).setValue(value)));
+    return adapter.parameters;
+  };
+  it("passes each note's absolute position to computeVelocity, whose jitter is locked to that position", () => {
+    const parameters = velocityDevice({ magnetStrength: 1, magnetPosition: 0.25, randomAmount: 0.5 });
+    const out = velocityRule([{ position: 4080, duration: 120, pitch: 60, cent: 0, velocity: 0.6 }], (p, v) => computeVelocity(parameters, p, v));
+    expect(out[0].velocity).toBe(computeVelocity(parameters, 4080, 0.6));
+    expect(out[0].velocity).not.toBe(computeVelocity(parameters, 4081, 0.6));
+  });
+  it("computeVelocity follows the device's rule: a full magnet with no random lands on the magnet, mix 0 keeps the original, the sum clamps", () => {
+    expect(computeVelocity(velocityDevice({ magnetStrength: 1, magnetPosition: 0.25 }), 4080, 0.6)).toBeCloseTo(0.25, 6);
+    expect(computeVelocity(velocityDevice({ magnetStrength: 1, magnetPosition: 0.25, randomAmount: 1, mix: 0 }), 4080, 0.6)).toBeCloseTo(0.6, 6);
+    expect(computeVelocity(velocityDevice({ offset: 1 }), 4080, 0.6)).toBe(1);
+    expect(computeVelocity(velocityDevice({ offset: -1 }), 4080, 0.6)).toBe(0);
+    const jittered = velocityDevice({ randomAmount: 0.5 });
+    const values = [3840, 4080, 4320, 4560].map((position) => computeVelocity(jittered, position, 0.6));
+    expect(new Set(values).size).toBe(4);
+    values.forEach((value) => expect(Math.abs(value - 0.6)).toBeLessThanOrEqual(0.5 + 1e-6));
   });
 });
 

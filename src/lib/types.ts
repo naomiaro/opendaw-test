@@ -6,16 +6,6 @@ export type {
   AudioUnitBox,
   TrackBox,
   AudioRegionBox,
-  ReverbDeviceBox,
-  CompressorDeviceBox,
-  DelayDeviceBox,
-  CrusherDeviceBox,
-  StereoToolDeviceBox,
-  RevampDeviceBox,
-  FoldDeviceBox,
-  DattorroReverbDeviceBox,
-  TidalDeviceBox,
-  MaximizerDeviceBox,
   AudioBusBox,
 } from "@opendaw/studio-boxes";
 

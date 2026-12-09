@@ -4,13 +4,14 @@ import "@radix-ui/themes/styles.css";
 import { Theme, Container, Text, Flex, Button, Card, Callout, Code } from "@radix-ui/themes";
 import { InfoCircledIcon } from "@radix-ui/react-icons";
 import { Project, EffectFactories } from "@opendaw/studio-core";
-import { AudioUnitBox, ReverbDeviceBox, TrackBox, ValueRegionBox } from "@opendaw/studio-boxes";
+import { AudioUnitBox, TrackBox, ValueRegionBox } from "@opendaw/studio-boxes";
 import type { ppqn } from "@opendaw/lib-dsp";
-import type { Field } from "@opendaw/lib-box";
+import type { EffectDeviceSchemaBox, Field } from "@opendaw/lib-box";
 import type { Pointers } from "@opendaw/studio-enums";
 import { UUID } from "@opendaw/lib-std";
 import { ValueRegionBoxAdapter, TrackBoxAdapter } from "@opendaw/studio-adapters";
 import { getAllRegions, audioEffectsFieldOf } from "@/lib/adapterUtils";
+import { floatField } from "@/lib/deviceFields";
 import { GitHubCorner } from "@/components/GitHubCorner";
 import { MoisesLogo } from "@/components/MoisesLogo";
 import { AudioAttribution } from "@/components/AudioAttribution";
@@ -284,7 +285,7 @@ const App: React.FC = () => {
   // Store track boxes for automation tracks
   const automationTrackBoxesRef = useRef<TrackBox[]>([]);
   const audioUnitBoxRef = useRef<AudioUnitBox | null>(null);
-  const reverbDeviceBoxRef = useRef<ReverbDeviceBox | null>(null);
+  const reverbDeviceBoxRef = useRef<EffectDeviceSchemaBox | null>(null);
 
   const { currentPosition: playheadPosition, isPlaying } = usePlaybackPosition(project);
 
@@ -351,15 +352,15 @@ const App: React.FC = () => {
         // (chain field via the adapter layer, resolved outside the transaction)
         setStatus("Setting up automation tracks...");
         const reverbField = audioEffectsFieldOf(newProject, audioUnitBox);
-        const reverbBox: ReverbDeviceBox = newProject.editing
+        const reverbBox: EffectDeviceSchemaBox = newProject.editing
           .modify(() => {
-            const box = newProject.api.insertEffect(reverbField, EffectFactories.Reverb) as ReverbDeviceBox;
+            const box = newProject.api.insertEffect(reverbField, EffectFactories.Reverb) as EffectDeviceSchemaBox;
             // Large hall: long decay, low damping, noticeable wet level
-            box.decay.setValue(0.85);     // long tail (0-1)
-            box.preDelay.setValue(0.03);  // 30ms pre-delay
-            box.damp.setValue(0.3);       // low damping = brighter
-            box.wet.setValue(-6);         // -6 dB wet (loud enough to hear)
-            box.dry.setValue(0);          // 0 dB dry
+            floatField(box, "decay").setValue(0.85);     // long tail (0-1)
+            floatField(box, "preDelay").setValue(0.03);  // 30ms pre-delay
+            floatField(box, "damp").setValue(0.3);       // low damping = brighter
+            floatField(box, "wet").setValue(-6);         // -6 dB wet (loud enough to hear)
+            floatField(box, "dry").setValue(0);          // 0 dB dry
             return box;
           })
           .unwrap("Failed to create Reverb effect");
@@ -369,7 +370,7 @@ const App: React.FC = () => {
         // include MIDIControl/Modulation, so narrow to the Automation-typed Field the API takes
         // (same cast the SDK uses internally, e.g. AutomatableParameterFieldAdapter.modulationTarget).
         const automationTargets = [
-          audioUnitBox.volume, audioUnitBox.panning, reverbBox.wet,
+          audioUnitBox.volume, audioUnitBox.panning, floatField(reverbBox, "wet"),
         ] as unknown as Field<Pointers.Automation>[];
 
         const trackBoxes: TrackBox[] = [];

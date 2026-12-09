@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PPQN } from "@opendaw/lib-dsp";
+import { NanoFields } from "@opendaw/studio-adapters";
 import { samplerFixture } from "@/lib/testing/boxGraphFixtures";
 import {
   applyPlayModeSettings, DEFAULT_SETTINGS, instrumentOffsetFrames, judgePlayModeRow, MONO_FADE_BAND_MS, MONO_FADE_MS, noteOnsetFrame,
@@ -74,15 +75,15 @@ describe("applyPlayModeSettings", () => {
   it("writes every field the row names", () => {
     const { box, project } = samplerFixture();
     project.editing.modify(() => applyPlayModeSettings(box, { polyphone: false, oneShot: true, fixedPitch: true, loop: true, octave: 1, panning: -0.5 }));
-    expect(box.polyphone.getValue()).toBe(false);
-    expect(box.oneShot.getValue()).toBe(true);
-    expect(box.fixedPitch.getValue()).toBe(true);
-    expect(box.loop.getValue()).toBe(true);
-    expect(box.octave.getValue()).toBe(1);
-    expect(box.panning.getValue()).toBeCloseTo(-0.5, 6);
+    expect(NanoFields.of(box).polyphone.getValue()).toBe(false);
+    expect(NanoFields.of(box).oneShot.getValue()).toBe(true);
+    expect(NanoFields.of(box).fixedPitch.getValue()).toBe(true);
+    expect(NanoFields.of(box).loop.getValue()).toBe(true);
+    expect(NanoFields.of(box).octave.getValue()).toBe(1);
+    expect(NanoFields.of(box).panning.getValue()).toBeCloseTo(-0.5, 6);
     project.editing.modify(() => applyPlayModeSettings(box, DEFAULT_SETTINGS));
-    expect(box.polyphone.getValue()).toBe(true);
-    expect(box.panning.getValue()).toBe(0);
+    expect(NanoFields.of(box).polyphone.getValue()).toBe(true);
+    expect(NanoFields.of(box).panning.getValue()).toBe(0);
   });
 });
 

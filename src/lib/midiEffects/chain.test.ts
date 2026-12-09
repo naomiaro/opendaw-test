@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { Option, UUID } from "@opendaw/lib-std";
+import { Option } from "@opendaw/lib-std";
 import { BoxEditing } from "@opendaw/lib-box";
-import { ArpeggioDeviceBox, NoteFilterDeviceBox, PitchDeviceBox, VelocityDeviceBox, type AudioUnitBox } from "@opendaw/studio-boxes";
-import { AudioUnitFactory, ProjectSkeleton } from "@opendaw/studio-adapters";
+import type { AudioUnitBox } from "@opendaw/studio-boxes";
+import { AudioUnitFactory, PluginDevices, ProjectSkeleton } from "@opendaw/studio-adapters";
 import { AudioUnitType } from "@opendaw/studio-enums";
 import type { EffectBox, EffectFactory, Project } from "@opendaw/studio-core";
 import { graphWithZeitgeist, transact } from "@/lib/testing/boxGraphFixtures";
@@ -17,15 +17,8 @@ function threeDevices(): { unit: AudioUnitBox; boxes: EffectBox[]; editing: BoxE
   const { boxGraph } = skeleton;
   return transact(boxGraph, () => {
     const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
-    const at = (index: number) => (box: { index: { setValue(v: number): void }; host: { refer(target: unknown): void } }) => {
-      box.index.setValue(index);
-      box.host.refer(unit.midiEffects);
-    };
-    const boxes: EffectBox[] = [
-      PitchDeviceBox.create(boxGraph, UUID.generate(), at(0)),
-      VelocityDeviceBox.create(boxGraph, UUID.generate(), at(1)),
-      ArpeggioDeviceBox.create(boxGraph, UUID.generate(), at(2)),
-    ];
+    const at = (boxType: string, index: number) => PluginDevices.createStockEffect(boxGraph, boxType, unit.midiEffects, index, boxType, {});
+    const boxes: EffectBox[] = [at("PitchDeviceBox", 0), at("VelocityDeviceBox", 1), at("ArpeggioDeviceBox", 2)];
     return { unit, boxes, editing: new BoxEditing(boxGraph) };
   });
 }
@@ -100,7 +93,7 @@ describe("reconcileChain", () => {
     const { boxGraph } = skeleton;
     const unit = transact(boxGraph, () => AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None));
     const editing = new BoxEditing(boxGraph);
-    const classes = { Arpeggio: ArpeggioDeviceBox, NoteFilter: NoteFilterDeviceBox, Pitch: PitchDeviceBox, Velocity: VelocityDeviceBox } as const;
+    const classes = { Arpeggio: "ArpeggioDeviceBox", NoteFilter: "NoteFilterDeviceBox", Pitch: "PitchDeviceBox", Velocity: "VelocityDeviceBox" } as const;
     const factoryFor = (key: keyof typeof classes): EffectFactory =>
       ({ type: "midi", create: () => { throw new Error("unused"); }, boxName: key } as unknown as EffectFactory & { boxName: string });
     const factories = { Arpeggio: factoryFor("Arpeggio"), NoteFilter: factoryFor("NoteFilter"), Pitch: factoryFor("Pitch"), Velocity: factoryFor("Velocity"), Zeitgeist: factoryFor("Arpeggio") };
@@ -108,10 +101,7 @@ describe("reconcileChain", () => {
       insertEffect: (field: MidiEffectsField, factory: EffectFactory): EffectBox => {
         const key = (factory as unknown as { boxName: keyof typeof classes }).boxName;
         const index = chainBoxes(field).length;
-        return classes[key].create(boxGraph, UUID.generate(), (box) => {
-          box.index.setValue(index);
-          box.host.refer(field);
-        });
+        return PluginDevices.createStockEffect(boxGraph, classes[key], field, index, key, {});
       },
     } as unknown as Project["api"];
     return { unit, project: { editing, api }, factories };

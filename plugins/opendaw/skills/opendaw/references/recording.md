@@ -24,13 +24,13 @@ Wait for the saved take · Live peaks · Unstored recordings · Hidden pages and
   `captureBox.leftInputs` / `rightInputs`: bit n set = input channel n (0-based, so bit 0 is input 1) feeds that side;
   a mono mapping has `rightInputs` 0, and 0 on both sides means "follow `requestChannels`" (upstream:
   packages/studio/core/src/io/ChannelMapping.ts, packages/studio/forge-boxes/src/schema/std/CaptureBox.ts at the
-  0.0.192 tag).
+  0.1.1 tag).
 - An empty `deviceId` means the default input. A device that is gone (unplugged, swapped) falls back to the default
   input with a console warning instead of failing (upstream: packages/studio/core/src/io/browser/BrowserAudioInput.ts).
 - The SDK opens the input with `echoCancellation`, `noiseSuppression` and `autoGainControl` off.
 - `captureBox.recordMode` (`"normal" | "replace" | "punch"`, on `CaptureAudioBox` and `CaptureMidiBox`) is in the
   schema, but nothing in the SDK or the engine reads it: do not build on it (upstream: no reader in packages/studio or
-  crates at the 0.0.192 tag).
+  crates at the 0.1.1 tag).
 - `AudioDevices` (studio-core) lists INPUTS only: `await AudioDevices.requestPermission()`, `await
   AudioDevices.updateInputList()`, then `AudioDevices.inputs`. Outputs come from
   `navigator.mediaDevices.enumerateDevices()` filtered on `kind === "audiooutput"` and a non-empty `deviceId`.
@@ -57,7 +57,7 @@ const addTape = (project: Project, deviceId: string): CaptureAudio => {
 
 - `capture.armed` is a runtime `MutableObservableValue<boolean>`, not a box field: `capture.armed.setValue(true)`,
   outside any transaction. (It is mirrored into `captureBox.armed` only when `ProjectEnv.storeArmed` is true and the
-  project is not in a live room; upstream: packages/studio/core/src/capture/Capture.ts at the 0.0.192 tag.)
+  project is not in a live room; upstream: packages/studio/core/src/capture/Capture.ts at the 0.1.1 tag.)
   Arming opens the input stream; disarming closes it.
 - `project.captureDevices.setArm(capture, exclusive)` is a TOGGLE: it arms an unarmed capture and DISARMS an armed one;
   `exclusive` only disarms the others when the toggle lands on armed. It ignores frozen units. Use `armed.setValue`
@@ -73,7 +73,7 @@ const addTape = (project: Project, deviceId: string): CaptureAudio => {
   `await capture.setMonitorOutputDevice(Option.wrap(id))` routes the monitor to another output: the monitor chain
   feeds a `MediaStreamAudioDestinationNode` whose stream an `HTMLAudioElement` plays through `setSinkId` (Chromium
   only), so the monitor leaves the context's own clock and output; `Option.None` returns it to
-  `audioContext.destination` (upstream: packages/studio/core/src/io/browser/BrowserMonitor.ts at the 0.0.192 tag).
+  `audioContext.destination` (upstream: packages/studio/core/src/io/browser/BrowserMonitor.ts at the 0.1.1 tag).
 - Monitoring taps the input AFTER the channel mapping and BEFORE the record gain, mixed to the capture's channel count,
   so a mono request is heard mono in both modes.
 - `monitorPan` is the channel strip's balance law, not an equal-power pan: left gain `1 − max(pan, 0)`, right gain
@@ -82,11 +82,11 @@ const addTape = (project: Project, deviceId: string): CaptureAudio => {
   writing its `pan` bypasses the balance.
 - `"effects"` routes the input through the unit's chain in the engine and back. Each source takes two of the engine's
   16 monitoring channels, and a mono input goes into both of them, so the strip's stereo output (its pan included)
-  returns (upstream: packages/studio/core/src/MonitoringRouter.ts at the 0.0.192 tag); eight sources at most; a ninth gets no effects monitoring (console warning). The sources
+  returns (upstream: packages/studio/core/src/MonitoringRouter.ts at the 0.1.1 tag); eight sources at most; a ninth gets no effects monitoring (console warning). The sources
   survive an engine worklet restart (`engine.releaseWorklet()` + `project.startAudioWorklet()`; measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-23-fx-monitor-lost-on-engine-restart/note.md).
 - The source node also feeds a zero-gain node connected to `audioContext.destination`, so the input is pulled even
-  with monitoring off (upstream: packages/studio/core/src/io/browser/BrowserAudioInput.ts at the 0.0.192 tag).
+  with monitoring off (upstream: packages/studio/core/src/io/browser/BrowserAudioInput.ts at the 0.1.1 tag).
 - The SDK rebuilds the input's source node 250 ms after another stream opens or closes, the device list changes or the
   context resumes (deferred while a take records from it). An `AudioNode` you tapped from the chain
   (`capture.outputNode`, `Option<AudioNode>`) can therefore be replaced without a re-arm: use
@@ -113,7 +113,7 @@ const arm = async (capture: CaptureAudio) => {
 - Only an `Errors.Warning` reaches the notifier: `RecordingSession.start` turns any non-abort preparation failure
   into one. An abort (the user declining the missing-`outputLatency` question) is dropped silently. A start while
   `engine.transportLocked` is true is ignored like a start while recording (upstream:
-  packages/studio/core/src/project/Project.ts and packages/studio/core/src/capture/RecordingSession.ts at the 0.0.192
+  packages/studio/core/src/project/Project.ts and packages/studio/core/src/capture/RecordingSession.ts at the 0.1.1
   tag).
 - With ZERO armed captures the engine still enters recording, stamps `engine.recordingStart`, and records nothing.
 - Only one recording per project (`project.recordingSession`); a second `startRecording` while recording is ignored.
@@ -145,7 +145,7 @@ const subs = [ // terminate all of them on teardown
 The engine observables (`isRecording`, `isPlaying`, `isCountingIn`, `countInBeatsRemaining`, `position`) refresh once
 per animation frame, with the FIRST quantum the engine wrote after the previous read: the engine writes its state
 only into a consumed slot, so a reading is never older than a frame but not the latest quantum either (upstream:
-packages/lib/std/src/sync-stream.ts, packages/studio/core/src/EngineWorklet.ts at the 0.0.192 tag). The recorders themselves do not wait for frames: `engine.subscribeTransportAnchors` reports every
+packages/lib/std/src/sync-stream.ts, packages/studio/core/src/EngineWorklet.ts at the 0.1.1 tag). The recorders themselves do not wait for frames: `engine.subscribeTransportAnchors` reports every
 `"start"`, `"jump"` (loop wrap, seek) and `"stop"` as `{kind, contextTime, position, recording}` in context time, as
 rendered. `engine.recordingStart` is an `ObservableOption<{contextTime, position}>` stamped at the END of the first
 recording quantum; `engine.recordingStop` is an `Option<{contextTime}>` (.d.ts:
@@ -168,7 +168,7 @@ recording quantum; `engine.recordingStop` is an `Option<{contextTime}>` (.d.ts:
 - The first take's file and region are made once BOTH `engine.recordingStart` and the recording worklet's
   first-quantum time are in (checked on `recordingStart`, on every transport anchor and on every `engine.position`
   update while recording). Neither is estimated: a recording whose engine never reports a start makes no take
-  (upstream: packages/studio/core/src/capture/RecordAudio.ts at the 0.0.192 tag).
+  (upstream: packages/studio/core/src/capture/RecordAudio.ts at the 0.1.1 tag).
 - The first take's region appears as soon as `recordingStart` arrives and grows every frame; it runs from the start
   position to the first wrap (recording may start before the loop), later takes span the loop. A recording stopped
   before the first wrap is one take. A take of zero or negative length is deleted.
@@ -214,13 +214,13 @@ project.startRecording(true);
   the last non-zero one. The region's `position` is an integer: take 1 sits at `floor(start position)` and the
   dropped pulse fraction (in seconds) comes off its `waveformOffset`. If that leaves the offset negative (the first
   captured frame postdates the start), the take starts at the first whole pulse the audio covers instead (upstream:
-  packages/studio/core/src/capture/RecordAudio.ts at the 0.0.192 tag).
+  packages/studio/core/src/capture/RecordAudio.ts at the 0.1.1 tag).
 - Input latency (seconds): `captureBox.inputLatency` per capture, defaulting to `InputLatency.Inherit` (−2; any
   value ≤ −2 inherits), which uses the preference `settings.recording.inputLatency` (default 0, ≥ −1).
   `InputLatency.EqualsOutput` (−1) means "equal to the output latency"; any other negative resolves to 0.
   `InputLatency.resolve(local, preference, outputLatency)` gives the result (.d.ts:
   @opendaw/studio-core/dist/capture/InputLatency.d.ts; upstream: packages/studio/core/src/capture/InputLatency.ts at
-  the 0.0.192 tag).
+  the 0.1.1 tag).
 - A browser without `AudioContext.outputLatency` asks through `RuntimeNotifier.approve` before each recording;
   without a notifier installed the default answer is yes (see setup.md).
 - Measured round trip: `capture.measureRoundTrip()` plays three noise bursts and finds them in the input. It rejects
@@ -229,7 +229,7 @@ project.startRecording(true);
   `{store: false}` and call `capture.storeRoundTrip(result)` to store only on the user's acceptance; it stores only
   the LAST measured result and only an `"ok"` one, returning `false` otherwise. One measurement runs at a time per
   page: the same input asking again shares the running one, another input is rejected; a measurement gives up after
-  30 s (upstream: packages/studio/core/src/io/browser/BrowserRoundTrips.ts at the 0.0.192 tag).
+  30 s (upstream: packages/studio/core/src/io/browser/BrowserRoundTrips.ts at the 0.1.1 tag).
 - A stored entry is keyed by output device NAME + input label + sample rate, kept in `localStorage`
   (`"opendaw:round-trips"`), shared by every page of the origin. While one matches and the capture's
   `inputLatency` is Inherit, takes use the entry as the output latency and 0 as the input latency — the

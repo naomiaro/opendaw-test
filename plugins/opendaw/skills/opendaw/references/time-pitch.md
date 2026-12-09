@@ -82,7 +82,7 @@ with default markers.
 The NoStretch baseline by hand (an A/B check that an artifact belongs to a stretch mode): in one transaction
 `region.playMode.defer()`, `timeBase` to `TimeBase.Seconds`, and `duration` / `loopDuration` in SECONDS (the
 audible length); then delete the old play-mode box if nothing else points at it. `AudioContentModifier.toNotStretched`
-does the same and also moves a non-zero loop offset (through the warp map) into `waveformOffset` (upstream: packages/studio/core/src/project/audio/AudioContentModifier.ts at the 0.0.192 tag).
+does the same and also moves a non-zero loop offset (through the warp map) into `waveformOffset` (upstream: packages/studio/core/src/project/audio/AudioContentModifier.ts at the 0.1.1 tag).
 
 A swap does not move `engine.position` (only `play`, `stop`, `setPosition` do). A swap mid-playback can be
 heard as a restart because the new granular voice starts at the enclosing transient segment's onset. Do not
@@ -99,7 +99,7 @@ the region's content start), `seconds` (position in the file). Read through `ada
   (`WarpMarkerGuard`, installed by every `Project`). Equal positions mid-transaction are fine, so shifting
   many markers needs no ordering (upstream: packages/studio/core/src/project/audio/WarpMarkerGuard.ts).
   Loading a project drops duplicate-position markers on all three play-mode boxes, Signalsmith included
-  (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.0.192 tag).
+  (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.1.1 tag).
 - Outside `[first.position, last.position)` the engine plays SILENCE — no extrapolation (varispeed releases
   its voice with the 20 ms fade; granular and Signalsmith stop rendering). Add a lead-in anchor at or before
   the content start and an outro anchor after the last audible beat; the range is half-open, so the last
@@ -133,7 +133,7 @@ region: it plays as NoStretch, bit-identical, with `playbackRate` ignored — no
 https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-08-skill-claims/note.md, row
 `timestretch-no-transients`; upstream crate: crates/engine/src/audio_region_player.rs, the `transients.len() >= 2` branch).
 Detect with `Workers.Transients.detect(audioData): Promise<number[]>` (`@opendaw/studio-core`, worker,
-needs `Workers.install` first) or `TransientDetector.detect(audioData): number[]` (`@opendaw/lib-dsp`, main
+needs `SdkAssets.install()` first, setup.md) or `TransientDetector.detect(audioData): number[]` (`@opendaw/lib-dsp`, main
 thread). Check the count yourself: detection can return fewer than two.
 
 ```ts
@@ -205,7 +205,7 @@ and write tempo events from the beat map.
 - `waveformOffset` trims the file's lead-in without touching `loopOffset`.
 - `timelineBox.loopArea` is PPQN, so a loop end stays musically aligned under a rigid and a conformed map
   alike. Its default `to` is 15360 (`PPQN.fromSignature(4, 1)`, four bars of 4/4; upstream:
-  packages/studio/forge-boxes/src/schema/std/timeline/TimelineBox.ts at the 0.0.192 tag): set it from the
+  packages/studio/forge-boxes/src/schema/std/timeline/TimelineBox.ts at the 0.1.1 tag): set it from the
   conformed map in setup AND in every transaction that changes the timeline length (the warped end in ticks
   is not the raw end in seconds).
 

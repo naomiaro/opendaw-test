@@ -5,9 +5,10 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Option } from "@opendaw/lib-std";
 import { Theme } from "@radix-ui/themes";
-import type { NanoDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { NanoFields } from "@opendaw/studio-adapters";
 import { samplerFixture, type SamplerFixture } from "@/lib/testing/boxGraphFixtures";
 import { applyParams } from "./nanoContent";
+import { nanoParameters, type NanoDevice } from "./nanoDevice";
 import { NANO_PRESETS, type NanoParams } from "./nanoPresets";
 import { NanoWaveform, type NanoWaveformProps } from "./NanoWaveform";
 
@@ -36,12 +37,22 @@ class FakeStream {
 }
 
 /** Stand in for a loaded sample: the fixture's sampler has none attached */
-function withSample(adapter: NanoDeviceBoxAdapter, numberOfFrames: number): void {
+function withSample(nano: NanoDevice, numberOfFrames: number): void {
   const file = { data: Option.wrap({ numberOfFrames }), peaks: Option.None };
-  adapter.file = (() => Option.wrap(file)) as unknown as NanoDeviceBoxAdapter["file"];
+  nano.file = (() => Option.wrap(file)) as unknown as NanoDevice["file"];
+}
+
+/** The fixture's sampler as the waveform reads it, without a BoxAdapters registry: no sample until a test gives one */
+function nanoOf({ box, adapter }: SamplerFixture): NanoDevice {
+  const fileField = NanoFields.of(box).file;
+  return {
+    box, fileField, labelField: adapter.labelField, positionsAddress: box.address,
+    namedParameter: nanoParameters(adapter), file: () => Option.None,
+  };
 }
 
 interface Mounted extends SamplerFixture {
+  readonly nano: NanoDevice;
   readonly stream: FakeStream;
   readonly wave: HTMLElement;
   readonly container: HTMLElement;
@@ -56,17 +67,18 @@ afterEach(() => {
 
 function mount(params: Partial<NanoParams> = {}, options: { sample?: boolean; lfo?: boolean } = {}): Mounted {
   const fixture = samplerFixture();
-  if (options.sample !== false) withSample(fixture.adapter, FRAMES);
+  const nano = nanoOf(fixture);
+  if (options.sample !== false) withSample(nano, FRAMES);
   fixture.project.editing.modify(() =>
-    applyParams(fixture.adapter, { ...NANO_PRESETS.pad.params, ...params })
+    applyParams(nano.namedParameter, { ...NANO_PRESETS.pad.params, ...params })
   );
   const stream = new FakeStream();
   const project = { editing: fixture.project.editing, liveStreamReceiver: stream } as unknown as NanoWaveformProps["project"];
   const ui = (lfo: boolean) => (
     <Theme>
       <NanoWaveform
-        project={project} adapter={fixture.adapter} sampleSeconds={2} peaksVersion={0}
-        ghostParameter={lfo ? fixture.adapter.namedParameter.sampleStart : null}
+        project={project} adapter={nano} sampleSeconds={2} peaksVersion={0}
+        ghostParameter={lfo ? nano.namedParameter.sampleStart : null}
       />
     </Theme>
   );
@@ -74,7 +86,7 @@ function mount(params: Partial<NanoParams> = {}, options: { sample?: boolean; lf
   const wave = container.querySelector(".nn-wave") as HTMLElement;
   layOut(wave, { left: 100, top: 0, width: WIDTH, height: 180 });
   return {
-    ...fixture, stream, wave, container, unmount,
+    ...fixture, nano, stream, wave, container, unmount,
     setLfo: on => rerender(ui(on)),
     marker: name => screen.getByRole("slider", { name }),
   };
@@ -110,13 +122,13 @@ describe("NanoWaveform markers", () => {
     const { marker, box } = mount({ sampleStart: 0.5, loopStart: 0.25 });
 
     expect(at(marker("Loop start marker"))).toBeCloseTo(50, 4);
-    expect(box.loopStart.getValue()).toBeCloseTo(0.25, 6);
+    expect(NanoFields.of(box).loopStart.getValue()).toBeCloseTo(0.25, 6);
   });
 
   it("follows a change made elsewhere", () => {
     const { marker, box, project } = mount();
 
-    act(() => project.editing.modify(() => box.sampleEnd.setValue(0.6)));
+    act(() => project.editing.modify(() => NanoFields.of(box).sampleEnd.setValue(0.6)));
 
     expect(at(marker("Region end marker"))).toBeCloseTo(60, 4);
   });
@@ -129,10 +141,10 @@ describe("NanoWaveform keyboard", () => {
     marker("Region end marker").focus();
 
     await user.keyboard("{ArrowLeft}{ArrowLeft}{ArrowLeft}");
-    expect(box.sampleEnd.getValue()).toBeCloseTo(0.97, 6);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBeCloseTo(0.97, 6);
 
     await user.keyboard("{Shift>}{ArrowLeft}{/Shift}");
-    expect(box.sampleEnd.getValue()).toBeCloseTo(0.969, 6);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBeCloseTo(0.969, 6);
   });
 
   it("moves a loop marker that is drawn at the region's edge on the first key press", async () => {
@@ -142,7 +154,7 @@ describe("NanoWaveform keyboard", () => {
 
     await user.keyboard("{ArrowRight}");
 
-    expect(box.loopStart.getValue()).toBeCloseTo(0.51, 6);
+    expect(NanoFields.of(box).loopStart.getValue()).toBeCloseTo(0.51, 6);
     expect(at(marker("Loop start marker"))).toBeCloseTo(51, 4);
   });
 
@@ -154,8 +166,8 @@ describe("NanoWaveform keyboard", () => {
     marker("Loop end marker").focus();
     await user.keyboard("{End}");
 
-    expect(box.loopStart.getValue()).toBeCloseTo(0.2, 6);
-    expect(box.loopEnd.getValue()).toBeCloseTo(0.8, 6);
+    expect(NanoFields.of(box).loopStart.getValue()).toBeCloseTo(0.2, 6);
+    expect(NanoFields.of(box).loopEnd.getValue()).toBeCloseTo(0.8, 6);
   });
 
   it("makes each key press its own undo step", async () => {
@@ -163,11 +175,11 @@ describe("NanoWaveform keyboard", () => {
     const { marker, box, project } = mount();
     marker("Region end marker").focus();
     await user.keyboard("{ArrowLeft}{ArrowLeft}");
-    expect(box.sampleEnd.getValue()).toBeCloseTo(0.98, 6);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBeCloseTo(0.98, 6);
 
     act(() => project.editing.undo());
 
-    expect(box.sampleEnd.getValue()).toBeCloseTo(0.99, 6);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBeCloseTo(0.99, 6);
   });
 
   it("moves focus on with Tab, as any control does", async () => {
@@ -209,7 +221,7 @@ describe("NanoWaveform keyboard", () => {
 
     await user.keyboard("a{Enter}{ArrowUp}");
 
-    expect(box.sampleStart.getValue()).toBe(0);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBe(0);
   });
 });
 
@@ -219,7 +231,7 @@ describe("NanoWaveform dragging", () => {
 
     drag(marker("Region start marker"), 0, 150, 300);
 
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.3, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.3, 6);
     expect(at(marker("Region start marker"))).toBeCloseTo(30, 4);
   });
 
@@ -228,8 +240,8 @@ describe("NanoWaveform dragging", () => {
 
     drag(marker("Region start marker"), 0, 400, 800);
 
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.8, 6);
-    expect(box.sampleEnd.getValue()).toBeCloseTo(0.5, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.8, 6);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBeCloseTo(0.5, 6);
     expect(screen.getByRole("img").getAttribute("aria-label")).toContain("played backwards");
   });
 
@@ -237,10 +249,10 @@ describe("NanoWaveform dragging", () => {
     const { marker, box } = mount({ sampleStart: 0.4, sampleEnd: 0.6, loop: false });
 
     drag(marker("Region end marker"), 600, 900, 1400);
-    expect(box.sampleEnd.getValue()).toBe(1);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBe(1);
 
     drag(marker("Region start marker"), 400, 100, -300);
-    expect(box.sampleStart.getValue()).toBe(0);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBe(0);
   });
 
   it("keeps a loop marker inside the region", () => {
@@ -248,19 +260,19 @@ describe("NanoWaveform dragging", () => {
 
     drag(marker("Loop end marker"), 600, 750, 950);
 
-    expect(box.loopEnd.getValue()).toBeCloseTo(0.8, 6);
+    expect(NanoFields.of(box).loopEnd.getValue()).toBeCloseTo(0.8, 6);
   });
 
   it("makes one undo step of a whole drag", () => {
     const { marker, box, project } = mount();
-    project.editing.modify(() => box.sampleEnd.setValue(0.9));
+    project.editing.modify(() => NanoFields.of(box).sampleEnd.setValue(0.9));
 
     drag(marker("Region start marker"), 0, 100, 200, 300, 400);
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.4, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.4, 6);
 
     act(() => project.editing.undo());
-    expect(box.sampleStart.getValue()).toBe(0);
-    expect(box.sampleEnd.getValue()).toBeCloseTo(0.9, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBe(0);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBeCloseTo(0.9, 6);
   });
 
   it("makes a second drag a second undo step", () => {
@@ -270,7 +282,7 @@ describe("NanoWaveform dragging", () => {
     drag(marker("Region start marker"), 200, 300, 400);
 
     act(() => project.editing.undo());
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.2, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.2, 6);
   });
 
   it("ends the drag when the pointer is released", () => {
@@ -282,7 +294,7 @@ describe("NanoWaveform dragging", () => {
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 300 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 700 });
 
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.2, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.2, 6);
   });
 
   // Without capture a fast drag leaves the 24 px handle and stops.
@@ -302,13 +314,13 @@ describe("NanoWaveform dragging", () => {
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 100, button: 2 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 400 });
 
-    expect(box.sampleStart.getValue()).toBe(0);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBe(0);
     expect(handle.hasPointerCapture(1)).toBe(false);
   });
 
   it("leaves no undo step behind for a press and release that did not move", () => {
     const { marker, box, project } = mount();
-    project.editing.modify(() => box.sampleEnd.setValue(0.9));
+    project.editing.modify(() => NanoFields.of(box).sampleEnd.setValue(0.9));
     const handle = marker("Region start marker");
 
     fireEvent.pointerDown(handle, { pointerId: 1, clientX: 100 });
@@ -316,7 +328,7 @@ describe("NanoWaveform dragging", () => {
     fireEvent.pointerUp(handle, { pointerId: 1, clientX: 100 });
 
     act(() => project.editing.undo());
-    expect(box.sampleEnd.getValue()).toBe(1);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBe(1);
   });
 
   // A drag belongs to the pointer that started it, until that pointer lets go.
@@ -331,8 +343,8 @@ describe("NanoWaveform dragging", () => {
     fireEvent.pointerMove(end, { pointerId: 2, clientX: 900 });
     fireEvent.pointerMove(start, { pointerId: 1, clientX: 500 });
 
-    expect(box.sampleEnd.getValue()).toBe(1);
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.4, 6);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBe(1);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.4, 6);
   });
 
   it("does not end a drag when a second pointer is released", () => {
@@ -344,7 +356,7 @@ describe("NanoWaveform dragging", () => {
     fireEvent.pointerUp(handle, { pointerId: 2, clientX: 300 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 500 });
 
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.4, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.4, 6);
   });
 
   // The loop markers go away with the loop. The drag must go with them, or the
@@ -354,13 +366,13 @@ describe("NanoWaveform dragging", () => {
     const loopStart = marker("Loop start marker");
     fireEvent.pointerDown(loopStart, { pointerId: 1, clientX: 400 });
     fireEvent.pointerMove(loopStart, { pointerId: 1, clientX: 500 });
-    expect(box.loopStart.getValue()).toBeCloseTo(0.4, 6);
+    expect(NanoFields.of(box).loopStart.getValue()).toBeCloseTo(0.4, 6);
 
-    act(() => project.editing.modify(() => box.loop.setValue(false)));
+    act(() => project.editing.modify(() => NanoFields.of(box).loop.setValue(false)));
     fireEvent.pointerMove(marker("Region start marker"), { pointerId: 1, clientX: 800 });
 
-    expect(box.loopStart.getValue()).toBeCloseTo(0.4, 6);
-    expect(box.sampleStart.getValue()).toBe(0);
+    expect(NanoFields.of(box).loopStart.getValue()).toBeCloseTo(0.4, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBe(0);
   });
 
   // With the pointer captured every event goes to the first marker anyway. If
@@ -373,8 +385,8 @@ describe("NanoWaveform dragging", () => {
 
     fireEvent.pointerMove(marker("Region end marker"), { pointerId: 1, clientX: 600 });
 
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.5, 6);
-    expect(box.sampleEnd.getValue()).toBe(1);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.5, 6);
+    expect(NanoFields.of(box).sampleEnd.getValue()).toBe(1);
   });
 
   it("ignores a pointer that moves without having pressed", () => {
@@ -382,7 +394,7 @@ describe("NanoWaveform dragging", () => {
 
     fireEvent.pointerMove(marker("Region start marker"), { pointerId: 1, clientX: 600 });
 
-    expect(box.sampleStart.getValue()).toBe(0);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBe(0);
   });
 
   it("ignores a second pointer while one is dragging", () => {
@@ -393,7 +405,7 @@ describe("NanoWaveform dragging", () => {
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 300 });
     fireEvent.pointerMove(handle, { pointerId: 2, clientX: 900 });
 
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.2, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.2, 6);
   });
 
   it.each(["pointerCancel", "lostPointerCapture"] as const)("ends the drag on %s", ending => {
@@ -405,7 +417,7 @@ describe("NanoWaveform dragging", () => {
     fireEvent[ending](handle, { pointerId: 1 });
     fireEvent.pointerMove(handle, { pointerId: 1, clientX: 700 });
 
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.2, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.2, 6);
   });
 });
 
@@ -501,7 +513,7 @@ describe("NanoWaveform read heads", () => {
     show();
     mounted.stream.send(24000, -1);
     expect(overlay().dataset.playheads).toBe("1");
-    mounted.adapter.file = (() => Option.None) as unknown as NanoDeviceBoxAdapter["file"];
+    mounted.nano.file = (() => Option.None) as unknown as NanoDevice["file"];
     calls.length = 0;
 
     mounted.stream.send(24000, -1);
@@ -516,7 +528,7 @@ describe("NanoWaveform read heads", () => {
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const mounted = mount();
     show();
-    mounted.adapter.file = (() => { throw new Error("adapter is gone"); }) as unknown as NanoDeviceBoxAdapter["file"];
+    mounted.nano.file = (() => { throw new Error("adapter is gone"); }) as unknown as NanoDevice["file"];
 
     mounted.stream.send(24000, -1);
     mounted.stream.send(24000, -1);
@@ -639,7 +651,7 @@ describe("NanoWaveform picture", () => {
     clock.tick();
     expect(calls).toEqual([]);
 
-    act(() => mounted.project.editing.modify(() => mounted.box.sampleStart.setValue(0.3)));
+    act(() => mounted.project.editing.modify(() => NanoFields.of(mounted.box).sampleStart.setValue(0.3)));
     clock.tick();
     expect(rectangles(calls)[1]).toBe("300,0,500,180");
   });
@@ -681,7 +693,7 @@ describe("NanoWaveform picture", () => {
 
     mounted.unmount();
     calls.length = 0;
-    mounted.project.editing.modify(() => mounted.box.sampleStart.setValue(0.3));
+    mounted.project.editing.modify(() => NanoFields.of(mounted.box).sampleStart.setValue(0.3));
     const told = resize(picture);
     clock.tick();
 
@@ -710,7 +722,7 @@ describe("NanoWaveform ghost marker", () => {
     expect(ghost(mounted).style.display).toBe("block");
     expect(parseFloat(ghost(mounted).style.left)).toBeCloseTo(25, 4);
 
-    act(() => mounted.project.editing.modify(() => mounted.box.sampleStart.setValue(0.6)));
+    act(() => mounted.project.editing.modify(() => NanoFields.of(mounted.box).sampleStart.setValue(0.6)));
     clock.tick();
     expect(parseFloat(ghost(mounted).style.left)).toBeCloseTo(60, 4);
   });
@@ -721,7 +733,7 @@ describe("NanoWaveform ghost marker", () => {
     clock.tick();
 
     mounted.setLfo(false);
-    act(() => mounted.project.editing.modify(() => mounted.box.sampleStart.setValue(0.6)));
+    act(() => mounted.project.editing.modify(() => NanoFields.of(mounted.box).sampleStart.setValue(0.6)));
     clock.tick();
 
     expect(ghost(mounted).style.display).toBe("none");

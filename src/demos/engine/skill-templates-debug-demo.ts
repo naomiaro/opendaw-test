@@ -1,16 +1,13 @@
 // Boots openDAW with nothing but the opendaw skill's templates (plugins/opendaw/skills/opendaw/templates), plays a
 // Vaporisateur arpeggio and reads the engine's output. Proves the templates work as shipped: if this page reads
-// PASS, an app that copies bootstrap.ts + runtimeNotifier.ts and serves the five URLs boots and is audible.
+// PASS, an app that copies bootstrap.ts + runtimeNotifier.ts and serves the SDK's runtime files boots and is audible.
 // A real click on Run is needed (autoplay policy). `?frames=off` is the negative control for the template's
 // AnimationFrame.start: the frame loop is stopped before Play, and the page expects audible output with a FROZEN
 // main-thread view (isPlaying false, position not moving), which is what an app that never starts it gets.
 import { AnimationFrame } from "@opendaw/lib-dom";
 import { PPQN } from "@opendaw/lib-dsp";
 import { InstrumentFactories } from "@opendaw/studio-adapters";
-import WorkersUrl from "@opendaw/studio-core/workers-main.js?worker&url";
 import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
-import WasmProcessorUrl from "@opendaw/studio-core-wasm/wasm-processor.js?url";
-import WasmOfflineWorkerUrl from "@opendaw/studio-core-wasm/wasm-offline-worker.js?worker&url";
 import { createProject, play } from "../../../plugins/opendaw/skills/opendaw/templates/bootstrap";
 import { installRuntimeNotifier } from "../../../plugins/opendaw/skills/opendaw/templates/runtimeNotifier";
 
@@ -22,8 +19,8 @@ const setState = (value: string) => { state.dataset.auditState = value; state.te
 installRuntimeNotifier(window);
 setState("booting");
 const { project, audioContext, engineNode } = await createProject({
-  // This site serves @opendaw/studio-core-wasm/dist/wasm/** at /wasm-engine/wasm/** (dev middleware + build emit).
-  urls: { workers: WorkersUrl, worklets: WorkletsUrl, wasmProcessor: WasmProcessorUrl, wasmOfflineWorker: WasmOfflineWorkerUrl, wasmBase: "/wasm-engine" },
+  // This site serves the SDK's runtime files under /opendaw (the openDAW() Vite plugin), the template's default.
+  urls: { worklets: WorkletsUrl },
   bpm: 120,
 });
 log(`booted: rate ${audioContext.sampleRate}, context ${audioContext.state}`);

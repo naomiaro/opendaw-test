@@ -66,7 +66,10 @@ This document combines all the concepts (PPQN, Box System, Sample Management, Ti
 ```typescript
 // src/lib/projectSetup.ts
 import { AnimationFrame } from "@opendaw/lib-dom";
-import { AudioWorklets, GlobalSampleLoaderManager, Project, Workers, SampleProvider, SampleService } from "@opendaw/studio-core";
+import { AudioWorklets, GlobalSampleLoaderManager, Project, SampleProvider, SampleService } from "@opendaw/studio-core";
+import { WasmEngine } from "@opendaw/studio-core-wasm";
+import { SdkAssets } from "@opendaw/studio-sdk";
+import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
 import { BpmDetector } from "@opendaw/studio-adapters";
 import { PPQN, AudioData } from "@opendaw/lib-dsp";
 import { UUID, Progress } from "@opendaw/lib-std";
@@ -85,9 +88,10 @@ export async function initializeOpenDAW(localAudioBuffers: Map<string, AudioBuff
   // Start AnimationFrame loop (required for observables)
   AnimationFrame.start(window);
 
-  // Install workers and worklets
-  await Workers.install("/workers-main.js");
-  AudioWorklets.install("/processors.js");
+  // Install the SDK's runtime files (the worker, the WASM engine, the stock device plugins), served under
+  // /opendaw by the Vite plugin openDAW() from "@opendaw/studio-sdk/vite"; then the worklet processors.
+  await SdkAssets.install();
+  AudioWorklets.install(WorkletsUrl);
 
   // Create AudioContext
   const audioContext = new AudioContext({ latencyHint: 0 });
@@ -115,14 +119,17 @@ export async function initializeOpenDAW(localAudioBuffers: Map<string, AudioBuff
   };
   const sampleManager = new GlobalSampleLoaderManager(sampleProvider);
 
-  // Create worklets
+  // Create worklets and wait for the WASM engine's processor on this context
   await AudioWorklets.createFor(audioContext);
+  if (!await WasmEngine.ensureReady(audioContext)) {
+    throw new Error("the WASM engine did not load: check /opendaw/engine/wasm/engine.wasm");
+  }
 
   // Create services. SampleService takes a BpmDetector that runs when a sample
   // is imported without a known tempo: BpmDetector.Unknown never guesses
   // (imports store bpm 0 = "unknown", material stays in seconds), while
-  // new WasmBpmDetector(<stretch_wasm.wasm url>) measures the tempo in the
-  // core worker (requires Workers.install to have run).
+  // new WasmBpmDetector("/opendaw/engine/wasm/stretch_wasm.wasm") measures the tempo
+  // in the core worker (requires SdkAssets.install to have run).
   const sampleService = new SampleService(audioContext, BpmDetector.Unknown);
   // SoundfontService skipped — constructor fetches from api.opendaw.studio (CORS issues).
   // The SDK declares soundfontService in ProjectEnv but never reads it.

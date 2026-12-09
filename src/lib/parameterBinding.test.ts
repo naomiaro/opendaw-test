@@ -3,18 +3,19 @@ import {
   formatParameterPrint, observeParameter, readParameter, writeParameterUnit, type ParameterSnapshot,
 } from "./parameterBinding";
 import { stepIndexToUnit, unitToStepIndex } from "./parameterSteps";
+import { NanoFields, SchemaParameters } from "@opendaw/studio-adapters";
 import { samplerFixture } from "./testing/boxGraphFixtures";
 
 describe("readParameter", () => {
   it("reads the unit value and the printed value of a parameter at its default", () => {
     const { adapter } = samplerFixture();
-    expect(readParameter(adapter.namedParameter.octave)).toEqual({ unit: 0.5, print: "0 oct" });
-    expect(readParameter(adapter.namedParameter.sampleEnd)).toEqual({ unit: 1, print: "100 %" });
+    expect(readParameter(SchemaParameters.knob(adapter.parameters, "octave"))).toEqual({ unit: 0.5, print: "0 oct" });
+    expect(readParameter(SchemaParameters.knob(adapter.parameters, "sampleEnd"))).toEqual({ unit: 1, print: "100 %" });
   });
 
   it("prints a parameter that has no unit without a trailing space", () => {
     const { adapter } = samplerFixture();
-    const print = formatParameterPrint(adapter.namedParameter.rootKey);
+    const print = formatParameterPrint(SchemaParameters.knob(adapter.parameters, "rootKey"));
     expect(print).toBe(print.trim());
     expect(print.length).toBeGreaterThan(0);
   });
@@ -24,21 +25,21 @@ describe("writeParameterUnit", () => {
   it("writes through the parameter's own mapping", () => {
     const { adapter, box, project } = samplerFixture();
 
-    writeParameterUnit(project, adapter.namedParameter.tune, 1);
+    writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "tune"), 1);
 
-    expect(box.tune.getValue()).toBeCloseTo(1200, 3);
-    expect(readParameter(adapter.namedParameter.tune).print).toBe("1200 ct");
+    expect(NanoFields.of(box).tune.getValue()).toBeCloseTo(1200, 3);
+    expect(readParameter(SchemaParameters.knob(adapter.parameters, "tune")).print).toBe("1200 ct");
   });
 
   it("commits one undo step per write", () => {
     const { adapter, box, project } = samplerFixture();
-    const before = box.sampleStart.getValue();
+    const before = NanoFields.of(box).sampleStart.getValue();
 
-    writeParameterUnit(project, adapter.namedParameter.sampleStart, 0.4);
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.4, 6);
+    writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "sampleStart"), 0.4);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.4, 6);
 
     project.editing.undo();
-    expect(box.sampleStart.getValue()).toBeCloseTo(before, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(before, 6);
   });
 
   // The binding relies on the parameter's mapping for this. If a mapping ever
@@ -48,11 +49,11 @@ describe("writeParameterUnit", () => {
     ["below the range", -0.5, 0],
   ])("lands a unit value %s on the end of the range", (_label, unit, expected) => {
     const { adapter, box, project } = samplerFixture();
-    writeParameterUnit(project, adapter.namedParameter.sampleStart, 0.5);
+    writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "sampleStart"), 0.5);
 
-    writeParameterUnit(project, adapter.namedParameter.sampleStart, unit);
+    writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "sampleStart"), unit);
 
-    expect(box.sampleStart.getValue()).toBe(expected);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBe(expected);
   });
 
   it.each([
@@ -64,31 +65,31 @@ describe("writeParameterUnit", () => {
   ] as const)("keeps %s inside its range for a unit value of %d", (name, unit, expected) => {
     const { adapter, box, project } = samplerFixture();
 
-    writeParameterUnit(project, adapter.namedParameter[name], unit);
+    writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, name), unit);
 
-    expect(box[name].getValue()).toBeCloseTo(expected, 3);
+    expect(NanoFields.of(box)[name].getValue()).toBeCloseTo(expected, 3);
   });
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY])(
     "ignores a unit value of %d",
     unit => {
       const { adapter, box, project } = samplerFixture();
-      writeParameterUnit(project, adapter.namedParameter.tune, 0.75);
+      writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "tune"), 0.75);
 
-      writeParameterUnit(project, adapter.namedParameter.tune, unit);
+      writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "tune"), unit);
 
-      expect(box.tune.getValue()).toBeCloseTo(600, 3);
+      expect(NanoFields.of(box).tune.getValue()).toBeCloseTo(600, 3);
     }
   );
 
   it("writes a boolean parameter", () => {
     const { adapter, box, project } = samplerFixture();
 
-    writeParameterUnit(project, adapter.namedParameter.loop, 1);
-    expect(box.loop.getValue()).toBe(true);
+    writeParameterUnit(project, SchemaParameters.toggle(adapter.parameters, "loop"), 1);
+    expect(NanoFields.of(box).loop.getValue()).toBe(true);
 
-    writeParameterUnit(project, adapter.namedParameter.loop, 0);
-    expect(box.loop.getValue()).toBe(false);
+    writeParameterUnit(project, SchemaParameters.toggle(adapter.parameters, "loop"), 0);
+    expect(NanoFields.of(box).loop.getValue()).toBe(false);
   });
 });
 
@@ -97,7 +98,7 @@ describe("observeParameter", () => {
     const { adapter } = samplerFixture();
     const seen: ParameterSnapshot[] = [];
 
-    observeParameter(adapter.namedParameter.octave, snapshot => seen.push(snapshot));
+    observeParameter(SchemaParameters.knob(adapter.parameters, "octave"), snapshot => seen.push(snapshot));
 
     expect(seen).toEqual([{ unit: 0.5, print: "0 oct" }]);
   });
@@ -105,9 +106,9 @@ describe("observeParameter", () => {
   it("reports a write made through the binding", () => {
     const { adapter, project } = samplerFixture();
     const seen: ParameterSnapshot[] = [];
-    observeParameter(adapter.namedParameter.tune, snapshot => seen.push(snapshot));
+    observeParameter(SchemaParameters.knob(adapter.parameters, "tune"), snapshot => seen.push(snapshot));
 
-    writeParameterUnit(project, adapter.namedParameter.tune, 1);
+    writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "tune"), 1);
 
     expect(seen[seen.length - 1]).toEqual({ unit: 1, print: "1200 ct" });
   });
@@ -115,9 +116,9 @@ describe("observeParameter", () => {
   it("reports a write made elsewhere, such as a preset or an undo", () => {
     const { adapter, box, project } = samplerFixture();
     const seen: ParameterSnapshot[] = [];
-    observeParameter(adapter.namedParameter.octave, snapshot => seen.push(snapshot));
+    observeParameter(SchemaParameters.knob(adapter.parameters, "octave"), snapshot => seen.push(snapshot));
 
-    project.editing.modify(() => box.octave.setValue(2));
+    project.editing.modify(() => NanoFields.of(box).octave.setValue(2));
     expect(seen[seen.length - 1].print).toBe("2 oct");
 
     project.editing.undo();
@@ -127,11 +128,11 @@ describe("observeParameter", () => {
   it("reports nothing after it is terminated", () => {
     const { adapter, project } = samplerFixture();
     const seen: ParameterSnapshot[] = [];
-    const observation = observeParameter(adapter.namedParameter.tune, snapshot => seen.push(snapshot));
+    const observation = observeParameter(SchemaParameters.knob(adapter.parameters, "tune"), snapshot => seen.push(snapshot));
     const before = seen.length;
 
     observation.terminate();
-    writeParameterUnit(project, adapter.namedParameter.tune, 1);
+    writeParameterUnit(project, SchemaParameters.knob(adapter.parameters, "tune"), 1);
 
     expect(seen.length).toBe(before);
   });
@@ -143,25 +144,25 @@ describe("integer parameters step by whole positions", () => {
     ["rootKey", 128, 0],
   ] as const)("every position of %s is reachable and reads back as itself", (name, positions, lowest) => {
     const { adapter, box, project } = samplerFixture();
-    const parameter = adapter.namedParameter[name];
+    const parameter = SchemaParameters.knob(adapter.parameters, name);
 
     for (let index = 0; index < positions; index++) {
       writeParameterUnit(project, parameter, stepIndexToUnit(index, positions));
 
-      expect(box[name].getValue()).toBe(lowest + index);
+      expect(NanoFields.of(box)[name].getValue()).toBe(lowest + index);
       expect(unitToStepIndex(readParameter(parameter).unit, positions)).toBe(index);
     }
   });
 
   it("steps down from every octave, one at a time", () => {
     const { adapter, box, project } = samplerFixture();
-    const parameter = adapter.namedParameter.octave;
+    const parameter = SchemaParameters.knob(adapter.parameters, "octave");
     writeParameterUnit(project, parameter, 1);
 
     for (let expected = 2; expected >= -3; expected--) {
       const here = unitToStepIndex(readParameter(parameter).unit, 7);
       writeParameterUnit(project, parameter, stepIndexToUnit(here - 1, 7));
-      expect(box.octave.getValue()).toBe(expected);
+      expect(NanoFields.of(box).octave.getValue()).toBe(expected);
     }
   });
 });

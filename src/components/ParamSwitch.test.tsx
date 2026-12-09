@@ -2,9 +2,10 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Theme } from "@radix-ui/themes";
-import { NoteFilterDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { SchemaParameters } from "@opendaw/studio-adapters";
 import { ParamSwitch } from "./ParamSwitch";
 import { midiEffectFixture, samplerFixture } from "@/lib/testing/boxGraphFixtures";
+import { boolField } from "@/lib/deviceFields";
 
 // Rendered to markup on the server, as ParamSlider.test.tsx does: what the
 // switch shows for the parameter's current value. Clicks and undo are in
@@ -14,9 +15,9 @@ function render(element: React.ReactElement): string {
 }
 
 function setParameter() {
-  const { adapter, editing } = midiEffectFixture("note-filter");
-  if (!(adapter instanceof NoteFilterDeviceBoxAdapter)) throw new Error("not a note filter fixture");
-  return { set: adapter.namedParameter.set, editing };
+  const { box, adapter, editing } = midiEffectFixture("note-filter");
+  if (box.name !== "NoteFilterDeviceBox") throw new Error("not a note filter fixture");
+  return { set: SchemaParameters.toggle(adapter.parameters, "set"), editing };
 }
 
 describe("ParamSwitch", () => {
@@ -34,14 +35,14 @@ describe("ParamSwitch", () => {
   // the readout is the parameter's own string mapping, not a fixed On / Off: the Nano's Mode prints Poly and Mono
   it("prints a boolean parameter's own words and renders it checked when it is on", () => {
     const { adapter, box, project } = samplerFixture();
-    const mode = adapter.namedParameter.polyphone;
+    const mode = SchemaParameters.toggle(adapter.parameters, "polyphone");
 
     const asLoaded = render(<ParamSwitch project={project} parameter={mode} label="Mode" />);
     expect(asLoaded).toContain("Poly");
     expect(asLoaded).not.toContain("On");
     expect(asLoaded).toMatch(/role="switch"[^>]*aria-checked="true"/);
 
-    project.editing.modify(() => box.polyphone.setValue(false));
+    project.editing.modify(() => boolField(box, "polyphone").setValue(false));
     const mono = render(<ParamSwitch project={project} parameter={mode} label="Mode" />);
     expect(mono).toContain("Mono");
     expect(mono).toMatch(/role="switch"[^>]*aria-checked="false"/);

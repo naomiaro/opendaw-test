@@ -1,15 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { PPQN } from "@opendaw/lib-dsp";
-import { ArpeggioDeviceBoxAdapter, GrooveShuffleBoxAdapter } from "@opendaw/studio-adapters";
-import { ArpeggioDeviceBox, PitchDeviceBox, VelocityDeviceBox, ZeitgeistDeviceBox } from "@opendaw/studio-boxes";
-import type { EffectBox } from "@opendaw/studio-core";
+import { GrooveShuffleBoxAdapter } from "@opendaw/studio-adapters";
+import type { Box } from "@opendaw/lib-box";
+import { floatField, intField } from "@/lib/deviceFields";
+import { arpeggioRateFractions } from "@/lib/midiEffects/arpeggio";
 import { BAR_PPQN, PATTERN_BPM, PATTERN_PPQN, patternById } from "@/lib/midiEffects/patterns";
 import { midiEffectFixture, transact } from "@/lib/testing/boxGraphFixtures";
 import { zeitgeistGrooveBox } from "./midiEffectChain";
 import { arpeggioRule, composeRules, markReadability, type DeviceSetting, type RuleContext } from "./midiEffectSemanticsRules";
 import {
   ARPEGGIO_BASE, AUDIT_PATTERNS, CALIBRATION_ROW_ID, FACTORY_KEYS, QUICK_IDS, HELD_NOTE, NOTE_FILTER_BASE, PITCH_BASE, REGION_DURATION_PPQN, REGION_POSITION_PPQN, SAMPLE_SECONDS,
-  SEMANTICS_ROWS, VELOCITY_BASE, ZEITGEIST_BASE, applySettings, settingsOf, predictedVariants, renderRange, renderSeconds, resolveRows, rowNotes,
+  semanticsRows, VELOCITY_BASE, ZEITGEIST_BASE, applySettings, settingsOf, predictedVariants, renderRange, renderSeconds, resolveRows, rowNotes,
   type RowGroup, type SemanticsRow,
 } from "./midiEffectSemanticsRows";
 
@@ -19,40 +20,40 @@ const context: RuleContext = {
   warp: (position) => position,
 };
 const rowById = (id: string): SemanticsRow => {
-  const row = SEMANTICS_ROWS.find((r) => r.id === id);
+  const row = semanticsRows().find((r) => r.id === id);
   if (row === undefined) throw new Error(`no row ${id}`);
   return row;
 };
 const GROUPS: RowGroup[] = ["dry", "arpeggio", "pitch", "velocity", "zeitgeist", "note-filter", "order", "disabled"];
-const quick = SEMANTICS_ROWS.filter((row) => row.quick);
+const quick = semanticsRows().filter((row) => row.quick);
 
-describe("SEMANTICS_ROWS", () => {
+describe("semanticsRows", () => {
   it("has unique ids, dry-sixteenths first, every group present, between 180 and 400 rows", () => {
-    expect(new Set(SEMANTICS_ROWS.map((r) => r.id)).size).toBe(SEMANTICS_ROWS.length);
-    expect(SEMANTICS_ROWS[0].id).toBe("dry-sixteenths");
-    for (const group of GROUPS) expect(SEMANTICS_ROWS.some((r) => r.group === group)).toBe(true);
-    expect(SEMANTICS_ROWS.length).toBeGreaterThanOrEqual(180);
-    expect(SEMANTICS_ROWS.length).toBeLessThanOrEqual(400);
-    expect(SEMANTICS_ROWS.filter((r) => r.group === "dry").map((r) => r.id)).toEqual(["dry-sixteenths", "dry-melody", "dry-chromatic", "dry-held-note"]);
-    expect(SEMANTICS_ROWS.filter((r) => r.group === "dry").every((r) => r.chain.length === 0)).toBe(true);
+    expect(new Set(semanticsRows().map((r) => r.id)).size).toBe(semanticsRows().length);
+    expect(semanticsRows()[0].id).toBe("dry-sixteenths");
+    for (const group of GROUPS) expect(semanticsRows().some((r) => r.group === group)).toBe(true);
+    expect(semanticsRows().length).toBeGreaterThanOrEqual(180);
+    expect(semanticsRows().length).toBeLessThanOrEqual(400);
+    expect(semanticsRows().filter((r) => r.group === "dry").map((r) => r.id)).toEqual(["dry-sixteenths", "dry-melody", "dry-chromatic", "dry-held-note"]);
+    expect(semanticsRows().filter((r) => r.group === "dry").every((r) => r.chain.length === 0)).toBe(true);
   });
   it("counts per group follow the brief", () => {
-    const count = (group: RowGroup) => SEMANTICS_ROWS.filter((r) => r.group === group).length;
+    const count = (group: RowGroup) => semanticsRows().filter((r) => r.group === group).length;
     expect(GROUPS.map(count)).toEqual([4, 150, 40, 38, 105, 28, 10, 5]);
   });
   it("has 380 rows, 53 of them quick (the counts src/demos/midi/CLAUDE.md gives)", () => {
-    expect(SEMANTICS_ROWS.length).toBe(380);
+    expect(semanticsRows().length).toBe(380);
     expect(quick.length).toBe(53);
   });
   it("every quick id names a row: a renamed row cannot silently leave the quick subset", () => {
-    const ids = new Set(SEMANTICS_ROWS.map((r) => r.id));
+    const ids = new Set(semanticsRows().map((r) => r.id));
     expect([...QUICK_IDS].filter((id) => !ids.has(id))).toEqual([]);
   });
   it("the calibration row leads the table and is a dry row", () => {
-    expect(SEMANTICS_ROWS[0]).toMatchObject({ id: CALIBRATION_ROW_ID, group: "dry", chain: [] });
+    expect(semanticsRows()[0]).toMatchObject({ id: CALIBRATION_ROW_ID, group: "dry", chain: [] });
   });
   it("every chain holds at most one Velocity and one Zeitgeist: the rule context carries one computeVelocity and one warp", () => {
-    for (const row of SEMANTICS_ROWS) {
+    for (const row of semanticsRows()) {
       for (const device of ["velocity", "zeitgeist"] as const) {
         expect(row.chain.filter((stage) => stage.setting.device === device).length, `${row.id} ${device}`).toBeLessThanOrEqual(1);
       }
@@ -61,13 +62,13 @@ describe("SEMANTICS_ROWS", () => {
   it("the quick subset has 30 to 60 rows and every order and disabled row", () => {
     expect(quick.length).toBeGreaterThanOrEqual(30);
     expect(quick.length).toBeLessThanOrEqual(60);
-    for (const row of SEMANTICS_ROWS.filter((r) => r.group === "order" || r.group === "disabled")) expect(row.quick).toBe(true);
+    for (const row of semanticsRows().filter((r) => r.group === "order" || r.group === "disabled")) expect(row.quick).toBe(true);
     expect(quick.slice(0, 4).map((r) => r.id)).toEqual(["dry-sixteenths", "dry-melody", "dry-chromatic", "dry-held-note"]);
     expect(rowById("arp-rate9-gate1-held-note").quick).toBe(true);
     expect(rowById("arp-rate9-gate0.5-held-note").quick).toBe(false);
   });
   it("every row's notes fit the sample: duration_s × 2^((pitch − 69)/12) ≤ 4 over every variant, a step running past the held note included", () => {
-    for (const row of SEMANTICS_ROWS) {
+    for (const row of semanticsRows()) {
       for (const variant of predictedVariants(row, context)) {
         for (const n of variant.notes) {
           const used = PPQN.pulsesToSeconds(n.duration, PATTERN_BPM) * 2 ** ((n.pitch - 69) / 12);
@@ -89,10 +90,10 @@ describe("SEMANTICS_ROWS", () => {
     expect(distinct.length).toBe(19);
     expect(GrooveShuffleBoxAdapter.DurationPPQNs.length).toBe(19);
     for (const d of distinct) {
-      expect(SEMANTICS_ROWS.filter((r) => r.id.startsWith("zg-amount") && r.id.endsWith(`-dur${d}-sixteenths`)).length).toBe(5);
+      expect(semanticsRows().filter((r) => r.id.startsWith("zg-amount") && r.id.endsWith(`-dur${d}-sixteenths`)).length).toBe(5);
     }
-    expect(SEMANTICS_ROWS.filter((r) => r.id.endsWith("-sixteenths") && r.id.startsWith("zg-")).length).toBe(95);
-    expect(SEMANTICS_ROWS.filter((r) => r.id.startsWith("zg-") && r.id.endsWith("-melody")).map((r) => r.id)).toEqual(
+    expect(semanticsRows().filter((r) => r.id.endsWith("-sixteenths") && r.id.startsWith("zg-")).length).toBe(95);
+    expect(semanticsRows().filter((r) => r.id.startsWith("zg-") && r.id.endsWith("-melody")).map((r) => r.id)).toEqual(
       [0, 0.25, 0.5, 0.75, 1].flatMap((a) => [480, 3840].map((d) => `zg-amount${a}-dur${d}-melody`)));
   });
   it("predictedVariants clips a note a variant pushes past the end of the context's range", () => {
@@ -137,7 +138,7 @@ describe("SEMANTICS_ROWS", () => {
     expect(rowById("arp-mode2-oct3-held-chord").label).toBe("Arpeggio UpDown, 3 octaves — held chord");
     expect(rowById("pitch-st7-chromatic").label).toBe("Pitch +7 st — chromatic");
     expect(rowById("zg-amount0.75-dur480-sixteenths").label).toBe("Zeitgeist 75 %, 1/8 — sixteenths");
-    expect(ArpeggioDeviceBoxAdapter.RateFractions[9]).toEqual([1, 16]);
+    expect(arpeggioRateFractions()[9]).toEqual([1, 16]);
   });
 });
 
@@ -171,11 +172,11 @@ describe("the Note Filter rows", () => {
   it("the transpose rows move the melody by the setting", () => {
     expect(pitchesOf("nf-tr-12-melody-gaps")[0].slice(0, 8)).toEqual([48, 52, 55, 57, 55, 52, 50, 59]);
     expect(pitchesOf("nf-tr24-melody-gaps")[0].slice(0, 8)).toEqual([84, 88, 91, 93, 91, 88, 86, 95]);
-    expect(SEMANTICS_ROWS.filter((r) => r.id.startsWith("nf-tr") && r.id.endsWith("-melody-gaps")).map((r) => r.id))
+    expect(semanticsRows().filter((r) => r.id.startsWith("nf-tr") && r.id.endsWith("-melody-gaps")).map((r) => r.id))
       .toEqual([-12, -7, -1, 0, 1, 7, 12, 24].map((n) => `nf-tr${n}-melody-gaps`));
   });
   it("every Note Filter row on the gapped melody predicts only readable notes: a leak would start a read note of its own", () => {
-    for (const row of SEMANTICS_ROWS.filter((r) => r.group === "note-filter" && r.pattern === "melody-gaps")) {
+    for (const row of semanticsRows().filter((r) => r.group === "note-filter" && r.pattern === "melody-gaps")) {
       const marked = markReadability(predictedVariants(row, context)[0].notes, PATTERN_BPM, { attackMs: 1, releaseMs: 1, gapMs: 2, minCycles: 3, minVelocity: 0.01 });
       expect(marked.every((n) => n.readability === "readable"), row.id).toBe(true);
     }
@@ -185,21 +186,21 @@ describe("the Note Filter rows", () => {
     expect(rowById("nf-tr-7-melody-gaps").label).toBe("Note Filter -7 st — melody, gapped");
     expect(rowById("nf-set-key72-range62-67-melody-gaps").label).toBe("Note Filter 62..67, set to 72 — melody, gapped");
     expect(rowById("nf-set-key72-tr7-melody-gaps").label).toBe("Note Filter set to 72, +7 st — melody, gapped");
-    const groups = SEMANTICS_ROWS.map((r) => r.group);
+    const groups = semanticsRows().map((r) => r.group);
     expect(groups.lastIndexOf("zeitgeist")).toBeLessThan(groups.indexOf("note-filter"));
     expect(groups.lastIndexOf("note-filter")).toBeLessThan(groups.indexOf("order"));
-    expect(SEMANTICS_ROWS.filter((r) => r.group === "note-filter").every((r) => r.chain.length === 1 && r.chain[0].setting.device === "note-filter" && r.chain[0].enabled)).toBe(true);
+    expect(semanticsRows().filter((r) => r.group === "note-filter").every((r) => r.chain.length === 1 && r.chain[0].setting.device === "note-filter" && r.chain[0].enabled)).toBe(true);
   });
 });
 
 describe("the Note Filter order and disabled rows", () => {
   it("the order rows pair the Note Filter with Pitch and Arpeggio both ways; the Pitch pairs on the melody, the Arpeggio pairs on the chords; the disabled row on the sixteenths", () => {
-    expect(SEMANTICS_ROWS.filter((r) => r.group === "order").map((r) => r.id)).toEqual([
+    expect(semanticsRows().filter((r) => r.group === "order").map((r) => r.id)).toEqual([
       "order-arpeggio-zeitgeist", "order-zeitgeist-arpeggio", "order-pitch-arpeggio", "order-arpeggio-pitch", "order-velocity-arpeggio", "order-arpeggio-velocity",
       "order-pitch-note-filter", "order-note-filter-pitch", "order-arpeggio-note-filter", "order-note-filter-arpeggio",
     ]);
     expect(rowById("order-note-filter-pitch").chain.map((c) => c.setting.device)).toEqual(["note-filter", "pitch"]);
-    expect(SEMANTICS_ROWS.filter((r) => r.group === "order").map((r) => r.pattern)).toEqual([...Array(6).fill("chords"), "melody-gaps", "melody-gaps", "chords", "chords"]);
+    expect(semanticsRows().filter((r) => r.group === "order").map((r) => r.pattern)).toEqual([...Array(6).fill("chords"), "melody-gaps", "melody-gaps", "chords", "chords"]);
     expect(rowById("order-pitch-note-filter").label).toBe("Pitch then NoteFilter — melody, gapped");
     expect(rowById("order-arpeggio-zeitgeist").label).toBe("Arpeggio then Zeitgeist — chords");
     expect(rowById("disabled-note-filter")).toMatchObject({ group: "disabled", pattern: "sixteenths", chain: [{ enabled: false, setting: { device: "note-filter", settings: { min: 62, max: 67, set: false, transpose: 0, key: 60 } } }] });
@@ -214,7 +215,7 @@ describe("the Note Filter order and disabled rows", () => {
   it("every order and disabled row's Note Filter, Pitch and Arpeggio stage changes what it receives in the chain (a non-identity that is an identity there proves nothing)", () => {
     // Velocity and Zeitgeist are context-bound (the test context's computeVelocity and warp are identities). `disabled-arpeggio`
     // is the one known identity, pinned by the next test as an open item.
-    for (const row of SEMANTICS_ROWS.filter((r) => (r.group === "order" || r.group === "disabled") && r.id !== "disabled-arpeggio")) {
+    for (const row of semanticsRows().filter((r) => (r.group === "order" || r.group === "disabled") && r.id !== "disabled-arpeggio")) {
       const source = rowNotes(row);
       row.chain.forEach((stage, index) => {
         if (stage.setting.device === "velocity" || stage.setting.device === "zeitgeist") return;
@@ -261,7 +262,7 @@ describe("the Note Filter order and disabled rows", () => {
 describe("resolveRows", () => {
   const none = { device: null, pattern: null, rows: null };
   it("all by default, quick, a device, a pattern, a named list; unknown values throw", () => {
-    expect(resolveRows(none)).toEqual([...SEMANTICS_ROWS]);
+    expect(resolveRows(none)).toEqual([...semanticsRows()]);
     expect(resolveRows({ ...none, rows: "quick" })).toEqual(quick);
     const pitch = resolveRows({ ...none, device: "pitch" });
     expect(pitch.slice(0, 4).map((r) => r.group)).toEqual(["dry", "dry", "dry", "dry"]);
@@ -290,25 +291,25 @@ describe("applySettings", () => {
     const arp = midiEffectFixture("arpeggio");
     const settings = { modeIndex: 13, order: 1, numOctaves: 4, rateIndex: 12, gate: 1.5, repeat: 4, velocity: -0.5, offset: 7, seed: 999999 };
     transact(arp.boxGraph, () => applySettings(arp.box, { device: "arpeggio", settings }));
-    const a = arp.box as ArpeggioDeviceBox;
-    expect([a.modeIndex.getValue(), a.numOctaves.getValue(), a.rateIndex.getValue(), a.gate.getValue(), a.repeat.getValue(), a.velocity.getValue()]).toEqual([13, 4, 12, 1.5, 4, -0.5]);
-    expect([a.order.getValue(), a.offset.getValue(), a.seed.getValue()]).toEqual([1, 7, 999999]);
+    const int = (name: string) => intField(arp.box, name).getValue();
+    const float = (name: string) => floatField(arp.box, name).getValue();
+    expect([int("modeIndex"), int("numOctaves"), int("rateIndex"), float("gate"), int("repeat"), float("velocity")]).toEqual([13, 4, 12, 1.5, 4, -0.5]);
+    expect([int("order"), int("offset"), int("seed")]).toEqual([1, 7, 999999]);
     expect(settingsOf(arp.box)).toEqual({ device: "arpeggio", settings });
 
     const zg = midiEffectFixture("zeitgeist");
     transact(zg.boxGraph, () => applySettings(zg.box, { device: "zeitgeist", settings: { amount: 0.25, duration: 1920 } }));
-    const groove = zeitgeistGrooveBox(zg.box as ZeitgeistDeviceBox);
+    const groove = zeitgeistGrooveBox(zg.box);
     expect([groove.amount.getValue(), groove.duration.getValue()]).toEqual([0.25, 1920]);
   });
   it("writes Pitch and Velocity fields and refuses the wrong box", () => {
     const pitch = midiEffectFixture("pitch");
     transact(pitch.boxGraph, () => applySettings(pitch.box, { device: "pitch", settings: { semiTones: 7, cents: 12.5, octaves: -1 } }));
-    const p = pitch.box as PitchDeviceBox;
-    expect([p.semiTones.getValue(), p.cents.getValue(), p.octaves.getValue()]).toEqual([7, 12.5, -1]);
+    expect([intField(pitch.box, "semiTones").getValue(), floatField(pitch.box, "cents").getValue(), intField(pitch.box, "octaves").getValue()]).toEqual([7, 12.5, -1]);
     const velocity = midiEffectFixture("velocity");
     transact(velocity.boxGraph, () => applySettings(velocity.box, { device: "velocity", settings: { magnetPosition: 1, magnetStrength: 0.5, randomAmount: 0.25, offset: -0.5, mix: 0.75 } }));
-    const v = velocity.box as VelocityDeviceBox;
-    expect([v.magnetPosition.getValue(), v.magnetStrength.getValue(), v.randomAmount.getValue(), v.offset.getValue(), v.mix.getValue()]).toEqual([1, 0.5, 0.25, -0.5, 0.75]);
+    const v = (name: string) => floatField(velocity.box, name).getValue();
+    expect([v("magnetPosition"), v("magnetStrength"), v("randomAmount"), v("offset"), v("mix")]).toEqual([1, 0.5, 0.25, -0.5, 0.75]);
     expect(() => transact(pitch.boxGraph, () => applySettings(pitch.box, { device: "velocity", settings: VELOCITY_BASE }))).toThrow();
     expect(PITCH_BASE).toEqual({ semiTones: 0, cents: 0, octaves: 0 });
     expect(ZEITGEIST_BASE).toEqual({ amount: 0.6, duration: 480 });
@@ -337,8 +338,8 @@ describe("settingsOf", () => {
     }
   });
   it("throws for a box it does not know", () => {
-    class MaximizerDeviceBox {}
-    expect(() => settingsOf(new MaximizerDeviceBox() as unknown as EffectBox)).toThrow(/no settings reader for MaximizerDeviceBox/);
+    const maximizer = { name: "MaximizerDeviceBox" } as unknown as Box;
+    expect(() => settingsOf(maximizer)).toThrow(/no settings reader for MaximizerDeviceBox/);
   });
 });
 
@@ -348,7 +349,7 @@ describe("renderRange", () => {
   });
   it("keeps a note a device moved past the region's end and clips one crossing the render's end", () => {
     // a warp that moves every note 660 pulses later: 11040 lands at 11700, past the region; the last sixteenth (11280) at 11940, crossing 12000
-    const row = SEMANTICS_ROWS.find((r) => r.id === "zg-amount0.75-dur480-sixteenths")!;
+    const row = semanticsRows().find((r) => r.id === "zg-amount0.75-dur480-sixteenths")!;
     const late = { ...context, range: renderRange(120), warp: (position: number) => position + 660 };
     const [intent] = predictedVariants(row, late);
     const tail = intent!.notes.filter((note) => note.position >= REGION_POSITION_PPQN + REGION_DURATION_PPQN);

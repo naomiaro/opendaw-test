@@ -4,8 +4,11 @@
  * that is every note, and the device looks broken: `stillnessOf` says so on the page, and the tries are settings where
  * the swing is plain. Cells count from position 0, not from the region's start, so positions are read absolute.
  */
-import { GrooveShuffleBoxAdapter, type ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { GrooveShuffleBoxAdapter, type BoxAdapters } from "@opendaw/studio-adapters";
+import { GrooveShuffleBox } from "@opendaw/studio-boxes";
+import { PointerField, type Box } from "@opendaw/lib-box";
 import type { Editing } from "@opendaw/lib-std";
+import { deviceField } from "@/lib/deviceFields";
 import { REGION_START_PPQN, type PatternId, type PatternNote } from "./patterns";
 
 export interface ZeitgeistTry {
@@ -45,12 +48,14 @@ export const STILLNESS_SENTENCE: Readonly<Record<Stillness, string>> = {
 /** Above every stillness: nothing moves whatever the settings. */
 export const SWITCHED_OFF_SENTENCE = "This Zeitgeist is switched off, so nothing moves. A try below switches it on.";
 
-/** The Zeitgeist's groove when it is a shuffle, the only kind these pages offer controls for; null otherwise. */
-export function zeitgeistShuffleOf(adapter: ZeitgeistDeviceBoxAdapter): GrooveShuffleBoxAdapter | null {
-  const groove = adapter.groove();
-  if (groove.isEmpty()) return null;
-  const shuffle = groove.unwrap();
-  return shuffle instanceof GrooveShuffleBoxAdapter ? shuffle : null;
+/** The Zeitgeist's groove when it is a shuffle, the only kind these pages offer controls for; null otherwise. The
+ *  device box's `groove` pointer names the groove box (the project's Global Shuffle for a new device); the groove keeps
+ *  an adapter of its own. */
+export function zeitgeistShuffleOf(box: Box, boxAdapters: BoxAdapters): GrooveShuffleBoxAdapter | null {
+  const target = deviceField(box, "groove", PointerField).targetVertex;
+  if (target.isEmpty()) return null;
+  const groove = target.unwrap().box;
+  return groove instanceof GrooveShuffleBox ? boxAdapters.adapterFor(groove, GrooveShuffleBoxAdapter) : null;
 }
 
 /** One transaction, so one undo step. The caller writes the try's pattern. */

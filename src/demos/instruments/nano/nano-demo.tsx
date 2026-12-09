@@ -82,7 +82,9 @@ const LoopSwitch: React.FC<{ project: Project; setup: NanoDemoSetup }> = ({ proj
 
 const CODE_REFERENCE = `import { UUID } from "@opendaw/lib-std";
 import { AudioFileBox } from "@opendaw/studio-boxes";
-import { InstrumentFactories, NanoDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import {
+  InstrumentFactories, NanoFields, PluginInstrumentAdapter, SchemaParameters,
+} from "@opendaw/studio-adapters";
 
 // 1. Register the decoded audio under a uuid, then create the file box and
 //    the sampler in one transaction. The file box is the factory's attachment.
@@ -100,19 +102,21 @@ const { instrumentBox: nanoBox, audioUnitBox } = project.editing.modify(() => {
 }).unwrap();
 
 // 2. After that transaction: arm the MIDI capture and take the adapter.
+//    Nano is a plugin: its parameters are looked up by schema field name.
 project.captureDevices.get(audioUnitBox.address.uuid).unwrap().armed.setValue(true);
-const nano = project.boxAdapters.adapterFor(nanoBox, NanoDeviceBoxAdapter);
+const { parameters } = project.boxAdapters.adapterFor(nanoBox, PluginInstrumentAdapter);
+const knob = (name: string) => SchemaParameters.knob(parameters, name);
+const nano = NanoFields.viewOf(project.boxAdapters, nanoBox); // file() and the read-head address
 
 // 3. Shape the playback. All four markers are shares of the whole sample.
 project.editing.modify(() => {
-  const p = nano.namedParameter;
-  p.rootKey.setValue(57);      // the note that plays the sample at its own pitch
-  p.sampleStart.setValue(1);   // start past end: play backwards
-  p.sampleEnd.setValue(0);
-  p.loop.setValue(true);
-  p.loopStart.setValue(0.25);  // kept inside the region by the engine
-  p.loopEnd.setValue(0.6);
-  p.loopFade.setValue(0.05);   // seconds, capped at half the loop
+  knob("rootKey").setValue(57);      // the note that plays the sample at its own pitch
+  knob("sampleStart").setValue(1);   // start past end: play backwards
+  knob("sampleEnd").setValue(0);
+  SchemaParameters.toggle(parameters, "loop").setValue(true);
+  knob("loopStart").setValue(0.25);  // kept inside the region by the engine
+  knob("loopEnd").setValue(0.6);
+  knob("loopFade").setValue(0.05);   // seconds, capped at half the loop
 });
 
 // 4. Follow the read heads: the first 16 sounding voices, in source frames.
@@ -485,7 +489,8 @@ const App: React.FC = () => {
               A polyphonic sampler: one sample, played across the keyboard. Choose the part
               of the sample to play, run it backwards, loop it with a crossfade, and retune
               it. Every sampler control on this page writes to{" "}
-              <code>NanoDeviceBoxAdapter.namedParameter</code>; the moving lines on the
+              a parameter of the sampler's <code>PluginInstrumentAdapter</code>, looked up by
+              field name with <code>SchemaParameters</code>; the moving lines on the
               waveform are the engine's own read heads.
             </p>
           </div>

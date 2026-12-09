@@ -11,18 +11,16 @@ import {
   ValueRegionBoxAdapter, type Sample,
 } from "@opendaw/studio-adapters";
 import {
-  ApparatDeviceBox, AudioFileBox, AudioTimeStretchBox, AudioUnitBox, LfoModulatorBox, MaximizerDeviceBox, StepsModulatorBox,
-  NeonDeviceBox, TransientMarkerBox, WerkstattDeviceBox, WerkstattParameterBox,
+  ApparatDeviceBox, AudioFileBox, AudioTimeStretchBox, AudioUnitBox, LfoModulatorBox, StepsModulatorBox,
+  TransientMarkerBox, WerkstattDeviceBox, WerkstattParameterBox,
 } from "@opendaw/studio-boxes";
 import {
   AudioContentFactory, EffectFactories, MidiDevices, OfflineEngineRenderer, SampleStorage, type CaptureAudio, type Project,
 } from "@opendaw/studio-core";
-import WorkersUrl from "@opendaw/studio-core/workers-main.js?worker&url";
 import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
-import WasmProcessorUrl from "@opendaw/studio-core-wasm/wasm-processor.js?url";
-import WasmOfflineWorkerUrl from "@opendaw/studio-core-wasm/wasm-offline-worker.js?worker&url";
 import { createProject, sampleProviderFromBuffers } from "../../../plugins/opendaw/skills/opendaw/templates/bootstrap";
 import { installRuntimeNotifier } from "../../../plugins/opendaw/skills/opendaw/templates/runtimeNotifier";
+import { floatField, intField } from "@/lib/deviceFields";
 
 type Verdict = "holds" | "refuted" | "inconclusive";
 type RowResult = { verdict: Verdict; figures: string };
@@ -41,7 +39,7 @@ installRuntimeNotifier(window);
 setState("booting");
 const buffers = new Map<string, AudioBuffer>();
 const { project, audioContext, engineNode } = await createProject({
-  urls: { workers: WorkersUrl, worklets: WorkletsUrl, wasmProcessor: WasmProcessorUrl, wasmOfflineWorker: WasmOfflineWorkerUrl, wasmBase: "/wasm-engine" },
+  urls: { worklets: WorkletsUrl },
   samples: sampleProviderFromBuffers(buffers),
   bpm: 120,
 });
@@ -124,7 +122,7 @@ const removeMasterMaximizer = (copy: Project): number => {
   if (master === undefined) throw new Error("no output unit");
   const maximizers = master.audioEffects.unwrap("output hosts no audio effects").adapters()
     .map(effect => effect.box)
-    .filter((box): box is MaximizerDeviceBox => box instanceof MaximizerDeviceBox);
+    .filter(box => box.name === "MaximizerDeviceBox");
   copy.editing.modify(() => maximizers.forEach(box => box.delete()));
   return maximizers.length;
 };
@@ -477,7 +475,8 @@ async function baseFrequency(): Promise<RowResult> {
 async function neonEnvelopeRate(): Promise<RowResult> {
   const expected: Record<number, number> = { 35: 2.519, 53: 0.428 };
   const { audioUnitBox, instrumentBox, trackBox } = addInstrument("Neon");
-  const neon = asInstanceOf(instrumentBox, NeonDeviceBox);
+  if (instrumentBox.name !== "NeonDeviceBox") throw new Error(`expected a NeonDeviceBox, got ${instrumentBox.name}`);
+  const neon = instrumentBox;
   project.editing.modify(() => {
     const region = project.api.createNoteRegion({ trackBox, position: 0, duration: PPQN.Bar * 4, loopDuration: PPQN.Bar * 4, name: "held" });
     project.api.createNoteEvent({ owner: region, position: 0, duration: PPQN.Bar * 4, pitch: 69, velocity: 1.0 });
@@ -485,9 +484,10 @@ async function neonEnvelopeRate(): Promise<RowResult> {
   const win = Math.round(0.010 * rate), hop = Math.round(0.002 * rate);
   const measure = async (stageRate: number) => {
     project.editing.modify(() => {
-      const dca = neon.envelopes.fields()[2]; // line 1 DCA
-      dca.rate1.setValue(stageRate); dca.level1.setValue(99); dca.sustain.setValue(1); dca.end.setValue(2); dca.rate2.setValue(99);
-      neon.lines.fields()[0].dcaKeyFollow.setValue(0);
+      const dca = "envelopes.2"; // line 1 DCA
+      floatField(neon, `${dca}.rate1`).setValue(stageRate); floatField(neon, `${dca}.level1`).setValue(99);
+      intField(neon, `${dca}.sustain`).setValue(1); intField(neon, `${dca}.end`).setValue(2); floatField(neon, `${dca}.rate2`).setValue(99);
+      floatField(neon, "lines.0.dcaKeyFollow").setValue(0);
     });
     const seconds = expected[stageRate] * 1.6 + 0.6;
     const x = (await renderOnly(audioUnitBox, Math.round(seconds * rate)))[0];

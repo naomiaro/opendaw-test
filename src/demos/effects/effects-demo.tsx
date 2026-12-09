@@ -531,7 +531,8 @@ const App: React.FC = () => {
                 </Text>
                 <Code size="2" style={CODE_BLOCK_STYLE}>
                   {`// Chain field via the adapter layer (DeviceHost getters are Option-wrapped);
-// insertEffect returns the EffectBox union — cast to the device type
+// insertEffect returns the EffectBox union; a stock device is a schema box
+// (cast to EffectDeviceSchemaBox), its fields looked up by their schema name
 const field = project.boxAdapters
   .adapterFor(audioUnitBox, AudioUnitBoxAdapter)
   .audioEffectsField.unwrap();
@@ -541,7 +542,8 @@ project.editing.modify(() => {
     EffectFactories.AudioNamed.Compressor
   );
   effectBox.label.setValue("Drums Compressor");
-  (effectBox as CompressorDeviceBox).threshold.setValue(-20); // dB
+  const compressor = effectBox as EffectDeviceSchemaBox;
+  DeviceFields.typed(compressor, "threshold", Float32Field).setValue(-20); // dB
 });`}
                 </Code>
 

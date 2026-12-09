@@ -120,7 +120,7 @@ const { audioUnitBox, trackBox } = project.editing
   nothing to terminate. It goes to `"error"` whenever its sample cannot be had — the provider's fetch rejects (a
   network or decode failure) and no stored copy loads — so a loaded project's sample, not only a recording, can end in
   `"error"` (upstream: packages/studio/core/src/samples/DefaultSampleLoader.ts, GlobalSampleLoaderManager.ts at the
-  0.0.192 tag). The recording loader differs: it replays only `"loaded"` (recording.md).
+  0.1.1 tag). The recording loader differs: it replays only `"loaded"` (recording.md).
 
 ```ts
 const loader = project.sampleManager.getOrCreate(uuid);
@@ -171,7 +171,7 @@ timeline/TrackBoxAdapter.d.ts, BoxAdaptersContext.d.ts, DeviceAdapter.d.ts; @ope
 - `AudioUnitBoxAdapter`, beyond its strip parameters and effect chains: `.input`, `.output` (its routing target),
   `.auxSends` (an `IndexedBoxAdapterCollection<AuxSendBoxAdapter>`; each send's `routingField` holds
   `AudioSendRouting.Pre` (the send taps the unit before its strip) or `.Post` (the strip's output, the schema
-  default) — upstream crate: crates/engine/src/audio_unit/routing.rs at the 0.0.192 tag), `.isBus` /
+  default) — upstream crate: crates/engine/src/audio_unit/routing.rs at the 0.1.1 tag), `.isBus` /
   `.isInstrument` / `.isOutput`, `.label`, `.move(delta)` (mixer order), `.moveTrack(track, delta)`,
   `.deleteTrack(track)`, `.labeledAudioOutputs()`.
 - `asCompositeCell()` → `Option<CompositeCell>` is on every `DeviceHost`: `None` for an audio unit; an

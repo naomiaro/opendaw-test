@@ -6,7 +6,7 @@ description: Use when writing, reviewing or debugging code that uses the openDAW
 # openDAW SDK
 
 Rules, API shapes and browser workarounds for apps built on the openDAW SDK, verified against
-**`@opendaw/studio-sdk` 0.0.192**. Most openDAW mistakes compile and fail silently: a Play that does nothing, a
+**`@opendaw/studio-sdk` 0.1.1**. Most openDAW mistakes compile and fail silently: a Play that does nothing, a
 `?.` that reads `undefined`, a write that lands on a stale box. The rules below are the ones that bite first; the
 references hold the rest by topic.
 

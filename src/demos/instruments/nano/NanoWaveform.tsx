@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef } from "react";
 import { AnimationFrame } from "@opendaw/lib-dom";
 import { PeaksPainter } from "@opendaw/lib-fusion";
 import type { Project } from "@opendaw/studio-core";
-import type { NanoDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import type { NanoDevice } from "./nanoDevice";
 import { Callout, Text } from "@radix-ui/themes";
 import { regionMessage } from "./nanoMessages";
 import { CanvasPainter } from "@/lib/CanvasPainter";
@@ -63,13 +63,13 @@ const MARKERS: ReadonlyArray<{
 
 export interface NanoWaveformProps {
   project: Pick<Project, "editing" | "liveStreamReceiver">;
-  adapter: NanoDeviceBoxAdapter;
+  adapter: NanoDevice;
   sampleSeconds: number;
   peaksVersion: number;
   ghostParameter?: UnitParameter | null;
 }
 
-function readValues(adapter: NanoDeviceBoxAdapter): MarkerValues {
+function readValues(adapter: NanoDevice): MarkerValues {
   const named = adapter.namedParameter;
   return {
     sampleStart: named.sampleStart.getUnitValue(),
@@ -80,7 +80,7 @@ function readValues(adapter: NanoDeviceBoxAdapter): MarkerValues {
 }
 
 /** Frames in the sampler's current sample, or 0 while it has none loaded */
-function framesOf(adapter: NanoDeviceBoxAdapter): number {
+function framesOf(adapter: NanoDevice): number {
   const fileOption = adapter.file();
   if (fileOption.isEmpty()) return 0;
   const dataOption = fileOption.unwrap().data;
@@ -88,7 +88,7 @@ function framesOf(adapter: NanoDeviceBoxAdapter): number {
 }
 
 function drawPeaks(
-  context: CanvasRenderingContext2D, adapter: NanoDeviceBoxAdapter,
+  context: CanvasRenderingContext2D, adapter: NanoDevice,
   x0: number, x1: number, width: number, height: number
 ): void {
   const fileOption = adapter.file();

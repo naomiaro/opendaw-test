@@ -43,7 +43,7 @@ SDK side (OPFS storage, `SampleGarbage`, `Workers.Opfs`): `references/setup.md` 
   unmarks; the recording audits mark one per deleted take); listing the catalogue purges zero-length ones. The sweep
   removes `garbage.json` with the folder.
 - `initializeOpenDAW` calls `clearStoredSamples()` (`src/lib/storedSamples.ts`) right
-  after `Workers.install`: it deletes `SampleStorage.Folder` unless another page of the
+  after `SdkAssets.install()` (which installs the workers): it deletes `SampleStorage.Folder` unless another page of the
   site is open. Pages announce themselves with a shared Web Lock
   (`opendaw-demos:page-open`) held for their lifetime.
 - Consequence: NO demo may rely on a sample stored by an earlier page load. A demo that
@@ -463,9 +463,11 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
 - The SDK's loopback input-latency calibration has its own unlisted ground-truth page,
   `input-latency-calibration-debug-demo.html` — it needs the calibration-branch SDK served
   through `SDK_DIST_OVERRIDE`, so it is NOT part of the standing sweep, which runs against the
-  installed release. Its `?armState` / `?defaultInput=1` / `?repeat=` modes plus the per-build
-  signature profiles ARE the sweep's calibration arm for now, re-run against an override build
-  after an SDK upgrade; a `?scenario=calibrated` sweep variant becomes possible only on a
+  installed release. That override is not supported with the SDK's `openDAW()` Vite plugin
+  (`vite.config.ts` throws on it: the plugin serves the installed release's runtime files only), so the
+  page cannot be served against a branch build until a replacement exists. Its `?armState` /
+  `?defaultInput=1` / `?repeat=` modes plus the per-build signature profiles were the sweep's
+  calibration arm, re-run against an override build after an SDK upgrade; a `?scenario=calibrated` sweep variant becomes possible only on a
   release that ships `calibrateInputLatency`. Params, envelope fields and the branch-API shim:
   `src/demos/recording/CLAUDE.md`; measurements and open findings:
   `debug/2026-09-02-recording-start-alignment/note.md`.
@@ -644,8 +646,10 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
 - After SDK upgrades, clear Vite dep cache: `rm -rf node_modules/.vite` (dev server pre-bundles old SDK)
 - `rm -rf node_modules` (clean lockfile regen) kills a running dev server — expect exit
   143 and restart it before browser verification.
-- Vite HMR remount throws "Workers are already installed" (SDK assert) — dev-only
-  artifact now surfaced by init error cards; judge error states on a fresh page load.
+- A Vite HMR remount that boots again calls `SdkAssets.install()` a second time; that returns the first call's
+  promise for the same folder (read from `studio-sdk/dist/SdkAssets.js`, not measured on a remount), so the old
+  "Workers are already installed" assert should no longer fire; a different folder panics. Judge error states on a
+  fresh page load all the same.
   A mid-audio HMR reload can also leave MIDI→engine routing silently broken in that
   tab session (notes reach the capture, output stays silent) — re-verify audio
   behavior on a fresh load before debugging it as a code bug.

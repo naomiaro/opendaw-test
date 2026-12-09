@@ -70,16 +70,20 @@ Browse to `https://localhost:5173` (or whatever port). Accept the cert prompt on
 
 ### Symptom: `Failed to fetch worker`
 
-The studio-core ships its workers as separate ESM files (`workers-main.js`, `processors.js`) loaded by URL, and `@opendaw/studio-core-wasm` ships the engine's processor and offline worker the same way. The setup helper uses Vite's `?worker&url` import syntax:
+The SDK's runtime files (the core worker `workers-main.js`, the engine's processor, offline and job workers, `engine.wasm`, the stock device plugins and their `catalogue.json`) are loaded by URL from one served folder, `/opendaw` by default. `SdkAssets.install()` from `@opendaw/studio-sdk` installs all of them from there; only the worklet processors (`processors.js`) come through your bundler:
 
 ```typescript
-import WorkersUrl from "@opendaw/studio-core/workers-main.js?worker&url";
+import { SdkAssets } from "@opendaw/studio-sdk";
+import { AudioWorklets } from "@opendaw/studio-core";
 import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
-import wasmProcessorUrl from "@opendaw/studio-core-wasm/wasm-processor.js?url";
-import wasmOfflineWorkerUrl from "@opendaw/studio-core-wasm/wasm-offline-worker.js?worker&url";
+
+await SdkAssets.install(); // or SdkAssets.install("/my/folder")
+AudioWorklets.install(WorkletsUrl);
 ```
 
-If you're not using Vite, you'll need an equivalent for your bundler (webpack's `new URL(...)`, esbuild's plugin, etc.). The URLs must end up reachable by the browser.
+Something has to serve the folder. With Vite that is the SDK's plugin, `openDAW()` from `@opendaw/studio-sdk/vite` in `plugins` (it serves the files in `vite` and `vite preview` and writes them into the build); webpack has `OpenDAWWebpackPlugin` (`@opendaw/studio-sdk/webpack`), Next.js `withOpenDAW` (`@opendaw/studio-sdk/next`), and any other tool `npx opendaw-sdk copy <folder>`. Give the wrapper and `SdkAssets.install` the same folder. `SdkAssets.urls(base)` lists where each file is expected (`<base>/workers-main.js`, `<base>/engine/wasm-processor.js`, `<base>/engine/wasm/engine.wasm`, `<base>/plugins/catalogue.json`, …); fetch one by hand to see whether it is served.
+
+`SdkAssets.install()` does not reject when a file is missing: a wrong folder, an HTML fallback page served in its place, or a script blocked by COEP leaves the worker start pending. Put a deadline on the await so a wrong folder fails with a message instead of hanging.
 
 ## "No sound plays"
 
@@ -274,8 +278,9 @@ before the project exists:
 
 ```typescript
 import { SampleStorage, Workers } from "@opendaw/studio-core";
+import { SdkAssets } from "@opendaw/studio-sdk";
 
-await Workers.install(workersUrl);
+await SdkAssets.install(); // starts the worker Workers.Opfs talks to
 await Workers.Opfs.delete(SampleStorage.Folder); // "samples/v2", recursive
 ```
 

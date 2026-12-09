@@ -430,6 +430,40 @@ The same reading as without an effect: the recorder takes the capture's raw note
 MIDI effect chain, so an Arpeggio or a Pitch on the unit changes neither which notes are recorded nor
 where. (On 0.0.176 the arm read the same as its no-effect cell too, then inside the +32 ms band.)
 
+## SDK 0.1.1 (2026-12-09)
+
+`midiaudit-summary-1796842089669.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,
+Chrome 158, the IAC Driver Bus 1, a 44 100 Hz context, the Mac's output device at 44.1 kHz, display
+59.9 Hz, 2 repeats, no effect. The release turns the stock devices into plugins (the Vaporisateur the
+recorded unit plays is one now) and has the SDK serve its own runtime files; the capture path and the
+recorder are untouched apart from debug logs in `RecordingSession`.
+
+| scenario | 90 bpm | 120 bpm | 140 bpm |
+|---|---|---|---|
+| nominal-start | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+| janked-start | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+| janked-mid | aligned −0.00 / −0.00 | aligned −0.00 / 0.00 | aligned −0.00 / −0.00 |
+| countin-start | aligned −0.00 / −0.00 | aligned −0.00 / 0.00 | aligned −0.00 / −0.00 |
+| midtimeline-start | aligned −0.00 / −0.00 | aligned 0.00 / −0.00 | aligned −0.00 / −0.00 |
+| loop-wrap | aligned −0.00 / −0.00 | aligned −0.00 / 0.00 | aligned −0.00 / −0.00 |
+
+Per-repeat placement medians in ms against the HEARD beat, nothing netted. Max deviation 0.00 ms; 0 missing /
+no-receipt / extra / stuck / collapsed on all 36; frame gaps 157–175 ms under the janked rows; the SDK's latency
+term 23.00 ms (24.00 on 0.0.192: Chrome's reported output latency this session, which the heard lag, 23.17–25.17 ms,
+tracks), count-in 2 of 6 pickups per cell (#493 unchanged, open). The 0.0.192 reading to the hundredth.
+
+### Loop-wrap, five repeats, on 0.1.1
+
+Run `1796842474949`: `?scenario=loop-wrap&bpm=120&repeats=5`, the same browser and click. Cell `aligned`, medians
+0.00 on all five repeats, max deviation 0.00 ms, 0 missing / extra / stuck. As on 0.0.192.
+
+### Effect arm on 0.1.1
+
+`?scenario=nominal-start&bpm=120&effect=arpeggio` (run `1796842530082`) and `&effect=pitch` (run
+`1796842550177`), 2 repeats each: both `aligned`, medians 0.00 / 0.01 (arpeggio) and −0.00 / 0.00 (pitch), max
+deviation 0.00 ms, 0 missing. As on 0.0.192; the two effects are plugin devices now, written through their fields
+by name.
+
 ## SDK 0.0.192 (2026-11-30)
 
 `midiaudit-summary-1796062955862.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,

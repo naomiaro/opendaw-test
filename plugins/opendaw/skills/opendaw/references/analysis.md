@@ -16,11 +16,11 @@ detector.detect(audioData: Readonly<AudioData>, progress: Progress.Handler): Pro
 
 - `moduleUrl` is the URL of `stretch_wasm.wasm`. The core worker fetches and instantiates it (cached per
   URL), so it must be fetchable from the worker: same origin, absolute or root-relative.
-- `Workers.install(...)` must have run first. Without it — or with a 404, an HTML fallback page, or a
+- The SDK's runtime files must be installed first (`SdkAssets.install()`, setup.md, which installs the workers). Without it — or with a 404, an HTML fallback page, or a
   broken module — `detect` does NOT throw: it logs `bpm detection unavailable:` with `console.warn` and
   resolves `Option.None`, indistinguishable from "no tempo". Check the console and the network tab
   before concluding the material has no pulse.
-  (upstream: packages/studio/core/src/samples/WasmBpmDetector.ts at the 0.0.192 tag)
+  (upstream: packages/studio/core/src/samples/WasmBpmDetector.ts at the 0.1.1 tag)
 - `progress` is called once, with 1.0, when detection ends: show a busy state, not a progress bar.
 - `SampleService` takes a `BpmDetector` as its second argument and runs it only in `importFile` when no
   bpm is supplied. `BpmDetector.Unknown` is the no-op detector (see setup.md).
@@ -67,7 +67,7 @@ async function detectTempo(buffer: AudioBuffer, wasmUrl: string): Promise<bpm | 
 - `None` is a first-class answer: no measurable pulse (pads, one-shots, speech, tones, silence), or a
   file shorter than 1.5 s. Keep the tempo unknown rather than substituting a default; `SampleService`
   itself stores bpm 0 in the sample's metadata for it. (upstream:
-  packages/studio/core/src/samples/SampleService.ts at the 0.0.192 tag)
+  packages/studio/core/src/samples/SampleService.ts at the 0.1.1 tag)
 - Stereo is averaged to mono; a mono file is used as is.
 - Pass the WHOLE file, never a slice (see the bar snap below).
 

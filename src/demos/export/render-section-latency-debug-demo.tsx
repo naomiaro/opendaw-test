@@ -2,12 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { DefaultObservableValue, Option, UUID } from "@opendaw/lib-std";
 import { PPQN } from "@opendaw/lib-dsp";
+import type { EffectDeviceSchemaBox } from "@opendaw/lib-box";
 import { EffectFactories, OfflineEngineRenderer, type Project } from "@opendaw/studio-core";
 import {
   AudioFileBox,
   AudioRegionBox,
   type AudioUnitBox,
-  type CompressorDeviceBox,
   type TrackBox,
   ValueEventCollectionBox,
 } from "@opendaw/studio-boxes";
@@ -18,6 +18,7 @@ import { TestStep, type TestStepRow } from "@/components/TestStep";
 import { DebugLinkBar } from "@/components/DebugLinkBar";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
+import { boolField, floatField } from "@/lib/deviceFields";
 import { renderOfflineSlice } from "@/lib/offlineScan";
 import { withDeadline } from "@/lib/deadline";
 import {
@@ -278,15 +279,15 @@ const App: React.FC = () => {
           if (scenario.device === "autotune") return project.api.insertEffect(field, EffectFactories.AudioNamed.Autotune, 0);
           if (scenario.device === "maximizer") return project.api.insertEffect(field, EffectFactories.AudioNamed.Maximizer, 0);
           // Settings that apply no gain reduction, so the look-ahead is the only thing it adds.
-          const box = project.api.insertEffect(field, EffectFactories.AudioNamed.Compressor, 0) as CompressorDeviceBox;
-          box.threshold.setValue(0);
-          box.ratio.setValue(1);
-          box.knee.setValue(0);
-          box.inputgain.setValue(0);
-          box.makeup.setValue(0);
-          box.automakeup.setValue(false);
-          box.mix.setValue(1);
-          box.lookahead.setValue(true);
+          const box = project.api.insertEffect(field, EffectFactories.AudioNamed.Compressor, 0) as EffectDeviceSchemaBox;
+          floatField(box, "threshold").setValue(0);
+          floatField(box, "ratio").setValue(1);
+          floatField(box, "knee").setValue(0);
+          floatField(box, "inputgain").setValue(0);
+          floatField(box, "makeup").setValue(0);
+          boolField(box, "automakeup").setValue(false);
+          floatField(box, "mix").setValue(1);
+          boolField(box, "lookahead").setValue(true);
           return box;
         }),
       )

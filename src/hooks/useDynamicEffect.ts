@@ -1,18 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { Project, EffectFactories, EffectFactory, EffectBox } from "@opendaw/studio-core";
-import {
-  ReverbDeviceBox,
-  CompressorDeviceBox,
-  DelayDeviceBox,
-  CrusherDeviceBox,
-  StereoToolDeviceBox,
-  RevampDeviceBox,
-  FoldDeviceBox,
-  DattorroReverbDeviceBox,
-  TidalDeviceBox,
-  MaximizerDeviceBox,
-  AudioUnitBox
-} from "@opendaw/studio-boxes";
+import type { AudioUnitBox } from "@opendaw/studio-boxes";
+import { boolField, floatField, intField } from "../lib/deviceFields";
 import type { Terminable } from "@opendaw/lib-std";
 import { audioEffectsFieldOf } from "../lib/adapterUtils";
 import type { EffectParameter } from "../components/EffectPanel";
@@ -87,20 +76,18 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   Reverb: {
     factory: EffectFactories.AudioNamed.Reverb,
     initDefaults(box: EffectBox) {
-      const b = box as ReverbDeviceBox;
-      b.wet.setValue(-18);
-      b.decay.setValue(0.5);
-      b.preDelay.setValue(0.02);
-      b.damp.setValue(0.5);
+      floatField(box, "wet").setValue(-18);
+      floatField(box, "decay").setValue(0.5);
+      floatField(box, "preDelay").setValue(0.02);
+      floatField(box, "damp").setValue(0.5);
       return { wet: -18, decay: 0.5, preDelay: 0.02, damp: 0.5 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as ReverbDeviceBox;
       switch (name) {
-        case "wet": b.wet.setValue(value); break;
-        case "decay": b.decay.setValue(value); break;
-        case "preDelay": b.preDelay.setValue(value); break;
-        case "damp": b.damp.setValue(value); break;
+        case "wet": floatField(box, "wet").setValue(value); break;
+        case "decay": floatField(box, "decay").setValue(value); break;
+        case "preDelay": floatField(box, "preDelay").setValue(value); break;
+        case "damp": floatField(box, "damp").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [
@@ -116,23 +103,21 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   Compressor: {
     factory: EffectFactories.AudioNamed.Compressor,
     initDefaults(box: EffectBox) {
-      const b = box as CompressorDeviceBox;
-      b.threshold.setValue(-20);
-      b.ratio.setValue(3);
-      b.attack.setValue(5);
-      b.release.setValue(100);
-      b.automakeup.setValue(true);
-      b.knee.setValue(6);
+      floatField(box, "threshold").setValue(-20);
+      floatField(box, "ratio").setValue(3);
+      floatField(box, "attack").setValue(5);
+      floatField(box, "release").setValue(100);
+      boolField(box, "automakeup").setValue(true);
+      floatField(box, "knee").setValue(6);
       return { threshold: -20, ratio: 3, attack: 5, release: 100, knee: 6 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as CompressorDeviceBox;
       switch (name) {
-        case "threshold": b.threshold.setValue(value); break;
-        case "ratio": b.ratio.setValue(value); break;
-        case "attack": b.attack.setValue(value); break;
-        case "release": b.release.setValue(value); break;
-        case "knee": b.knee.setValue(value); break;
+        case "threshold": floatField(box, "threshold").setValue(value); break;
+        case "ratio": floatField(box, "ratio").setValue(value); break;
+        case "attack": floatField(box, "attack").setValue(value); break;
+        case "release": floatField(box, "release").setValue(value); break;
+        case "knee": floatField(box, "knee").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [
@@ -148,20 +133,18 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   Delay: {
     factory: EffectFactories.AudioNamed.Delay,
     initDefaults(box: EffectBox) {
-      const b = box as DelayDeviceBox;
-      b.wet.setValue(-12);
-      b.feedback.setValue(0.4);
-      b.delayMusical.setValue(14);
-      b.filter.setValue(0);
+      floatField(box, "wet").setValue(-12);
+      floatField(box, "feedback").setValue(0.4);
+      floatField(box, "delayMusical").setValue(14);
+      floatField(box, "filter").setValue(0);
       return { wet: -12, feedback: 0.4, delayMusical: 14, filter: 0 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as DelayDeviceBox;
       switch (name) {
-        case "wet": b.wet.setValue(value); break;
-        case "feedback": b.feedback.setValue(value); break;
-        case "delayMusical": b.delayMusical.setValue(value); break;
-        case "filter": b.filter.setValue(value); break;
+        case "wet": floatField(box, "wet").setValue(value); break;
+        case "feedback": floatField(box, "feedback").setValue(value); break;
+        case "delayMusical": floatField(box, "delayMusical").setValue(value); break;
+        case "filter": floatField(box, "filter").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => {
@@ -184,20 +167,18 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   Crusher: {
     factory: EffectFactories.AudioNamed.Crusher,
     initDefaults(box: EffectBox) {
-      const b = box as CrusherDeviceBox;
-      b.bits.setValue(12);
-      b.crush.setValue(0.2);
-      b.boost.setValue(0);
-      b.mix.setValue(0.7);
+      intField(box, "bits").setValue(12);
+      floatField(box, "crush").setValue(0.2);
+      floatField(box, "boost").setValue(0);
+      floatField(box, "mix").setValue(0.7);
       return { bits: 12, crush: 0.2, boost: 0, mix: 0.7 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as CrusherDeviceBox;
       switch (name) {
-        case "bits": b.bits.setValue(value); break;
-        case "crush": b.crush.setValue(value); break;
-        case "boost": b.boost.setValue(value); break;
-        case "mix": b.mix.setValue(value); break;
+        case "bits": intField(box, "bits").setValue(value); break;
+        case "crush": floatField(box, "crush").setValue(value); break;
+        case "boost": floatField(box, "boost").setValue(value); break;
+        case "mix": floatField(box, "mix").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [
@@ -212,16 +193,14 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   StereoWidth: {
     factory: EffectFactories.AudioNamed.StereoTool,
     initDefaults(box: EffectBox) {
-      const b = box as StereoToolDeviceBox;
-      b.stereo.setValue(0);
-      b.panning.setValue(0);
+      floatField(box, "stereo").setValue(0);
+      floatField(box, "panning").setValue(0);
       return { width: 0, pan: 0 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as StereoToolDeviceBox;
       switch (name) {
-        case "width": b.stereo.setValue(value); break;
-        case "pan": b.panning.setValue(value); break;
+        case "width": floatField(box, "stereo").setValue(value); break;
+        case "pan": floatField(box, "panning").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [
@@ -234,27 +213,25 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   EQ: {
     factory: EffectFactories.AudioNamed.Revamp,
     initDefaults(box: EffectBox) {
-      const b = box as RevampDeviceBox;
-      b.lowBell.enabled.setValue(true);
-      b.lowBell.frequency.setValue(250);
-      b.lowBell.gain.setValue(0);
-      b.lowBell.q.setValue(1.0);
-      b.midBell.enabled.setValue(true);
-      b.midBell.frequency.setValue(1000);
-      b.midBell.gain.setValue(0);
-      b.midBell.q.setValue(1.0);
-      b.highBell.enabled.setValue(true);
-      b.highBell.frequency.setValue(4000);
-      b.highBell.gain.setValue(0);
-      b.highBell.q.setValue(1.0);
+      boolField(box, "lowBell.enabled").setValue(true);
+      floatField(box, "lowBell.frequency").setValue(250);
+      floatField(box, "lowBell.gain").setValue(0);
+      floatField(box, "lowBell.q").setValue(1.0);
+      boolField(box, "midBell.enabled").setValue(true);
+      floatField(box, "midBell.frequency").setValue(1000);
+      floatField(box, "midBell.gain").setValue(0);
+      floatField(box, "midBell.q").setValue(1.0);
+      boolField(box, "highBell.enabled").setValue(true);
+      floatField(box, "highBell.frequency").setValue(4000);
+      floatField(box, "highBell.gain").setValue(0);
+      floatField(box, "highBell.q").setValue(1.0);
       return { lowGain: 0, midGain: 0, highGain: 0 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as RevampDeviceBox;
       switch (name) {
-        case "lowGain": b.lowBell.gain.setValue(value); break;
-        case "midGain": b.midBell.gain.setValue(value); break;
-        case "highGain": b.highBell.gain.setValue(value); break;
+        case "lowGain": floatField(box, "lowBell.gain").setValue(value); break;
+        case "midGain": floatField(box, "midBell.gain").setValue(value); break;
+        case "highGain": floatField(box, "highBell.gain").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [
@@ -268,17 +245,15 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   Fold: {
     factory: EffectFactories.AudioNamed.Fold,
     initDefaults(box: EffectBox) {
-      const b = box as FoldDeviceBox;
-      b.drive.setValue(0);
-      b.overSampling.setValue(0);
-      b.volume.setValue(0);
+      floatField(box, "drive").setValue(0);
+      intField(box, "overSampling").setValue(0);
+      floatField(box, "volume").setValue(0);
       return { drive: 0, volume: 0 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as FoldDeviceBox;
       switch (name) {
-        case "drive": b.drive.setValue(value); break;
-        case "volume": b.volume.setValue(value); break;
+        case "drive": floatField(box, "drive").setValue(value); break;
+        case "volume": floatField(box, "volume").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [
@@ -291,35 +266,33 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   DattorroReverb: {
     factory: EffectFactories.AudioNamed.DattorroReverb,
     initDefaults(box: EffectBox) {
-      const b = box as DattorroReverbDeviceBox;
-      b.preDelay.setValue(20);
-      b.bandwidth.setValue(0.9);
-      b.inputDiffusion1.setValue(0.75);
-      b.inputDiffusion2.setValue(0.625);
-      b.decay.setValue(0.5);
-      b.decayDiffusion1.setValue(0.7);
-      b.decayDiffusion2.setValue(0.5);
-      b.damping.setValue(0.5);
-      b.excursionRate.setValue(0.5);
-      b.excursionDepth.setValue(0.5);
-      b.wet.setValue(-12);
-      b.dry.setValue(0);
+      floatField(box, "preDelay").setValue(20);
+      floatField(box, "bandwidth").setValue(0.9);
+      floatField(box, "inputDiffusion1").setValue(0.75);
+      floatField(box, "inputDiffusion2").setValue(0.625);
+      floatField(box, "decay").setValue(0.5);
+      floatField(box, "decayDiffusion1").setValue(0.7);
+      floatField(box, "decayDiffusion2").setValue(0.5);
+      floatField(box, "damping").setValue(0.5);
+      floatField(box, "excursionRate").setValue(0.5);
+      floatField(box, "excursionDepth").setValue(0.5);
+      floatField(box, "wet").setValue(-12);
+      floatField(box, "dry").setValue(0);
       return {
         preDelay: 20, bandwidth: 0.9, decay: 0.5, damping: 0.5,
         excursionRate: 0.5, excursionDepth: 0.5, wet: -12, dry: 0
       };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as DattorroReverbDeviceBox;
       switch (name) {
-        case "preDelay": b.preDelay.setValue(value); break;
-        case "bandwidth": b.bandwidth.setValue(value); break;
-        case "decay": b.decay.setValue(value); break;
-        case "damping": b.damping.setValue(value); break;
-        case "excursionRate": b.excursionRate.setValue(value); break;
-        case "excursionDepth": b.excursionDepth.setValue(value); break;
-        case "wet": b.wet.setValue(value); break;
-        case "dry": b.dry.setValue(value); break;
+        case "preDelay": floatField(box, "preDelay").setValue(value); break;
+        case "bandwidth": floatField(box, "bandwidth").setValue(value); break;
+        case "decay": floatField(box, "decay").setValue(value); break;
+        case "damping": floatField(box, "damping").setValue(value); break;
+        case "excursionRate": floatField(box, "excursionRate").setValue(value); break;
+        case "excursionDepth": floatField(box, "excursionDepth").setValue(value); break;
+        case "wet": floatField(box, "wet").setValue(value); break;
+        case "dry": floatField(box, "dry").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [
@@ -339,24 +312,22 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   Tidal: {
     factory: EffectFactories.AudioNamed.Tidal,
     initDefaults(box: EffectBox) {
-      const b = box as TidalDeviceBox;
-      b.slope.setValue(0);
-      b.symmetry.setValue(0.5);
-      b.rate.setValue(3);
-      b.depth.setValue(0.5);
-      b.offset.setValue(0);
-      b.channelOffset.setValue(0);
+      floatField(box, "slope").setValue(0);
+      floatField(box, "symmetry").setValue(0.5);
+      floatField(box, "rate").setValue(3);
+      floatField(box, "depth").setValue(0.5);
+      floatField(box, "offset").setValue(0);
+      floatField(box, "channelOffset").setValue(0);
       return { slope: 0, symmetry: 0.5, rate: 3, depth: 0.5, offset: 0, channelOffset: 0 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as TidalDeviceBox;
       switch (name) {
-        case "slope": b.slope.setValue(value); break;
-        case "symmetry": b.symmetry.setValue(value); break;
-        case "rate": b.rate.setValue(value); break;
-        case "depth": b.depth.setValue(value); break;
-        case "offset": b.offset.setValue(value); break;
-        case "channelOffset": b.channelOffset.setValue(value); break;
+        case "slope": floatField(box, "slope").setValue(value); break;
+        case "symmetry": floatField(box, "symmetry").setValue(value); break;
+        case "rate": floatField(box, "rate").setValue(value); break;
+        case "depth": floatField(box, "depth").setValue(value); break;
+        case "offset": floatField(box, "offset").setValue(value); break;
+        case "channelOffset": floatField(box, "channelOffset").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => {
@@ -376,15 +347,13 @@ const EFFECT_CONFIGS: Record<EffectType, EffectConfig> = {
   Maximizer: {
     factory: EffectFactories.AudioNamed.Maximizer,
     initDefaults(box: EffectBox) {
-      const b = box as MaximizerDeviceBox;
-      b.threshold.setValue(-3);
-      b.lookahead.setValue(true);
+      floatField(box, "threshold").setValue(-3);
+      boolField(box, "lookahead").setValue(true);
       return { threshold: -3 };
     },
     applyParam(box: EffectBox, name: string, value: number) {
-      const b = box as MaximizerDeviceBox;
       switch (name) {
-        case "threshold": b.threshold.setValue(value); break;
+        case "threshold": floatField(box, "threshold").setValue(value); break;
       }
     },
     getParameterDefinitions: (params) => [

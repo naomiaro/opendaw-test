@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { midiEffectFixture } from "@/lib/testing/boxGraphFixtures";
-import { ArpeggioDeviceBoxAdapter, VelocityDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { intField } from "@/lib/deviceFields";
+import { arpeggioModes } from "./arpeggio";
 import { noteFilterRule } from "@/lib/audit/midiEffectSemanticsRules";
 import { settingsOf, NOTE_FILTER_BASE } from "@/lib/audit/midiEffectSemanticsRows";
 import { stepIndexToUnit, unitToStepIndex } from "@/lib/parameterSteps";
@@ -14,8 +15,8 @@ describe("devices", () => {
   });
 
   it("note filter parameters: card order, key names, the Set switch and what it dims", () => {
-    const { adapter } = midiEffectFixture("note-filter");
-    const params = deviceParameters(adapter);
+    const { adapter, boxAdapters } = midiEffectFixture("note-filter");
+    const params = deviceParameters(adapter, boxAdapters);
     expect(params.map((p) => p.key)).toEqual(["min", "max", "set", "transpose", "key"]);
     expect(params.map((p) => p.positions)).toEqual([128, 128, undefined, 255, 128]);
     expect(params[0].parameter.getPrintValue().value).toBe("C-2");
@@ -38,17 +39,30 @@ describe("devices", () => {
     expect(deviceIdOf(midiEffectFixture("note-filter").box)).toBe("note-filter");
   });
 
+  it("every integer control's positions are the device's own value count", () => {
+    const counts = Object.fromEntries(DEVICE_IDS.filter((id) => id !== "zeitgeist").map((id) => {
+      const { adapter, boxAdapters } = midiEffectFixture(id);
+      return [id, deviceParameters(adapter, boxAdapters).map((p) => p.positions)];
+    }));
+    expect(counts).toEqual({
+      arpeggio: [18, 17, 5, undefined, 16, undefined],
+      "note-filter": [128, 128, undefined, 255, 128],
+      pitch: [73, undefined, 15],
+      velocity: [undefined, undefined, undefined, undefined, undefined],
+    });
+  });
+
   it("arpeggio parameters carry the SDK's string mappings", () => {
-    const { adapter } = midiEffectFixture("arpeggio");
-    const params = deviceParameters(adapter);
+    const { adapter, boxAdapters } = midiEffectFixture("arpeggio");
+    const params = deviceParameters(adapter, boxAdapters);
     expect(params.map((p) => p.key)).toEqual(["modeIndex", "rate", "numOctaves", "gate", "repeat", "velocity"]);
     const mode = params[0];
     expect(mode.parameter.getPrintValue().value).toBe("Up");
   });
 
   it("the Mode control reaches every walk: a position per mode, each landing on its own name and in the box", () => {
-    const { adapter, editing, box } = midiEffectFixture("arpeggio");
-    const mode = deviceParameters(adapter).find((p) => p.key === "modeIndex");
+    const { adapter, boxAdapters, editing, box } = midiEffectFixture("arpeggio");
+    const mode = deviceParameters(adapter, boxAdapters).find((p) => p.key === "modeIndex");
     if (mode?.positions === undefined) throw new Error("the Mode control has no positions");
     const { positions } = mode;
     const names: string[] = [];
@@ -58,21 +72,25 @@ describe("devices", () => {
       expect(settingsOf(box)).toMatchObject({ settings: { modeIndex: position } });
       expect(unitToStepIndex(mode.parameter.getUnitValue(), positions)).toBe(position);
     }
-    expect(names).toEqual(ArpeggioDeviceBoxAdapter.Modes);
+    expect(names).toEqual(arpeggioModes());
+    expect(names).toEqual([
+      "Up", "Down", "UpDown", "DownUp", "Up & Down", "Down & Up", "Converge", "Diverge", "Con & Diverge",
+      "Pinky Up", "Pinky UpDown", "Thumb Up", "Thumb UpDown", "Random", "Random Other", "Shuffle", "Random Once", "Walk",
+    ]);
   });
 
   it("zeitgeist parameters come from the project's groove", () => {
-    const { adapter } = midiEffectFixture("zeitgeist");
-    const params = deviceParameters(adapter);
+    const { adapter, boxAdapters } = midiEffectFixture("zeitgeist");
+    const params = deviceParameters(adapter, boxAdapters);
     expect(params.map((p) => p.key)).toEqual(["amount", "duration"]);
   });
 
   it("reseedVelocity writes a different seed in range", () => {
-    const { adapter, box, editing } = midiEffectFixture("velocity");
-    if (!(adapter instanceof VelocityDeviceBoxAdapter) || !("randomSeed" in box)) throw new Error("not a velocity fixture");
-    const before = box.randomSeed.getValue();
-    reseedVelocity(editing, adapter);
-    const after = box.randomSeed.getValue();
+    const { box, editing } = midiEffectFixture("velocity");
+    const seed = intField(box, "randomSeed");
+    const before = seed.getValue();
+    reseedVelocity(editing, box);
+    const after = seed.getValue();
     expect(after).not.toBe(before);
     expect(Number.isInteger(after)).toBe(true);
     expect(after).toBeGreaterThanOrEqual(0);
@@ -88,10 +106,10 @@ describe("devices", () => {
   });
 
   it("the zeitgeist snippet narrows the groove before reading its parameters", () => {
-    expect(DEVICES.zeitgeist.snippet).toContain("instanceof GrooveShuffleBoxAdapter");
+    expect(DEVICES.zeitgeist.snippet).toContain("instanceof GrooveShuffleBox)");
   });
 
-  it("deviceIdOf names a box by its class", () => {
+  it("deviceIdOf names a box by its schema box name", () => {
     expect(deviceIdOf(midiEffectFixture("pitch").box)).toBe("pitch");
   });
 });

@@ -16,6 +16,8 @@ export default defineConfig(env =>
             // A worktree under .claude/ holds a second copy of every test. private/ is a
             // local-only folder (see .git/info/exclude) with its own config.
             exclude: [...configDefaults.exclude, ".claude/**", "private/**"],
+            // The stock devices are plugins: their schemas exist once the catalogue is installed.
+            setupFiles: ["src/lib/testing/stockPluginCatalogue.setup.ts"],
             // What the SDK prints as a matter of course: each library announcing
             // itself, every project and audio unit created, every undo. Hundreds of
             // lines a run, which would bury a warning that matters.

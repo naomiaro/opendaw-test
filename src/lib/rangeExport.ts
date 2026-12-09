@@ -43,7 +43,7 @@ const RENDER_TIMEOUT_MS = 300_000;
  * (`countStems` counts the extra pair). `settings` overrides gain/beatSubDivision/
  * monophonic (schema defaults otherwise); enabled is implied by presence.
  * Every render runs the WASM offline worker — the only engine (upstream removed the
- * TS engine); the worker is registered by initializeOpenDAW's installWasmEngine().
+ * TS engine); the worker is registered by initializeOpenDAW's SdkAssets.install().
  *
  * @param exportConfiguration - undefined = plain stereo mixdown; otherwise a full
  *   `ExportConfiguration` (stems and/or metronome). With stems, returned channels are

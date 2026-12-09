@@ -7,15 +7,16 @@
  */
 import { asInstanceOf, UUID, type Class } from "@opendaw/lib-std";
 import { PPQN } from "@opendaw/lib-dsp";
-import type { Box, BoxGraph } from "@opendaw/lib-box";
+import { EffectDeviceSchemaBox, type Box, type BoxGraph } from "@opendaw/lib-box";
 import { EffectFactories, type Project } from "@opendaw/studio-core";
 import { AudioBusFactory, InstrumentFactories, ScriptCompiler } from "@opendaw/studio-adapters";
 import {
-  AudioBusBox, AudioFileBox, AudioRegionBox, AudioUnitBox, AuxSendBox, CompressorDeviceBox, MarkerBox, MaximizerDeviceBox,
+  AudioBusBox, AudioFileBox, AudioRegionBox, AudioUnitBox, AuxSendBox, MarkerBox,
   TrackBox, ValueEventCollectionBox, WerkstattDeviceBox,
 } from "@opendaw/studio-boxes";
 import { AudioUnitType, Colors, IconSymbol } from "@opendaw/studio-enums";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
+import { boolField, floatField } from "@/lib/deviceFields";
 import { withDeadline } from "@/lib/deadline";
 import { assertUuidOrder } from "./ascendingUuids";
 import { removeMasterMaximizer } from "./midiEffectChain";
@@ -168,10 +169,10 @@ const FACTORIES = {
 };
 
 /** Well into the probe's 0.5 tone, for the control rows that show the Compressor still processes. */
-const engage = (box: CompressorDeviceBox): void => {
+const engage = (box: EffectDeviceSchemaBox): void => {
   neutralise(box);
-  box.threshold.setValue(-24);
-  box.ratio.setValue(4);
+  floatField(box, "threshold").setValue(-24);
+  floatField(box, "ratio").setValue(4);
 };
 
 const werkstattCompiler = ScriptCompiler.create({
@@ -181,15 +182,15 @@ const werkstattCompiler = ScriptCompiler.create({
 });
 
 /** Applies no gain reduction, so the look-ahead is the only thing it adds. */
-const neutralise = (box: CompressorDeviceBox): void => {
-  box.threshold.setValue(0);
-  box.ratio.setValue(1);
-  box.knee.setValue(0);
-  box.inputgain.setValue(0);
-  box.makeup.setValue(0);
-  box.automakeup.setValue(false);
-  box.mix.setValue(1);
-  box.lookahead.setValue(true);
+const neutralise = (box: EffectDeviceSchemaBox): void => {
+  floatField(box, "threshold").setValue(0);
+  floatField(box, "ratio").setValue(1);
+  floatField(box, "knee").setValue(0);
+  floatField(box, "inputgain").setValue(0);
+  floatField(box, "makeup").setValue(0);
+  boolField(box, "automakeup").setValue(false);
+  floatField(box, "mix").setValue(1);
+  boolField(box, "lookahead").setValue(true);
 };
 
 /**
@@ -240,7 +241,7 @@ export const insertLatencyDevices = async (
       const box = editing
         .modify(() => {
           const effect = api.insertEffect(field, FACTORIES[device]);
-          if (device === "Compressor") (engaged ? engage : neutralise)(asInstanceOf(effect, CompressorDeviceBox));
+          if (device === "Compressor") (engaged ? engage : neutralise)(asInstanceOf(effect, EffectDeviceSchemaBox));
           effect.enabled.setValue(enabled);
           return effect;
         })
@@ -342,7 +343,7 @@ const settleMasterMaximizer = (project: Project, keep: boolean): void => {
   if (master === undefined) throw new Error("the project has no output unit");
   const effects = master.audioEffects.unwrap("the output unit hosts no audio-effect chain").adapters();
   const count = keep
-    ? effects.filter(({ box }) => box instanceof MaximizerDeviceBox).length
+    ? effects.filter(({ box }) => box.name === "MaximizerDeviceBox").length
     : removeMasterMaximizer(project.editing, effects);
   if (count !== 1) throw new Error(`the master carries ${count} Maximizers, a new project carries 1`);
 };

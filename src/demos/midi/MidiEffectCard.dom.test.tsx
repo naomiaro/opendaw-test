@@ -3,7 +3,7 @@ import "@/lib/testing/domSetup";
 import { describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { NoteFilterDeviceBoxAdapter, type ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { SchemaParameters } from "@opendaw/studio-adapters";
 import { Theme } from "@radix-ui/themes";
 import type { Project } from "@opendaw/studio-core";
 import { MidiEffectCard } from "./MidiEffectCard";
@@ -13,8 +13,8 @@ import { zeitgeistShuffleOf } from "@/lib/midiEffects/zeitgeistGuide";
 
 describe("MidiEffectCard's Zeitgeist guide", () => {
   const setup = (patternId: "chords" | "sixteenths", enabled = true) => {
-    const { box, editing, boxAdapters, adapter } = midiEffectFixture("zeitgeist");
-    const shuffle = zeitgeistShuffleOf(adapter as ZeitgeistDeviceBoxAdapter)!;
+    const { box, editing, boxAdapters } = midiEffectFixture("zeitgeist");
+    const shuffle = zeitgeistShuffleOf(box, boxAdapters)!;
     const project = { editing, boxAdapters } as unknown as Project;
     const onPatternChange = vi.fn();
     const onEnabledChange = vi.fn();
@@ -108,7 +108,6 @@ describe("MidiEffectCard", () => {
 
   it("a dimmed parameter is still operable: End on the Key slider writes the top key while Set is off", () => {
     const { box, editing, boxAdapters, adapter } = midiEffectFixture("note-filter");
-    if (!(adapter instanceof NoteFilterDeviceBoxAdapter)) throw new Error("not a note filter fixture");
     const project = { editing, boxAdapters } as unknown as Project;
     render(
       <Theme>
@@ -120,7 +119,7 @@ describe("MidiEffectCard", () => {
 
     fireEvent.keyDown(key, { key: "End" });
 
-    expect(adapter.namedParameter.key.getValue()).toBe(127);
+    expect(SchemaParameters.knob(adapter.parameters, "key").getValue()).toBe(127);
   });
 
   it("dims on the first render, before any subscription has fired", () => {

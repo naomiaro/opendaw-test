@@ -23,10 +23,10 @@ import { UUID } from "@opendaw/lib-std";
 import { AudioData, type ppqn } from "@opendaw/lib-dsp";
 import { EffectFactories, type EffectBox, type Project } from "@opendaw/studio-core";
 import { OPENDAW_SDK_VERSION } from "@opendaw/studio-sdk";
-import {
-  ArpeggioDeviceBox, NoteFilterDeviceBox, PitchDeviceBox, SpielwerkDeviceBox, VelocityDeviceBox, ZeitgeistDeviceBox, type NoteEventBox,
-} from "@opendaw/studio-boxes";
-import { ScriptCompiler, ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { SpielwerkDeviceBox, type NoteEventBox } from "@opendaw/studio-boxes";
+import { ScriptCompiler } from "@opendaw/studio-adapters";
+import { boolField, floatField, intField } from "@/lib/deviceFields";
+import { zeitgeistShuffleOf } from "@/lib/midiEffects/zeitgeistGuide";
 import { GitHubCorner } from "@/components/GitHubCorner";
 import { MoisesLogo } from "@/components/MoisesLogo";
 import { BackLink } from "@/components/BackLink";
@@ -122,41 +122,37 @@ async function importShortRecording(project: Project, ms: number): Promise<strin
 function applySettings(box: EffectBox, device: MidiEffectDevice): void {
   switch (device) {
     case "pitch": {
-      const pitch = box as PitchDeviceBox;
-      pitch.semiTones.setValue(0);
-      pitch.cents.setValue(0);
-      pitch.octaves.setValue(0);
+      intField(box, "semiTones").setValue(0);
+      floatField(box, "cents").setValue(0);
+      intField(box, "octaves").setValue(0);
       return;
     }
     case "velocity": {
-      const velocity = box as VelocityDeviceBox;
-      velocity.magnetStrength.setValue(0);
-      velocity.randomAmount.setValue(0);
-      velocity.offset.setValue(0);
-      velocity.mix.setValue(1);
+      floatField(box, "magnetStrength").setValue(0);
+      floatField(box, "randomAmount").setValue(0);
+      floatField(box, "offset").setValue(0);
+      floatField(box, "mix").setValue(1);
       return;
     }
     case "note-filter": {
-      const filter = box as NoteFilterDeviceBox;
-      filter.min.setValue(0);
-      filter.max.setValue(127);
-      filter.set.setValue(false);
-      filter.transpose.setValue(0);
-      filter.key.setValue(60);
+      intField(box, "min").setValue(0);
+      intField(box, "max").setValue(127);
+      boolField(box, "set").setValue(false);
+      intField(box, "transpose").setValue(0);
+      intField(box, "key").setValue(60);
       return;
     }
     case "arpeggio": {
-      const arpeggio = box as ArpeggioDeviceBox;
-      arpeggio.modeIndex.setValue(0);
-      arpeggio.numOctaves.setValue(1);
-      arpeggio.rateIndex.setValue(ARPEGGIO_RATE_INDEX);
-      arpeggio.gate.setValue(1);
-      arpeggio.repeat.setValue(1);
-      arpeggio.velocity.setValue(0);
+      intField(box, "modeIndex").setValue(0);
+      intField(box, "numOctaves").setValue(1);
+      intField(box, "rateIndex").setValue(ARPEGGIO_RATE_INDEX);
+      floatField(box, "gate").setValue(1);
+      intField(box, "repeat").setValue(1);
+      floatField(box, "velocity").setValue(0);
       return;
     }
     case "zeitgeist": {
-      const groove = zeitgeistGrooveBox(box as ZeitgeistDeviceBox);
+      const groove = zeitgeistGrooveBox(box);
       groove.amount.setValue(ZEITGEIST_AMOUNT);
       groove.duration.setValue(ZEITGEIST_DURATION_PPQN);
       return;
@@ -173,9 +169,10 @@ function expectedPositions(scenario: MidiEffectScenario, project: Project, box: 
     case "arpeggio":
       return arpeggioSteps(REGION_POSITION_PPQN, REGION_POSITION_PPQN + REGION_DURATION_PPQN, ARPEGGIO_RATE_PPQN);
     case "zeitgeist": {
-      if (!(box instanceof ZeitgeistDeviceBox)) throw new Error("zeitgeist row without a Zeitgeist device");
-      const adapter = project.boxAdapters.adapterFor(box, ZeitgeistDeviceBoxAdapter);
-      return zeitgeistWarped(DRY_ABSOLUTE, adapter.groove().unwrap("Zeitgeist has no groove"));
+      if (box === null || box.name !== "ZeitgeistDeviceBox") throw new Error("zeitgeist row without a Zeitgeist device");
+      const groove = zeitgeistShuffleOf(box, project.boxAdapters);
+      if (groove === null) throw new Error("Zeitgeist's groove is not a shuffle");
+      return zeitgeistWarped(DRY_ABSOLUTE, groove);
     }
     case "echo":
       return echoCopies(REGION_POSITION_PPQN, ECHO_DELAY_PPQN, ECHO_REPEATS);

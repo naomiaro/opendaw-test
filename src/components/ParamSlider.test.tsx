@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Theme } from "@radix-ui/themes";
 import { ParamSlider } from "./ParamSlider";
+import { NanoFields, SchemaParameters } from "@opendaw/studio-adapters";
 import { samplerFixture } from "@/lib/testing/boxGraphFixtures";
 
 // Rendered to markup on the server: no DOM is needed, and no effect runs. That
@@ -32,7 +33,7 @@ describe("ParamSlider", () => {
   it("shows the label and the value as the parameter prints it", () => {
     const { adapter, project } = samplerFixture();
 
-    const markup = render(<ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />);
+    const markup = render(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />);
 
     expect(markup).toContain("Tune");
     expect(markup).toContain("0 ct");
@@ -41,7 +42,7 @@ describe("ParamSlider", () => {
   it("runs a continuous parameter over the unit range", () => {
     const { adapter, project } = samplerFixture();
 
-    const markup = render(<ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />);
+    const markup = render(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />);
 
     expect(thumbAttribute(markup, "aria-valuemin")).toBe("0");
     expect(thumbAttribute(markup, "aria-valuemax")).toBe("1");
@@ -55,7 +56,7 @@ describe("ParamSlider", () => {
     const { adapter, project } = samplerFixture();
 
     const markup = render(
-      <ParamSlider project={project} parameter={adapter.namedParameter[name]} label={name} positions={positions} />
+      <ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, name)} label={name} positions={positions} />
     );
 
     expect(thumbAttribute(markup, "aria-valuemin")).toBe("0");
@@ -65,10 +66,10 @@ describe("ParamSlider", () => {
 
   it("shows a value that was written before it rendered", () => {
     const { adapter, box, project } = samplerFixture();
-    project.editing.modify(() => box.octave.setValue(2));
+    project.editing.modify(() => NanoFields.of(box).octave.setValue(2));
 
     const markup = render(
-      <ParamSlider project={project} parameter={adapter.namedParameter.octave} label="Octave" positions={7} />
+      <ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "octave")} label="Octave" positions={7} />
     );
 
     expect(markup).toContain("2 oct");

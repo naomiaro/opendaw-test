@@ -67,7 +67,7 @@ const rowsParamOf = (): string => {
 
 const NOTE_URL = "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md";
 const REGISTER_PATH = `/debug/2026-11-06-export-regression/register/${RATE}.json`;
-const ENGINE_WASM_PATH = "/wasm-engine/wasm/engine.wasm";
+const ENGINE_WASM_PATH = "/opendaw/engine/wasm/engine.wasm";
 const WASM_MAGIC = [0x00, 0x61, 0x73, 0x6d];
 const BOOT_BPM = 120;
 const FETCH_DEADLINE_MS = 30_000;

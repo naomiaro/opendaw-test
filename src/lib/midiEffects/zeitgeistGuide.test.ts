@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { GrooveShuffleBoxAdapter, ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { GrooveShuffleBoxAdapter } from "@opendaw/studio-adapters";
 import { midiEffectFixture } from "@/lib/testing/boxGraphFixtures";
 import { patternById, REGION_START_PPQN, withGaps } from "./patterns";
 import { applyZeitgeistTry, stillnessOf, ZEITGEIST_TRIES, zeitgeistShuffleOf } from "./zeitgeistGuide";
 
 const zeitgeist = () => {
   const fixture = midiEffectFixture("zeitgeist");
-  if (!(fixture.adapter instanceof ZeitgeistDeviceBoxAdapter)) throw new Error("not a zeitgeist fixture");
-  const shuffle = zeitgeistShuffleOf(fixture.adapter);
+  const shuffle = zeitgeistShuffleOf(fixture.box, fixture.boxAdapters);
   if (shuffle === null) throw new Error("the fixture's groove is not a shuffle");
   return { ...fixture, zeit: fixture.adapter, shuffle };
 };

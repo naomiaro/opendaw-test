@@ -28,10 +28,12 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   reuse the cached sample loader within a session.
 - Check the loader's terminal state (`project.sampleManager.getOrCreate(uuid).state`, "error" carries
   `state.reason`) — a failed fetch otherwise plays dry while the UI shows the IR as loaded. Warn when an IR
-  exceeds `ConvolverDeviceBoxAdapter.MAX_IR_FRAMES`.
+  exceeds `MAX_IR_FRAMES` (`convolverContent.ts`: the SDK no longer exports the cap; the value is the
+  engine's `MAX_IR_FRAMES` in openDAW `crates/dsp/src/convolution.rs`, 770 048 frames).
 - `normalize` / `reverse` are plain BooleanFields; each toggle retransforms the IR and the engine crossfades to the
   new tail without a dropout (as observed here; the crate's transform is time-distributed).
-- Preset `preDelay` goes through `namedParameter.preDelay.setUnitValue()` (the raw field is seconds; `setValue(250)`
+- `preDelay` is written through its parameter, `SchemaParameters.knob(adapter.parameters, "preDelay")`, with
+  `setUnitValue()` for a slider position (the raw field is seconds; `setValue(250)`
   would store 250 s unclamped).
 - Gain staging: wet −3 dB sums ON TOP of dry 0 dB — full-scale sources clip the master (measured peak 1.11); the
   demo gives source channels ~−6 dB headroom.

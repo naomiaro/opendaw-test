@@ -910,10 +910,12 @@ AudioUnitBox
 Any `Float32Field<Pointers.Automation>` is automatable:
 
 - **AudioUnitBox**: `volume`, `panning`
-- **ReverbDeviceBox**: `decay`, `preDelay`, `damp`, `filter`, `wet`, `dry`
-- **CompressorDeviceBox**: `threshold`, `ratio`, `attack`, `release`, `makeup`
-- **DelayDeviceBox**: all parameters
-- All other effect device boxes follow the same pattern
+- **Reverb** (`box.name === "ReverbDeviceBox"`): `decay`, `preDelay`, `damp`, `filter`, `wet`, `dry`
+- **Compressor** (`"CompressorDeviceBox"`): `threshold`, `ratio`, `attack`, `release`, `makeup`, among others
+- **Delay** (`"DelayDeviceBox"`): all parameters
+- Every other stock device follows the same pattern: a stock device is a plugin, its box a schema box whose fields are
+  named in the device's `schema.json`, and its automatable parameters are the adapter's
+  `SchemaParameters.knob(adapter.parameters, "<field name>")` / `.toggle(...)`
 
 #### Value Mapping: Same UnitValue, Different dB Ranges
 
@@ -1169,8 +1171,7 @@ To automate an effect parameter, first insert the effect, then create an automat
 
 ```typescript
 import { EffectFactories } from "@opendaw/studio-core";
-import { AudioUnitBoxAdapter, ReverbDeviceBoxAdapter } from "@opendaw/studio-adapters";
-import { ReverbDeviceBox } from "@opendaw/studio-boxes";
+import { AudioUnitBoxAdapter, PluginAudioEffectAdapter, SchemaParameters } from "@opendaw/studio-adapters";
 
 // Resolve the chain field via the adapter layer (DeviceHost chain getters are
 // Option-wrapped; an audio unit always hosts an audio chain, so unwrap is safe)
@@ -1178,23 +1179,24 @@ const field = project.boxAdapters
   .adapterFor(audioUnitBox, AudioUnitBoxAdapter)
   .audioEffectsField.unwrap();
 
-// Insert effect (EffectBox is a union type — cast directly to device box)
-let reverbBox: ReverbDeviceBox;
-project.editing.modify(() => {
-  const effectBox = project.api.insertEffect(field, EffectFactories.Reverb);
-  reverbBox = effectBox as ReverbDeviceBox;
-});
+// Insert the effect; return the box from the transaction instead of assigning it inside
+const reverbBox = project.editing
+  .modify(() => project.api.insertEffect(field, EffectFactories.Reverb))
+  .unwrap("insertEffect");
 
 // Create automation track for the wet parameter (separate transaction)
-let wetTrackBox: TrackBox;
-project.editing.modify(() => {
-  // the parameter adapter's .field, typed Field<Pointers.Automation> (reverbBox.wet is not)
-  const wet = project.boxAdapters.adapterFor(reverbBox, ReverbDeviceBoxAdapter).namedParameter.wet;
-  wetTrackBox = project.api.createAutomationTrack(audioUnitBox, wet.field);
-});
+const wetTrackBox = project.editing.modify(() => {
+  // the parameter adapter's .field, typed Field<Pointers.Automation>
+  const { parameters } = project.boxAdapters.adapterFor(reverbBox, PluginAudioEffectAdapter);
+  const wet = SchemaParameters.knob(parameters, "wet");
+  return project.api.createAutomationTrack(audioUnitBox, wet.field);
+}).unwrap("createAutomationTrack");
 ```
 
-**Note:** `EffectBox` is a union type (`ReverbDeviceBox | CompressorDeviceBox | ...`), not a wrapper. `insertEffect()` returns the device box directly.
+**Note:** `EffectBox` is a union type (`EffectDeviceSchemaBox` for every stock effect, plus the device boxes that are
+not plugins: Werkstatt, Spielwerk, Modular, …), not a wrapper. `insertEffect()` returns the device box directly; tell
+stock devices apart by `box.name` (`"ReverbDeviceBox"`). `SchemaParameters.knob` looks a parameter up by its field
+name in the device's schema.
 
 ### Server Persistence (JSON Data Model)
 

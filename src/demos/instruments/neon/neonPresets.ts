@@ -1,4 +1,4 @@
-import { CzEnvelope, CzTone } from "@opendaw/studio-adapters";
+import type { CzEnvelope, CzTone } from "./czSysex";
 
 export type NeonPresetDef = { name: string; description: string; tone: CzTone };
 
@@ -13,7 +13,7 @@ const env = (
 // Flat pitch envelope shared by patches that don't bend.
 const FLAT_PITCH = env([99], [0], 0, 1);
 
-// Wave indices (Neon.Waves): 0 Saw, 1 Square, 2 Pulse, 3 Double Sine, 4 Saw-Pulse,
+// Wave indices (the schema labels of `lines.N.wave1`): 0 Saw, 1 Square, 2 Pulse, 3 Double Sine, 4 Saw-Pulse,
 // 5 Resonance Saw, 6 Resonance Triangle, 7 Resonance Trapezoid. wave2: 0 = Off, 1-8 = wave+1.
 // modulation: 0 Off, 1 Ring, 2 Noise. vibratoWave: 0 Triangle, 1 Saw Up, 2 Saw Down, 3 Square.
 

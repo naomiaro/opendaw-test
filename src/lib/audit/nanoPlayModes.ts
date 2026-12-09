@@ -6,7 +6,8 @@
  * notes' frequencies (Fixed pitch), or the two channels' peaks (Pan). Pure functions over Float32Arrays, tested in Node.
  */
 import { PPQN } from "@opendaw/lib-dsp";
-import type { NanoDeviceBox } from "@opendaw/studio-boxes";
+import type { InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
+import { NanoFields } from "@opendaw/studio-adapters";
 import { readNotes, READER_DEFAULTS, type ReadNote } from "@/lib/audit/midiEffectSemanticsReader";
 
 export const PLAY_MODE_BPM = 120;
@@ -125,7 +126,8 @@ export function resolveRows(param: string | null): readonly PlayModeRow[] {
 }
 
 /** The sampler's play-mode fields as the row wants them. Call inside a transaction. */
-export function applyPlayModeSettings(box: NanoDeviceBox, settings: PlayModeSettings): void {
+export function applyPlayModeSettings(nano: InstrumentDeviceSchemaBox, settings: PlayModeSettings): void {
+  const box = NanoFields.of(nano);
   box.polyphone.setValue(settings.polyphone);
   box.oneShot.setValue(settings.oneShot);
   box.fixedPitch.setValue(settings.fixedPitch);

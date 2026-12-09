@@ -1,18 +1,19 @@
 /**
  * The MIDI effects demo's device registry: the five stock MIDI effects it shows (the SDK has more), their copy, and the
- * parameters each card renders, read through the SDK's device adapters so the controls print the
+ * parameters each card renders, read through the SDK's plugin parameters so the controls print the
  * SDK's own strings ("Up", "1/16", "+7 st", "On") instead of raw field values.
+ *
+ * Every stock device is a plugin: its box is a schema box named after the old class ("ArpeggioDeviceBox"), its adapter
+ * the kind's `PluginMidiEffectAdapter`, and a parameter is looked up by its field name in the device's schema
+ * (`SchemaParameters.knob(adapter.parameters, "numOctaves")`).
  */
-import {
-  ArpeggioDeviceBox, NoteFilterDeviceBox, PitchDeviceBox, VelocityDeviceBox, ZeitgeistDeviceBox,
-} from "@opendaw/studio-boxes";
-import {
-  ArpeggioDeviceBoxAdapter, GrooveShuffleBoxAdapter, NoteFilterDeviceBoxAdapter, PitchDeviceBoxAdapter,
-  VelocityDeviceBoxAdapter, ZeitgeistDeviceBoxAdapter, type MidiEffectDeviceAdapter,
-} from "@opendaw/studio-adapters";
-import type { EffectBox, EffectFactories } from "@opendaw/studio-core";
+import { GrooveShuffleBoxAdapter, SchemaParameters, type AutomatableParameterFieldAdapter, type BoxAdapters, type MidiEffectDeviceAdapter } from "@opendaw/studio-adapters";
+import type { Box } from "@opendaw/lib-box";
+import type { EffectFactories } from "@opendaw/studio-core";
 import type { Editing } from "@opendaw/lib-std";
 import type { UnitParameter } from "@/lib/parameterBinding";
+import { intField } from "@/lib/deviceFields";
+import { zeitgeistShuffleOf } from "./zeitgeistGuide";
 
 export type DeviceId = "arpeggio" | "note-filter" | "pitch" | "velocity" | "zeitgeist";
 
@@ -21,6 +22,15 @@ export type LanePage = "effects" | "rendered";
 
 /** Tab order on the page: the SDK's own order in `EffectFactories.MidiNamed`. */
 export const DEVICE_IDS: readonly DeviceId[] = ["arpeggio", "note-filter", "pitch", "velocity", "zeitgeist"];
+
+/** The plugin box's name per device: `box.name`, and `PluginCatalogue.byBoxType`'s key. */
+export const DEVICE_BOX_TYPES: Readonly<Record<DeviceId, string>> = {
+  arpeggio: "ArpeggioDeviceBox",
+  "note-filter": "NoteFilterDeviceBox",
+  pitch: "PitchDeviceBox",
+  velocity: "VelocityDeviceBox",
+  zeitgeist: "ZeitgeistDeviceBox",
+};
 
 /** The entry's name in `EffectFactories`. Kept as a key, not the factory: a value import of
  *  `@opendaw/studio-core` pulls the engine worklet in, which Node (the tests) cannot load. The page
@@ -59,8 +69,8 @@ export const DEVICES: { readonly [K in DeviceId]: DeviceSpec & { readonly id: K 
       rendered: "A gate under 100 % lets the reader measure the steps' edges (a step shorter than the reader's floor, 1/64 at 120 bpm, still reads too short); at 100 % the steps touch and their boundaries come from the device rule, drawn dashed.",
     },
     snippet: `${insert("Arpeggio")}
-const arp = project.boxAdapters.adapterFor(box, ArpeggioDeviceBoxAdapter);
-project.editing.modify(() => arp.namedParameter.numOctaves.setValue(2));`,
+const { parameters } = project.boxAdapters.adapterFor(box, PluginMidiEffectAdapter);
+project.editing.modify(() => SchemaParameters.knob(parameters, "numOctaves").setValue(2));`,
   },
   "note-filter": {
     id: "note-filter",
@@ -73,8 +83,8 @@ project.editing.modify(() => arp.namedParameter.numOctaves.setValue(2));`,
       rendered: "A dropped note is a written ghost with no rendered block; a moved or set one sits on its new key, its velocity and cents as written.",
     },
     snippet: `${insert("NoteFilter")}
-const filter = project.boxAdapters.adapterFor(box, NoteFilterDeviceBoxAdapter);
-project.editing.modify(() => filter.namedParameter.min.setValue(62)); // D3: nothing below passes`,
+const { parameters } = project.boxAdapters.adapterFor(box, PluginMidiEffectAdapter);
+project.editing.modify(() => SchemaParameters.knob(parameters, "min").setValue(62)); // D3: nothing below passes`,
   },
   pitch: {
     id: "pitch",
@@ -84,8 +94,8 @@ project.editing.modify(() => filter.namedParameter.min.setValue(62)); // D3: not
     listenFor: "On Melody, the tune moves as a block. Cents detune it against the dry version; octaves jump it.",
     laneNote: { effects: null, rendered: null },
     snippet: `${insert("Pitch")}
-const pitch = project.boxAdapters.adapterFor(box, PitchDeviceBoxAdapter);
-project.editing.modify(() => pitch.namedParameter.semiTones.setValue(7));`,
+const { parameters } = project.boxAdapters.adapterFor(box, PluginMidiEffectAdapter);
+project.editing.modify(() => SchemaParameters.knob(parameters, "semiTones").setValue(7));`,
   },
   velocity: {
     id: "velocity",
@@ -98,8 +108,8 @@ project.editing.modify(() => pitch.namedParameter.semiTones.setValue(7));`,
       rendered: "Every note's emitted velocity is the rendered block's colour and the strip's solid stem against the written ghost; Reseed random reshuffles the scatter.",
     },
     snippet: `${insert("Velocity")}
-const vel = project.boxAdapters.adapterFor(box, VelocityDeviceBoxAdapter);
-project.editing.modify(() => vel.namedParameter.magnetStrength.setValue(1));`,
+const { parameters } = project.boxAdapters.adapterFor(box, PluginMidiEffectAdapter);
+project.editing.modify(() => SchemaParameters.knob(parameters, "magnetStrength").setValue(1));`,
   },
   zeitgeist: {
     id: "zeitgeist",
@@ -112,9 +122,10 @@ project.editing.modify(() => vel.namedParameter.magnetStrength.setValue(1));`,
       rendered: "The rendered lane places every note to the sample where the notes do not touch: at 60 % on Sixteenths the off-beats sit 47 pulses late. This page renders one pass with the loop off, so a note a long Duration pushes past the pattern's end reads in the render's quarter-second tail, where the looping Effects page does not play it.",
     },
     snippet: `${insert("Zeitgeist")}
-const zeit = project.boxAdapters.adapterFor(box, ZeitgeistDeviceBoxAdapter);
-const groove = zeit.groove().unwrap("no groove"); // the project's Global Shuffle, shared by every new Zeitgeist
-if (!(groove instanceof GrooveShuffleBoxAdapter)) throw new Error("not a shuffle groove");
+// the device's groove pointer names the project's Global Shuffle, shared by every new Zeitgeist
+const grooveBox = DeviceFields.typed(box, "groove", PointerField).targetVertex.unwrap("no groove").box;
+if (!(grooveBox instanceof GrooveShuffleBox)) throw new Error("not a shuffle groove");
+const groove = project.boxAdapters.adapterFor(grooveBox, GrooveShuffleBoxAdapter);
 project.editing.modify(() => groove.namedParameter.amount.setValue(0.6));`,
   },
 };
@@ -132,74 +143,76 @@ export interface DeviceParameter {
 }
 
 /** Which registry entry a box on the chain is, or null for a device the demo does not handle. */
-export function deviceIdOf(box: EffectBox): DeviceId | null {
-  if (box instanceof ArpeggioDeviceBox) return "arpeggio";
-  if (box instanceof NoteFilterDeviceBox) return "note-filter";
-  if (box instanceof PitchDeviceBox) return "pitch";
-  if (box instanceof VelocityDeviceBox) return "velocity";
-  if (box instanceof ZeitgeistDeviceBox) return "zeitgeist";
-  return null;
+export function deviceIdOf(box: Box): DeviceId | null {
+  return DEVICE_IDS.find((id) => DEVICE_BOX_TYPES[id] === box.name) ?? null;
 }
 
-/** The parameters a device's card renders, in card order. */
-export function deviceParameters(adapter: MidiEffectDeviceAdapter): DeviceParameter[] {
-  if (adapter instanceof ArpeggioDeviceBoxAdapter) {
-    const p = adapter.namedParameter;
-    return [
-      { key: "modeIndex", label: "Mode", parameter: p.modeIndex, positions: ArpeggioDeviceBoxAdapter.Modes.length },
-      { key: "rate", label: "Rate", parameter: p.rate, positions: ArpeggioDeviceBoxAdapter.RateFractions.length },
-      { key: "numOctaves", label: "Octaves", parameter: p.numOctaves, positions: 5 },
-      { key: "gate", label: "Gate", parameter: p.gate },
-      { key: "repeat", label: "Repeat", parameter: p.repeat, positions: 16 },
-      { key: "velocity", label: "Velocity", parameter: p.velocity },
-    ];
-  }
-  if (adapter instanceof NoteFilterDeviceBoxAdapter) {
-    const p = adapter.namedParameter;
-    return [
-      { key: "min", label: "Min", parameter: p.min, positions: 128 },
-      { key: "max", label: "Max", parameter: p.max, positions: 128 },
-      { key: "set", label: "Set", parameter: p.set, control: "switch" },
-      { key: "transpose", label: "Semitones", parameter: p.transpose, positions: 255, dimWhen: { key: "set", on: true } },
-      { key: "key", label: "Key", parameter: p.key, positions: 128, dimWhen: { key: "set", on: false } },
-    ];
-  }
-  if (adapter instanceof PitchDeviceBoxAdapter) {
-    const p = adapter.namedParameter;
-    return [
-      { key: "semiTones", label: "Semitones", parameter: p.semiTones, positions: 73 },
-      { key: "cent", label: "Cents", parameter: p.cent },
-      { key: "octaves", label: "Octaves", parameter: p.octaves, positions: 15 },
-    ];
-  }
-  if (adapter instanceof VelocityDeviceBoxAdapter) {
-    const p = adapter.namedParameter;
-    return [
-      { key: "magnetPosition", label: "Magnet position", parameter: p.magnetPosition },
-      { key: "magnetStrength", label: "Magnet strength", parameter: p.magnetStrength },
-      { key: "randomAmount", label: "Random", parameter: p.randomAmount },
-      { key: "offset", label: "Offset", parameter: p.offset },
-      { key: "mix", label: "Mix", parameter: p.mix },
-    ];
-  }
-  if (adapter instanceof ZeitgeistDeviceBoxAdapter) {
-    const groove = adapter.groove().unwrap("Zeitgeist has no groove");
-    if (!(groove instanceof GrooveShuffleBoxAdapter)) {
-      throw new Error(`Zeitgeist groove is a ${groove.constructor.name}, not a GrooveShuffleBoxAdapter`);
+/** The whole values an integer parameter takes, read off its own mapping: a slider then steps over exactly the
+ *  values the device has (the Arpeggio's 18 modes, its 17 rates), never a count written here by hand. */
+export function integerPositions(parameter: AutomatableParameterFieldAdapter<number>): number {
+  const mapping = parameter.valueMapping;
+  if (mapping.floating()) throw new Error(`${parameter.name} is not an integer parameter`);
+  return mapping.y(1) - mapping.y(0) + 1;
+}
+
+/** The parameters a device's card renders, in card order. The Zeitgeist's live on its groove, whose adapter comes
+ *  from `boxAdapters`. */
+export function deviceParameters(adapter: MidiEffectDeviceAdapter, boxAdapters: BoxAdapters): DeviceParameter[] {
+  const id = deviceIdOf(adapter.box);
+  const params = "parameters" in adapter ? adapter.parameters as SchemaParameters.Parameters : SchemaParameters.None;
+  const knob = (name: string) => SchemaParameters.knob(params, name);
+  const counted = (name: string) => ({ parameter: knob(name), positions: integerPositions(knob(name)) });
+  switch (id) {
+    case "arpeggio":
+      return [
+        { key: "modeIndex", label: "Mode", ...counted("modeIndex") },
+        { key: "rate", label: "Rate", ...counted("rateIndex") },
+        { key: "numOctaves", label: "Octaves", ...counted("numOctaves") },
+        { key: "gate", label: "Gate", parameter: knob("gate") },
+        { key: "repeat", label: "Repeat", ...counted("repeat") },
+        { key: "velocity", label: "Velocity", parameter: knob("velocity") },
+      ];
+    case "note-filter":
+      return [
+        { key: "min", label: "Min", ...counted("min") },
+        { key: "max", label: "Max", ...counted("max") },
+        { key: "set", label: "Set", parameter: SchemaParameters.toggle(params, "set"), control: "switch" },
+        { key: "transpose", label: "Semitones", ...counted("transpose"), dimWhen: { key: "set", on: true } },
+        { key: "key", label: "Key", ...counted("key"), dimWhen: { key: "set", on: false } },
+      ];
+    case "pitch":
+      return [
+        { key: "semiTones", label: "Semitones", ...counted("semiTones") },
+        { key: "cent", label: "Cents", parameter: knob("cents") },
+        { key: "octaves", label: "Octaves", ...counted("octaves") },
+      ];
+    case "velocity":
+      return [
+        { key: "magnetPosition", label: "Magnet position", parameter: knob("magnetPosition") },
+        { key: "magnetStrength", label: "Magnet strength", parameter: knob("magnetStrength") },
+        { key: "randomAmount", label: "Random", parameter: knob("randomAmount") },
+        { key: "offset", label: "Offset", parameter: knob("offset") },
+        { key: "mix", label: "Mix", parameter: knob("mix") },
+      ];
+    case "zeitgeist": {
+      const groove = zeitgeistShuffleOf(adapter.box, boxAdapters);
+      if (groove === null) throw new Error("Zeitgeist's groove is not a GrooveShuffleBox");
+      const p = groove.namedParameter;
+      return [
+        { key: "amount", label: "Amount", parameter: p.amount },
+        { key: "duration", label: "Duration", parameter: p.duration, positions: GrooveShuffleBoxAdapter.DurationStrings.length },
+      ];
     }
-    const p = groove.namedParameter;
-    return [
-      { key: "amount", label: "Amount", parameter: p.amount },
-      { key: "duration", label: "Duration", parameter: p.duration, positions: GrooveShuffleBoxAdapter.DurationStrings.length },
-    ];
+    case null:
+      throw new Error(`no parameters for ${adapter.box.name}`);
   }
-  throw new Error(`no parameters for ${adapter.constructor.name}`);
 }
 
-/** A new random seed for the Velocity device's scatter, never the one it has (the adapter maps 0..0xFFFF). */
-export function reseedVelocity(editing: Editing, adapter: VelocityDeviceBoxAdapter): void {
-  const current = adapter.box.randomSeed.getValue();
+/** A new random seed for the Velocity device's scatter, never the one it has (the device maps 0..0xFFFF). */
+export function reseedVelocity(editing: Editing, box: Box): void {
+  const seed = intField(box, "randomSeed");
+  const current = seed.getValue();
   let next = Math.floor(Math.random() * 0x10000);
   if (next === current) next = (next + 1) & 0xffff;
-  editing.modify(() => adapter.box.randomSeed.setValue(next));
+  editing.modify(() => seed.setValue(next));
 }

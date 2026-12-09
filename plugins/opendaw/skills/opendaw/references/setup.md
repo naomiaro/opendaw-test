@@ -1,7 +1,7 @@
 # Setup: booting the SDK in a page
 
-Everything between "npm install" and a project that plays: page headers, serving the SDK's worker, worklet and
-wasm files, the install order, `ProjectEnv`, samples, the AudioContext, the notifier, preferences. A working,
+Everything between "npm install" and a project that plays: page headers, serving the SDK's runtime files (worker,
+engine, wasm, stock plugins) and the worklet processors, the install order, `ProjectEnv`, samples, the AudioContext, the notifier, preferences. A working,
 browser-tested boot is `templates/bootstrap.ts` (+ `templates/runtimeNotifier.ts`); copy them and adapt.
 
 Contents: Packages · Page requirements · Files to serve · Boot order · ProjectEnv · Samples and OPFS ·
@@ -10,7 +10,7 @@ AudioContext · RuntimeNotifier · Engine preferences · Output devices · TypeS
 ## Packages
 
 - Depend on `@opendaw/studio-sdk`; it pins the matching sub-packages (`@opendaw/studio-core`, `-adapters`,
-  `-boxes`, `-enums`, `-core-wasm`, `@opendaw/lib-*`). Code imports from the sub-packages. Under a strict package
+  `-boxes`, `-enums`, `-core-wasm`, `@opendaw/stock-plugins`, `@opendaw/lib-*`). Code imports from the sub-packages. Under a strict package
   manager (pnpm without hoisting) declare the sub-packages you import as dependencies at the versions the SDK
   pins, or imports of transitive packages fail.
 - Upgrade by bumping `@opendaw/studio-sdk` only. After an upgrade clear the bundler's dependency cache (Vite:
@@ -32,28 +32,31 @@ AudioContext · RuntimeNotifier · Engine preferences · Output devices · TypeS
 
 ## Files to serve
 
-| What | Package path | Loaded by |
+The SDK's runtime files live under ONE served folder, `/opendaw` by default (`SdkAssets.DefaultBase`):
+
+| Under the folder | From | Loaded by |
 |---|---|---|
-| main worker | `@opendaw/studio-core/workers-main.js` | `Workers.install(url)` (module worker) |
-| worklet processors | `@opendaw/studio-core/processors.js` | `AudioWorklets.install(url)` |
-| engine processor | `@opendaw/studio-core-wasm/wasm-processor.js` | `WasmEngine.install({ processorUrl })` |
-| offline engine worker | `@opendaw/studio-core-wasm/wasm-offline-worker.js` | `WasmEngine.install({ offlineWorkerUrl })` |
-| engine + device binaries | `@opendaw/studio-core-wasm/dist/wasm/**` | fetched from `${wasmUrl}/wasm/engine.wasm`, `${wasmUrl}/wasm/plugins/*.wasm` |
+| `workers-main.js` | `@opendaw/studio-core` | the main worker (`Workers.install`, called by `SdkAssets.install`) |
+| `engine/wasm-processor.js`, `engine/wasm-offline-worker.js`, `engine/wasm-job-worker.js` | `@opendaw/studio-core-wasm`, `@opendaw/lib-wasm-worker` | `WasmEngine.install`, called by `SdkAssets.install` |
+| `engine/wasm/engine.wasm`, `engine/wasm/stretch_wasm.wasm`, `engine/wasm/plugins/*.wasm` | `@opendaw/studio-core-wasm/dist/wasm/**` | the engine |
+| `plugins/` (`catalogue.json`, each stock device's module and editor) | `@opendaw/stock-plugins/dist/plugins` | `PluginPackages.serve`, called by `SdkAssets.install` |
+| `nam.wasm` | `@opendaw/nam-wasm` | `NamWasm.install`, called by `SdkAssets.install` |
 
-`wasmUrl` is the folder that CONTAINS `wasm/`. The first four are in each package's `exports` map; the wasm tree is
-exported as `./wasm/*`. With Vite:
+`SdkAssets.urls(base)` lists them. Two ways to serve the folder:
 
-```ts
-import WorkersUrl from "@opendaw/studio-core/workers-main.js?worker&url";
-import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
-import WasmProcessorUrl from "@opendaw/studio-core-wasm/wasm-processor.js?url";
-import WasmOfflineWorkerUrl from "@opendaw/studio-core-wasm/wasm-offline-worker.js?worker&url";
-// dist/wasm/**: copy it into the build output (e.g. under /wasm-engine/wasm/) and serve the same path in dev
-// (a small dev middleware reading node_modules/@opendaw/studio-core-wasm/dist/wasm), then wasmUrl = "/wasm-engine".
-```
+- Vite: add `openDAW()` from `"@opendaw/studio-sdk/vite"` to `plugins` (option `base`, default `/opendaw`). It serves
+  the files from `node_modules` in the dev and preview servers (with the cross-origin isolation headers on every
+  response) and emits them into the build. Webpack and Next have wrappers of their own
+  (`@opendaw/studio-sdk/webpack`, `/next`).
+- Any other tool: `npx opendaw-sdk copy <folder>` (e.g. `public/opendaw`) copies them, again only when the SDK changed;
+  it refuses a non-empty folder it did not write.
+
+The worklet processors are separate: `@opendaw/studio-core/processors.js` (the meter and recording worklets), loaded
+by `AudioWorklets.install(url)`; with Vite, `import WorkletsUrl from "@opendaw/studio-core/processors.js?url"`.
+(.d.ts: @opendaw/studio-sdk/dist/SdkAssets.d.ts, dist/node/vite.d.ts; the file list: dist/node/SdkAssetFiles.js)
 
 Serve `.wasm` as `application/wasm`. `WasmEngine.ensureReady(context)` resolving `false` means the binaries did not
-load (404, wrong `wasmUrl`, wrong MIME) — the WASM engine is the SDK's only engine, so treat it as fatal. A missing
+load (404, wrong folder, wrong MIME) — the WASM engine is the SDK's only engine, so treat it as fatal. A missing
 file on a dev server with an SPA fallback comes back as HTML with status 200; check the content type when probing.
 
 ## Boot order
@@ -63,19 +66,23 @@ Once per page:
    main-thread view (`engine.position`, `isPlaying`, `isRecording`, recording finalization, peaks) advances only on
    frames. Without it audio plays while every observable stands still.
    (measured: the templates' boot page with the loop stopped reads audible output, `isPlaying` false, position 0)
-2. `await Workers.install(workersUrl)` — asserts if called twice (hot reload: guard on `window`, not in a module).
+2. `await SdkAssets.install(base?)` (`@opendaw/studio-sdk`): starts the main worker, installs the NAM wasm and the
+   WASM engine, and loads the stock plugins' catalogue. Without the catalogue no stock device can be created ("no
+   schema for '<Name>DeviceBox'"). A second call with the same folder returns the first call's promise; another
+   folder panics. The promise never rejects on a wrong folder, an HTML fallback or a COEP-blocked script — it stays
+   pending, so race it against a deadline. The worker install inside it still asserts on a second page-wide install
+   from another copy of the module (hot reload: guard on `window`, not in a module).
 3. `AudioWorklets.install(workletsUrl)`.
-4. `WasmEngine.install({ processorUrl, offlineWorkerUrl, wasmUrl })`.
 
 Per AudioContext / project:
-5. `const audioWorklets = await AudioWorklets.createFor(audioContext)`.
-6. `await WasmEngine.ensureReady(audioContext)` → must be `true`.
-7. `const project = Project.new(env)` (below). Set the tempo inside a transaction:
+4. `const audioWorklets = await AudioWorklets.createFor(audioContext)`.
+5. `await WasmEngine.ensureReady(audioContext)` → must be `true`.
+6. `const project = Project.new(env)` (below). Set the tempo inside a transaction:
    `project.editing.modify(() => project.timelineBox.bpm.setValue(bpm))`.
-8. `const engineNode = project.startAudioWorklet()` — it connects output 0 (the main mix) to the destination.
+7. `const engineNode = project.startAudioWorklet()` — it connects output 0 (the main mix) to the destination.
    The node has two outputs: 0 is the main mix, 1 the monitoring return. A bare `connect(target)` takes output 0
    (Web Audio's default); output 1 is reached only by `connect(target, 1)`.
-9. `await project.engine.isReady()`.
+8. `await project.engine.isReady()`.
 
 ## ProjectEnv
 
@@ -166,7 +173,8 @@ The SDK's declarations name two DOM types missing from TypeScript's lib (`FileSy
 
 ## Dev server and HMR
 
-- A hot reload re-runs your boot: `Workers.install` asserts "already installed", and components that create boxes on
+- A hot reload re-runs your boot: the worker install inside `SdkAssets.install` asserts "already installed" when the
+  module state that guards it is new, and components that create boxes on
   mount recreate them (effects come back with default parameters). Judge audio behaviour on a fresh page load.
 - A page restored from the back/forward cache, or one Chrome froze in the background, can resume with its worklet
   clock at half speed (vendor-issues.md): reloading on `pageshow` with `event.persisted` is the simple guard.

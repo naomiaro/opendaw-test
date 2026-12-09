@@ -1,4 +1,4 @@
-import type { CubedPatternData, CubedStep } from "@opendaw/studio-adapters";
+import type { CubedPatternData, CubedStep } from "./cubedPatternData";
 
 /**
  * Hand-authored acid lines for the Cubed demo. Each preset carries the pattern
@@ -10,7 +10,7 @@ import type { CubedPatternData, CubedStep } from "@opendaw/studio-adapters";
  */
 
 export interface CubedSoundParams {
-  /** unit values (0..1) written via namedParameter.*.setUnitValue() */
+  /** unit values (0..1) written via the knob parameter's setUnitValue() */
   readonly cutoff: number;
   readonly resonance: number;
   readonly envMod: number;

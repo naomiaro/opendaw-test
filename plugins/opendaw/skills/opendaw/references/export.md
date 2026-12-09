@@ -13,14 +13,15 @@ Presets and transfers
 
 - Every offline render runs the WASM engine in a dedicated worker, registered by `WasmEngine.install({ …,
   offlineWorkerUrl })` (setup.md). Without it `OfflineEngineRenderer.create` throws "No engine worker installed".
-  `WasmEngine.install` does it by calling `OfflineEngineRenderer.install(offlineWorkerUrl, {wasmUrl, extraDevices})`
-  (upstream: packages/studio/core-wasm/src/WasmEngine.ts at the 0.0.192 tag); call that directly only for a custom
+  `WasmEngine.install` does it by calling `OfflineEngineRenderer.install(offlineWorkerUrl, {wasmUrl, extraDevices,
+  jobWorkerUrl})`
+  (upstream: packages/studio/core-wasm/src/WasmEngine.ts at the 0.1.1 tag); call that directly only for a custom
   worker. `OfflineEngineRenderer.isInstalled()` tells. There is no engine-selection parameter and no other offline engine.
 - Do not build an `OfflineAudioContext` + `AudioWorklets.createFor` + `createEngine` render: `WasmEngine.ensureReady`
   registers the processor module only on the FIRST context it is called with and returns `true` for every later
   one without registering, so engine creation on a second context throws
   `InvalidStateError: 'engine-wasm-processor' is not defined`. (upstream:
-  packages/studio/core-wasm/src/WasmEngine.ts at the 0.0.192 tag; measured:
+  packages/studio/core-wasm/src/WasmEngine.ts at the 0.1.1 tag; measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-07-15-wasm-ensure-ready-second-context/note.md)
 - Engine preferences (metronome, playback) never travel into an offline render; the metronome is part of the export
   configuration (below).
@@ -79,10 +80,10 @@ async function renderRange(project: Project, start: ppqn, frames: number, sample
   `ExportConfiguration`. It does not stop at `end` (that only drives `progress`): it stops at silence past
   `minDurationSeconds`, or at `maxDurationSeconds`. Without `minDurationSeconds` a gap of 10 s inside the music ends
   the file there. `render`, `start` and `renderSection` terminate the renderer themselves.
-  (upstream: packages/studio/core/src/OfflineEngineRenderer.ts at the 0.0.192 tag)
+  (upstream: packages/studio/core/src/OfflineEngineRenderer.ts at the 0.1.1 tag)
 - The silence check reads only the channels the render returns, not the master: in a single-stem export the stem's
   own silence ends the render even while other units still sound; with several stems all of theirs must be silent.
-  (upstream: packages/studio/core-wasm/src/offline-worker.ts at the 0.0.192 tag; the single-stem case measured:
+  (upstream: packages/studio/core-wasm/src/offline-worker.ts at the 0.1.1 tag; the single-stem case measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md)
 - `MixdownSection.collect(project)` lists the entire song (`key: "song"`), the loop area once (`"loop"`) and twice
   (`"loop-two-passes"`, keeps the second pass) when `loopArea.to > from`, and one section per marker (key = marker
@@ -106,11 +107,11 @@ async function renderRange(project: Project, start: ppqn, frames: number, sample
 - `project.copy()` validates the copy: a region with a negative position or a duration ≤ 0 is deleted, an
   overlapping region is trimmed to the next one's start (both deleted when they start together), and
   `RuntimeNotifier.info` reports "Some data is corrupt". A project with overlaps renders differently from what the
-  live engine plays. (upstream: packages/studio/core/src/project/ProjectValidation.ts at the 0.0.192 tag)
+  live engine plays. (upstream: packages/studio/core/src/project/ProjectValidation.ts at the 0.1.1 tag)
 
 ## Level-true renders (the master Maximizer)
 
-`Project.new` puts a `MaximizerDeviceBox` ("Master Maximizer", look-ahead off) on the output unit whenever the studio
+`Project.new` puts a Maximizer (a plugin box named `"MaximizerDeviceBox"`, labelled "Master Maximizer", look-ahead off) on the output unit whenever the studio
 preference `engine["auto-create-output-maximizer"]` is true — its default. Every project carries one, and every
 offline render includes it. A render whose LEVELS matter (peaks, velocity, loudness, comparisons against a
 reference) removes it from the copy and asserts it found exactly one:
@@ -120,7 +121,7 @@ function removeMasterMaximizer(copy: Project): number {
   if (master === undefined) throw new Error("no output unit");
   const maximizers = master.audioEffects.unwrap("output hosts no audio effects").adapters()
     .map(effect => effect.box)
-    .filter((box): box is MaximizerDeviceBox => box instanceof MaximizerDeviceBox);
+    .filter(box => box.name === "MaximizerDeviceBox"); // stock devices have no class of their own
   copy.editing.modify(() => maximizers.forEach(box => box.delete()));
   return maximizers.length;
 }
@@ -167,7 +168,7 @@ A stock Maximizer inserted by your code has look-ahead ON by default (adds laten
 - Inside a 128-frame block the render is frame-accurate: a metronome click, and a region or note starting on a whole
   frame, plays on that frame: each block carries the transport's anchor pulse and that pulse's frame in the quantum,
   and the engine places a pulse at `anchor_frame + floor(frames from the anchor)`, not from the block's start pulse
-  (upstream crates: crates/transport/src/transport.rs `Block`, crates/dsp/src/ppqn.rs `frame_at` at the 0.0.192 tag;
+  (upstream crates: crates/transport/src/transport.rs `Block`, crates/dsp/src/ppqn.rs `frame_at` at the 0.1.1 tag;
   measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-06-export-regression/note.md)
 - A render that starts mid-content (`setPosition`, a section start) treats the first block as a jump and fades the
   sounding material in over about 5 ms: its first frames differ from the same span of a continuous pass from 0.
@@ -183,7 +184,7 @@ A stock Maximizer inserted by your code has look-ahead ON by default (adds laten
 each taking `AudioData` or any `{ sampleRate, length, numberOfChannels, getChannelData(ch) }`, plus an optional
 `maxLength`. `decodeFloats(buffer)` returns `AudioData` (`{ sampleRate, numberOfFrames, numberOfChannels, frames }`),
 not `{ channels, numFrames }`; it reads 16-bit and 24-bit PCM and 32-bit float, and panics on any other format
-(upstream: packages/lib/dsp/src/wav-file.ts at the 0.0.192 tag). Wrap a stem pair without copying:
+(upstream: packages/lib/dsp/src/wav-file.ts at the 0.1.1 tag). Wrap a stem pair without copying:
 ```ts
 const wav = WavFile.encodeFloats({ sampleRate: audio.sampleRate, length: audio.numberOfFrames, numberOfChannels: 2,
   getChannelData: (ch: number) => audio.frames[pair * 2 + ch] });
@@ -223,10 +224,14 @@ All in `@opendaw/studio-adapters`; they create boxes, so call them inside the ta
 - `PresetDecoder.decode(bytes, target.skeleton, insertIndex?, destination?)` → the new `AudioUnitBox`es. Bytes with a
   wrong magic header (`PresetHeader.MAGIC_HEADER_OPEN`), an unsupported version (`PresetHeader.FORMAT_VERSION`) or a
   box graph that does not parse return `[]` and only `RuntimeNotifier.notify` — check the length.
-  (upstream: packages/studio/adapters/src/preset/PresetDecoder.ts at the 0.0.192 tag)
+  (upstream: packages/studio/adapters/src/preset/PresetDecoder.ts at the 0.1.1 tag)
 - `PresetDecoder.replaceAudioUnit(arrayBuffer, unit, { keepMIDIEffects?, keepAudioEffects?, keepTimeline? })`,
   `insertEffectChain(bytes, field, index, kind)` and `replaceLayerInstrument(bytes, cellBox)` return
-  `Attempt<void, string>`: check it. `peekHasTimeline(arrayBuffer)` reads without decoding.
+  `Attempt<void, string>`: check it. `insertEffectChain` with more than one effect in the bytes inserts ONE FX
+  Bundler (`AudioFxBundlerBox` / `MidiFxBundlerBox`, labelled "FX Bundler") at `index`, holding the chain, and shifts
+  the later effects by one; a single effect goes in directly (upstream:
+  packages/studio/adapters/src/preset/PresetDecoder.ts `insertEffectChain` at the 0.1.1 tag).
+  `peekHasTimeline(arrayBuffer)` reads without decoding.
 - `TransferAudioUnits.transfer(units, target.skeleton, options?)` copies whole channels (effects, routing,
   automation) across box graphs; options `insertIndex`, `deleteSource`, `includeAux`, `includeBus`,
   `excludeTimeline`, `layoutOrder`, `includeGroupDescendants`, `preserveExternalConnections` (same project only).

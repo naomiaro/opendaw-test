@@ -20,18 +20,30 @@ npm install @opendaw/studio-sdk react react-dom
 
 `@opendaw/studio-sdk` is a meta-package that pulls in everything else (`studio-core`, `studio-adapters`, `studio-boxes`, `studio-enums`, plus the `lib-*` foundations). One install line is all you need.
 
+The SDK also ships runtime files the page loads at run time (the worker, the WASM engine, the stock device plugins). With Vite, add the SDK's plugin and it serves them under `/opendaw/` in `vite` and `vite preview` (with the cross-origin isolation headers) and writes them into the build:
+
+```typescript
+// vite.config.ts
+import { defineConfig } from "vite";
+import { openDAW } from "@opendaw/studio-sdk/vite";
+
+export default defineConfig({ plugins: [openDAW()] });
+```
+
+With another build tool, `npx opendaw-sdk copy <folder>` copies them into a folder you serve (webpack and Next.js have wrappers too: `OpenDAWWebpackPlugin` from `@opendaw/studio-sdk/webpack`, `withOpenDAW` from `@opendaw/studio-sdk/next`).
+
 ## The setup boilerplate
 
-OpenDAW needs four browser-level pieces wired up before you can use it: an `AudioContext`, a Web Worker, an `AudioWorklet` module, and an `AnimationFrame` driver (see [Ch. 03](./03-animation-frame.md) for why). All of that is mechanical, so the demos in this repo wrap it in a single helper called `initializeOpenDAW()`.
+OpenDAW needs a few browser-level pieces wired up before you can use it: its runtime files served (a Web Worker, the WASM engine, the stock device plugins), an `AudioContext` with the `AudioWorklet` modules, and an `AnimationFrame` driver (see [Ch. 03](./03-animation-frame.md) for why). All of that is mechanical, so the demos in this repo wrap it in a single helper called `initializeOpenDAW()`.
 
 The helper lives at [`src/lib/projectSetup.ts`](https://github.com/naomiaro/opendaw-test/blob/main/src/lib/projectSetup.ts) — about 120 lines of plumbing you can copy verbatim into your own project. If you want to understand what it does, read [Ch. 00 — System Architecture](./00-system-architecture.md) first; otherwise treat it as a black box.
 
 ```typescript
 // What initializeOpenDAW() does for you:
 //   1. AnimationFrame.start(window)
-//   2. Workers.install(WorkersUrl)
-//   3. new AudioContext({sampleRate: 48000})
-//   4. audioContext.audioWorklet.addModule(WorkletsUrl)
+//   2. await SdkAssets.install()  (the worker, the WASM engine, the stock plugins, served under /opendaw)
+//   3. AudioWorklets.install(WorkletsUrl)
+//   4. new AudioContext() and AudioWorklets.createFor(audioContext)
 //   5. GlobalSampleLoaderManager + GlobalSoundfontLoaderManager
 //   6. new Project(...) returning { project, audioContext }
 ```

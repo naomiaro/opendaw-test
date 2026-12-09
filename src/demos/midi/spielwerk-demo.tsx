@@ -9,7 +9,8 @@ import { AnimationFrame } from "@opendaw/lib-dom";
 import { UUID, type Terminable } from "@opendaw/lib-std";
 import { EffectFactories, type Project } from "@opendaw/studio-core";
 import { InstrumentFactories, NoteStreamReceiver, ScriptDeclaration } from "@opendaw/studio-adapters";
-import type { AudioUnitBox, NoteEventBox, NoteRegionBox, SpielwerkDeviceBox, VaporisateurDeviceBox } from "@opendaw/studio-boxes";
+import type { AudioUnitBox, NoteEventBox, NoteRegionBox, SpielwerkDeviceBox } from "@opendaw/studio-boxes";
+import { floatField } from "@/lib/deviceFields";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { midiEffectsFieldOf } from "@/lib/adapterUtils";
 import { useTimelineLoop } from "@/hooks/useTimelineLoop";
@@ -95,9 +96,8 @@ function SpielwerkDemo() {
         const field = midiEffectsFieldOf(project, audioUnitBox);
         const { regionBox, spielwerk } = project.editing
           .modify(() => {
-            const synth = instrumentBox as VaporisateurDeviceBox;
-            synth.attack.setValue(0.005);
-            synth.release.setValue(0.2);
+            floatField(instrumentBox, "attack").setValue(0.005);
+            floatField(instrumentBox, "release").setValue(0.2);
             const regionBox = project.api.createNoteRegion({ trackBox, position: 0, duration: PATTERN_PPQN, name: "pattern" });
             const spielwerk = project.api.insertEffect(field, EffectFactories.Spielwerk) as SpielwerkDeviceBox;
             return { regionBox, spielwerk };

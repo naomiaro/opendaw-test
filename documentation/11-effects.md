@@ -134,9 +134,15 @@ OpenDAW provides a comprehensive audio effects system with both **MIDI Effects**
 Effects are defined using the **Box Graph** pattern:
 
 - **Effect Box** - Data container for effect parameters
-  - Located in: `@opendaw/studio-boxes`
-  - Examples: `CompressorDeviceBox`, `DelayDeviceBox`
-  - Contains Fields for parameters (float32, int32, boolean, objects)
+  - Every stock effect is a plugin: its box is an `EffectDeviceSchemaBox` (`@opendaw/lib-box`), built from the
+    device's `schema.json`, with no generated class of its own
+  - Its `name` is the device's box name: `box.name === "CompressorDeviceBox"` tells the devices apart
+  - Contains Fields for parameters (float32, int32, boolean, objects), reached by their schema name:
+    `DeviceFields.typed(box, "threshold", Float32Field)` (`@opendaw/lib-box`), or a dotted path into nested
+    objects and arrays with `PluginBoxes.fieldAt(box, "lowBell.gain")` (`@opendaw/studio-adapters`)
+  - The common fields (`host`, `index`, `label`, `enabled`, `minimized`) are getters of the box class
+  - The script devices (Werkstatt, Spielwerk), Modular and the WebCLAP host keep box classes of their own in
+    `@opendaw/studio-boxes`
 
 - **Effect Factory** - Creates effect instances
   - Located in: `@opendaw/studio-core` (EffectFactories.ts)
@@ -149,7 +155,10 @@ Effects use the Adapter pattern to provide reactive properties:
 
 - **Device Adapter** - Wraps effect boxes with observable properties
   - Located in: `@opendaw/studio-adapters`
-  - Provides `namedParameter` property with typed parameter objects
+  - One adapter per kind for every stock device: `PluginAudioEffectAdapter`, `PluginMidiEffectAdapter`
+    (and `PluginInstrumentAdapter` for instruments), from `project.boxAdapters.adapterFor(box, PluginAudioEffectAdapter)`
+  - Its `parameters` hold the schema's parameters; look one up by field name with
+    `SchemaParameters.knob(adapter.parameters, "threshold")` (a number) or `SchemaParameters.toggle(...)` (a boolean)
   - Each parameter includes ValueMapping and StringMapping for conversion
   - Exposes state fields: enabled, minimized, label, index
 
@@ -214,9 +223,9 @@ Each effect has a `host` pointer field that references its container.
 
 | Layer | Package | What it provides |
 |-------|---------|-----------------|
-| **Box (data)** | `@opendaw/studio-boxes` | `CompressorDeviceBox`, `DelayDeviceBox`, etc. — typed fields for parameters |
+| **Box (data)** | `@opendaw/lib-box` | `EffectDeviceSchemaBox` for every stock effect (told apart by `box.name`), fields by name through `DeviceFields.typed`; `PluginBoxes.fieldAt` (`@opendaw/studio-adapters`) for dotted paths |
 | **Factory** | `@opendaw/studio-core` | `EffectFactories`, `EffectBox` (union type) — creation and defaults |
-| **Adapter (UI)** | `@opendaw/studio-adapters` | `CompressorDeviceBoxAdapter`, etc. — reactive bindings, ValueMapping |
+| **Adapter (UI)** | `@opendaw/studio-adapters` | `PluginAudioEffectAdapter` / `PluginMidiEffectAdapter`, parameters through `SchemaParameters` — reactive bindings, ValueMapping |
 | **Processor (DSP)** | Internal (not directly imported) | Audio processing in the AudioWorklet thread |
 
 ### Flow Diagram
@@ -286,9 +295,9 @@ Output generated
 | mix | float32 | 0.0 to 1.0 | 1.0 | % | yes | Dry/Wet mix percentage |
 | side-chain | pointer | - | (none) | - | - | External side-chain input (Pointers.SideChain) |
 
-**Side-chain:** When connected, the compressor uses the side-chain signal for level detection instead of the input. The main input is still what gets compressed. Connect via `compressorBox.sideChain.refer(otherAudioOutput)`.
+**Side-chain:** When connected, the compressor uses the side-chain signal for level detection instead of the input. The main input is still what gets compressed. Connect via `DeviceFields.typed(compressorBox, "sideChain", PointerField).refer(otherAudioOutput)`.
 
-**Imports:** `CompressorDeviceBox` from `@opendaw/studio-boxes`, `CompressorDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"CompressorDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 **Features:**
 - Visual compression curve display
@@ -309,7 +318,7 @@ Output generated
 
 | Parameter | Type | Range | Default | Unit | Automatable | Description |
 |-----------|------|-------|---------|------|-------------|-------------|
-| delayMusical | float32 | 0 to 20 | 13 | index | yes | Delay time as index into Fractions array (see table below) |
+| delayMusical | float32 | 0 to 20 | 13 | index | yes | Delay time as an index into the fractions below (the parameter's labels in the schema) |
 | delayMillis | float32 | 0.0 to 1000.0 | 0.0 | ms | yes | Free-running delay time added to synced time |
 | feedback | float32 | 0.0 to 1.0 | 0.5 | % | yes | Amount of output fed back to input |
 | cross | float32 | 0.0 to 1.0 | 1.0 | % | yes | Cross-channel feedback (0=independent L/R, 1=full ping-pong) |
@@ -351,9 +360,9 @@ The LFO is a triangle wave that modulates the delay line read position, creating
 | 5 | 1/32 | 12 | 1/6 | 19 | 1/2 |
 | 6 | 1/24 | 13 | 3/16 | 20 | 1/1 |
 
-**Important:** This is a different array from Tidal's `RateFractions` (17 entries, largest-to-smallest). The Delay Fractions go smallest-to-largest and include "Off" at index 0. Box default 13 = 3/16 (dotted eighth).
+**Important:** This is a different list from Tidal's rate fractions (17 entries, largest-to-smallest). The Delay Fractions go smallest-to-largest and include "Off" at index 0. Box default 13 = 3/16 (dotted eighth).
 
-**Imports:** `DelayDeviceBox` from `@opendaw/studio-boxes`, `DelayDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"DelayDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -399,7 +408,7 @@ The LFO is a triangle wave that modulates the delay line read position, creating
 
 **Side-Chain:** When connected, uses the external signal for level detection while gating the main input.
 
-**Imports:** `GateDeviceBox` from `@opendaw/studio-boxes`, `GateDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"GateDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -420,7 +429,7 @@ The LFO is a triangle wave that modulates the delay line read position, creating
 | dry | float32 | -72.0 to 0.0 | 0.0 | dB | yes | Dry signal level (DefaultDecibel mapping) |
 | wet | float32 | -72.0 to 0.0 | -3.0 | dB | yes | Wet signal level (DefaultDecibel mapping) |
 
-**Imports:** `ReverbDeviceBox` from `@opendaw/studio-boxes`, `ReverbDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"ReverbDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -477,7 +486,7 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 #### Global
 - ~~**gain** (float32): Output level adjustment (-18 to 18 dB)~~ — removed (deprecated in schema)
 
-**Imports:** `RevampDeviceBox` from `@opendaw/studio-boxes`, `RevampDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"RevampDeviceBox"`, adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`. Each band is a nested object (`highPass`, `lowShelf`, `lowBell`, `midBell`, `highBell`, `highShelf`, `lowPass`), so a field takes a dotted path, `PluginBoxes.fieldAt(box, "lowBell.gain")`, and a band parameter is looked up by that field, `SchemaParameters.knobOf(adapter.parameters, PluginBoxes.fieldAt(box, "lowBell.gain"))` (`knob(parameters, "gain")` throws: every band has a `gain`)
 
 ---
 
@@ -509,7 +518,7 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 | 0.65 | ~200 Hz | Extreme destruction |
 | 1.0 | 20 Hz | Inaudible |
 
-**Imports:** `CrusherDeviceBox` from `@opendaw/studio-boxes`, `CrusherDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"CrusherDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -527,7 +536,7 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 | overSampling | int32 | - | 0 | - | **no** | Oversampling factor for quality (not automatable) |
 | volume | float32 | -18.0 to 0.0 | 0.0 | dB | yes | Output volume compensation |
 
-**Imports:** `FoldDeviceBox` from `@opendaw/studio-boxes`, `FoldDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"FoldDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -561,7 +570,7 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 
 **Input-gain vs Output-gain:** Input-gain controls distortion amount (0-40dB boost only, drives signal harder into the waveshaper). Output-gain compensates for volume changes after shaping (-24 to +24dB). Output-gain scales only the wet (shaped) signal in the mix.
 
-**Imports:** `WaveshaperDeviceBox` from `@opendaw/studio-boxes`, `WaveshaperDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"WaveshaperDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -583,7 +592,7 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 | swap | boolean | - | false | - | yes | Swap left and right channels |
 | panningMixing | int32 | - | EqualPower | enum | yes | Panning algorithm (EqualPower mode) |
 
-**Imports:** `StereoToolDeviceBox` from `@opendaw/studio-boxes`, `StereoToolDeviceBoxAdapter` from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"StereoToolDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -624,7 +633,7 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 |-----------|------|-------|---------|------|-------------|-------------|
 | slope | float32 | -1.0 to 1.0 | -0.25 | bipolar | yes | Waveform slope (-1=ramp down, 0=triangle/sine, 1=square) |
 | symmetry | float32 | 0.0 to 1.0 | 0.5 | % | yes | Waveform symmetry (0.5=symmetric) |
-| rate | float32 | 0 to 16 | 3 | index | yes | Rate fraction index into RateFractions array (see table below) |
+| rate | float32 | 0 to 16 | 3 | index | yes | Rate fraction index (see table below; the Rate parameter's labels in the schema) |
 | depth | float32 | 0.0 to 1.0 | 1.0 | % | yes | Modulation depth |
 | offset | float32 | -180.0 to 180.0 | 0.0 | degrees | yes | Phase offset |
 | channelOffset | float32 | -180.0 to 180.0 | 0.0 | degrees | yes | Stereo phase offset for auto-pan |
@@ -643,7 +652,7 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 | 7 | 3/32 | 16 | 1/128 |
 | 8 | 1/12 | | |
 
-**Important:** The `rate` parameter is an integer index into the `RateFractions` array — NOT a frequency in Hz. The processor reads it with `RateFractions[this.#pRate.getValue()]`. Setting rate to 3 selects the 1/4 note fraction. Note: This is a different array from the Delay `Fractions` (17 entries, largest-to-smallest vs 21 entries, smallest-to-largest).
+**Important:** The `rate` parameter is an integer index into the rate fractions — NOT a frequency in Hz; the parameter's `stringMapping` prints the fraction. Setting rate to 3 selects the 1/4 note fraction. Note: This is a different array from the Delay `Fractions` (17 entries, largest-to-smallest vs 21 entries, smallest-to-largest).
 
 ---
 
@@ -661,8 +670,8 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 | carrier-max-freq | float32 | 20.0 to 20000.0 | 12000.0 | Hz | yes | Highest carrier band center frequency |
 | modulator-min-freq | float32 | 20.0 to 20000.0 | 100.0 | Hz | yes | Lowest modulator band center frequency |
 | modulator-max-freq | float32 | 20.0 to 20000.0 | 12000.0 | Hz | yes | Highest modulator band center frequency |
-| q-min | float32 | 1.0 to 60.0 | 2.0 | - | yes | Q applied at the highest band (top of the spectrum) |
-| q-max | float32 | 1.0 to 60.0 | 20.0 | - | yes | Q applied at the lowest band (bottom of the spectrum) |
+| q-end | float32 | 1.0 to 60.0 | 2.0 | - | yes | Q applied at the highest band (top of the spectrum) |
+| q-start | float32 | 1.0 to 60.0 | 20.0 | - | yes | Q applied at the lowest band (bottom of the spectrum) |
 | env-attack | float32 | 0.1 to 100.0 | 5.0 | ms | yes | Envelope follower attack time |
 | env-release | float32 | 1.0 to 1000.0 | 30.0 | ms | yes | Envelope follower release time |
 | gain | float32 | -20.0 to 20.0 | 0.0 | dB | yes | Output level trim |
@@ -679,21 +688,21 @@ Schema defaults: `order` 1 and `q` √½ (0.707) on both passes, `gain` +6 dB on
 | carrier-max-freq | `exponential(20, 20000)` | Display label "Carrier Max" |
 | modulator-min-freq | `exponential(20, 20000)` | Display label "Mod Min" |
 | modulator-max-freq | `exponential(20, 20000)` | Display label "Mod Max" |
-| q-min | `exponential(1, 60)` | Display label "Q Min" |
-| q-max | `exponential(1, 60)` | Display label "Q Max" |
+| q-end | `exponential(1, 60)` | Display label "Q End" |
+| q-start | `exponential(1, 60)` | Display label "Q Start" |
 | env-attack | `exponential(0.1, 100)` | Display label "Attack" |
 | env-release | `exponential(1, 1000)` | Display label "Release" |
 | gain | `linear(-20, 20)` | Display label "Gain" |
 | mix | `unipolar` | Display label "Mix" |
 
-`band-count`, `modulator-source`, and `side-chain` are not wrapped as named parameters — they're configuration fields, not part of the automatable parameter set.
+`band-count`, `modulator-source`, and `side-chain` are not parameters of the adapter — they're configuration fields, not part of the automatable parameter set.
 
 **How Vocoding Works:**
 1. The carrier passes through `band-count` band-pass filters spread geometrically (log-spaced) between `carrier-min-freq` and `carrier-max-freq`
 2. The modulator passes through a parallel filter bank spread geometrically between `modulator-min-freq` and `modulator-max-freq` — independent of the carrier range, so the analysis spectrum can differ from the resynthesis spectrum
 3. Each modulator band drives a peak-following envelope detector with `env-attack` / `env-release` time constants
 4. The corresponding carrier band is multiplied by its modulator band's envelope; all bands are summed into the wet output
-5. Q values interpolate exponentially from `q-max` at the lowest band to `q-min` at the highest band. With defaults (q-max=20, q-min=2), bands are narrow at low frequencies and progressively wider at high frequencies — the typical natural-sounding vocoder layout
+5. Q values interpolate exponentially from `q-start` at the lowest band to `q-end` at the highest band. With defaults (q-start=20, q-end=2), bands are narrow at low frequencies and progressively wider at high frequencies — the typical natural-sounding vocoder layout
 6. Dry/wet uses an equal-power crossfade: `mix = 0` → 100% dry carrier, `mix = 1` → 100% wet vocoded signal, `mix = 0.5` → both at -3dB
 
 **Modulator Sources (`modulator-source` field):**
@@ -712,7 +721,7 @@ When `modulator-source` is `"external"`, connect a side-chain via the `side-chai
 
 **Coefficient Smoothing:** All band-pass coefficients interpolate geometrically every 64 samples (≈ 4.6 ms time constant at 48 kHz), so automating any of the frequency or Q parameters produces smooth sweeps rather than zipper artefacts.
 
-**Imports:** `VocoderDeviceBox` from `@opendaw/studio-boxes`, `VocoderDeviceBoxAdapter` (plus the `ModulatorMode` type union) from `@opendaw/studio-adapters`
+**Box and adapter:** an `EffectDeviceSchemaBox` named `"VocoderDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`; `modulatorSource` is a `StringField` holding one of the values above, which no exported type lists), adapter `PluginAudioEffectAdapter` from `@opendaw/studio-adapters`
 
 ---
 
@@ -912,7 +921,8 @@ project.editing.modify(() => {
 
 #### Method 2: Direct Factory Call
 
-For more control over parameters during creation:
+For more control over parameters during creation (`float` is the field helper from
+[Effect Box Types](#effect-box-types) below):
 
 ```typescript
 const factory = EffectFactories.AudioNamed.Compressor;
@@ -922,8 +932,8 @@ project.editing.modify(() => {
     
     // Customize after creation
     effectBox.label.setValue("My Compressor");
-    effectBox.threshold.setValue(-15.0);
-    effectBox.ratio.setValue(4.0);
+    float(effectBox, "threshold").setValue(-15.0);
+    float(effectBox, "ratio").setValue(4.0);
 });
 ```
 
@@ -939,36 +949,31 @@ When `factory.create()` is called, the following happens:
 
 #### Example Factory Implementation (Delay)
 
+A stock effect's factory is a catalogue entry: `EffectFactories.Delay` comes from the stock plugins' catalogue, its
+`boxName` is the device's box name (`"DelayDeviceBox"`), and its `create` builds the device's schema box from the
+catalogue. The lower-level call it rests on is public too, in `@opendaw/studio-adapters`:
+
 ```typescript
-export const Delay: EffectFactory = {
-    defaultName: "Delay",
-    defaultIcon: IconSymbol.Time,
-    description: "Echoes the input signal with time-based repeats",
-    separatorBefore: false,
-    type: "audio",
-    create: ({boxGraph}, unit, index): DelayDeviceBox =>
-        DelayDeviceBox.create(boxGraph, UUID.generate(), box => {
-            box.label.setValue("Delay")
-            box.index.setValue(index)
-            box.host.refer(unit)
-        })
-}
+import { PluginDevices } from "@opendaw/studio-adapters";
+
+project.editing.modify(() => {
+    const delay = PluginDevices.createStockEffect(
+        project.boxGraph,
+        "DelayDeviceBox",             // the box name
+        audioEffectsField,            // host
+        0,                            // index in the chain
+        "Delay",                      // label
+        PluginDevices.projectTargets(project.boxGraph)  // boxes a device may point at on creation (the groove, …)
+    );
+});
 ```
+
+The catalogue must be installed first: `SdkAssets.install()` does it in a page, `PluginCatalogue.install(json)` in a
+test or a worker of your own.
 
 ### Parameter Initialization
 
-Some effects have specialized default initialization:
-
-```typescript
-import { EffectParameterDefaults } from "@opendaw/studio-core";
-
-project.editing.modify(() => {
-    const revampBox = factory.create(project, audioEffectsField, 0);
-    
-    // Apply professional default EQ curve
-    EffectParameterDefaults.defaultRevampDeviceBox(revampBox);
-});
-```
+Every parameter starts at its schema default (the tables above). Set others after creation.
 
 #### Manual Parameter Setting
 
@@ -978,34 +983,30 @@ project.editing.modify(() => {
         .create(project, audioEffectsField, 0);
     
     // Customize parameters
-    compressorBox.threshold.setInitValue(-20.0);
-    compressorBox.ratio.setInitValue(4.0);
-    compressorBox.attack.setInitValue(10.0);
-    compressorBox.release.setInitValue(100.0);
-    compressorBox.makeup.setInitValue(12.0);
+    float(compressorBox, "threshold").setInitValue(-20.0);
+    float(compressorBox, "ratio").setInitValue(4.0);
+    float(compressorBox, "attack").setInitValue(10.0);
+    float(compressorBox, "release").setInitValue(100.0);
+    float(compressorBox, "makeup").setInitValue(12.0);
 });
 ```
 
 ### Effect Box Types
 
-Each effect type has its own Box class:
+A stock effect has no box class of its own. `insertEffect` and `factory.create` return the `EffectBox` union, which
+holds `EffectDeviceSchemaBox` (`@opendaw/lib-box`) for every stock effect, and the boxes that keep classes of their own
+(`WerkstattDeviceBox`, `SpielwerkDeviceBox`, `ModularDeviceBox`, `WclapDeviceBox`, … from `@opendaw/studio-boxes`).
+Tell stock devices apart by name:
 
 ```typescript
-// All importable from @opendaw/studio-boxes
-import {
-    CompressorDeviceBox,
-    DelayDeviceBox,
-    ReverbDeviceBox,
-    RevampDeviceBox,
-    CrusherDeviceBox,
-    FoldDeviceBox,
-    StereoToolDeviceBox,
-    ModularDeviceBox
-} from "@opendaw/studio-boxes";
+if (box.name === "CompressorDeviceBox") { /* ... */ }
 ```
 
+`PluginCatalogue.byBoxType(box.name)` (`@opendaw/studio-adapters`) returns the device's manifest: its key, name, kind,
+icon, manual and schema.
+
 Each box contains:
-- **Common Fields** (on all devices)
+- **Common Fields** (on all devices, getters of the box class)
   - `label` (StringField) - Display name
   - `index` (Int32Field) - Position in chain
   - `enabled` (BooleanField) - Active/bypass state
@@ -1013,9 +1014,25 @@ Each box contains:
   - `host` (PointerField) - Reference to device host
 
 - **Effect-Specific Fields**
-  - Named parameters specific to the effect
-  - Float32, Int32, Boolean, or nested Object fields
-  - Default values defined in box schema
+  - Named by the device's `schema.json`, a hyphenated name camel cased (`side-chain` is `sideChain`)
+  - Float32, Int32, Boolean, String, Pointer, or nested Object and Array fields
+  - Default values defined in the schema
+
+Reach a field by name with `DeviceFields.typed(box, name, FieldClass)`; it throws for a wrong name or type. A dotted
+path reaches into nested objects and arrays: `PluginBoxes.fieldAt(box, "lowBell.gain")`. The samples in this chapter
+use a small helper for the float fields:
+
+```typescript
+import { asInstanceOf } from "@opendaw/lib-std";
+import { DeviceFields, EffectDeviceSchemaBox, Float32Field } from "@opendaw/lib-box";
+import type { EffectBox } from "@opendaw/studio-core";
+
+// A stock effect's float field by its schema name
+const float = (box: EffectBox, name: string): Float32Field =>
+    DeviceFields.typed(asInstanceOf(box, EffectDeviceSchemaBox), name, Float32Field);
+
+float(reverb, "decay").setValue(0.8);
+```
 
 ### Complete Example: Creating an Effect Chain
 
@@ -1041,7 +1058,7 @@ async function createInstrumentWithEffects(project: Project) {
             EffectFactories.AudioNamed.Reverb,
             2
         );
-        reverb.wet.setValue(-3.0);  // Subtle wet signal
+        float(reverb, "wet").setValue(-3.0);  // Subtle wet signal
         
         // Add delay (2nd position)
         const delay = project.api.insertEffect(
@@ -1049,8 +1066,8 @@ async function createInstrumentWithEffects(project: Project) {
             EffectFactories.AudioNamed.Delay,
             1
         );
-        delay.wet.setValue(-12.0);
-        delay.feedback.setValue(0.4);
+        float(delay, "wet").setValue(-12.0);
+        float(delay, "feedback").setValue(0.4);
         
         // Add compressor (1st position)
         const compressor = project.api.insertEffect(
@@ -1058,8 +1075,8 @@ async function createInstrumentWithEffects(project: Project) {
             EffectFactories.AudioNamed.Compressor,
             0
         );
-        compressor.threshold.setValue(-15.0);
-        compressor.ratio.setValue(4.0);
+        float(compressor, "threshold").setValue(-15.0);
+        float(compressor, "ratio").setValue(4.0);
         
         // Chain order: Compressor -> Delay -> Reverb -> Output
     });
@@ -1295,7 +1312,7 @@ project.editing.modify(() => {
     );
 
     masterReverb.label.setValue("Master Reverb");
-    masterReverb.wet.setValue(-12.0);  // Subtle master reverb
+    float(masterReverb, "wet").setValue(-12.0);  // Subtle master reverb
 });
 ```
 
@@ -1352,11 +1369,11 @@ async function setupMasterBus(project: Project) {
             1
         );
         compressor.label.setValue("Master Glue");
-        compressor.threshold.setValue(-12.0);
-        compressor.ratio.setValue(2.0);
-        compressor.attack.setValue(20.0);
-        compressor.release.setValue(200.0);
-        compressor.makeup.setValue(2.0);
+        float(compressor, "threshold").setValue(-12.0);
+        float(compressor, "ratio").setValue(2.0);
+        float(compressor, "attack").setValue(20.0);
+        float(compressor, "release").setValue(200.0);
+        float(compressor, "makeup").setValue(2.0);
 
         // 3. Limiter for peak protection
         const limiter = project.api.insertEffect(
@@ -1365,10 +1382,10 @@ async function setupMasterBus(project: Project) {
             2
         );
         limiter.label.setValue("Master Limiter");
-        limiter.threshold.setValue(-1.0);  // Just below 0dB
-        limiter.ratio.setValue(20.0);      // Hard limiting
-        limiter.attack.setValue(1.0);      // Fast attack
-        limiter.release.setValue(100.0);
+        float(limiter, "threshold").setValue(-1.0);  // Just below 0dB
+        float(limiter, "ratio").setValue(20.0);      // Hard limiting
+        float(limiter, "attack").setValue(1.0);      // Fast attack
+        float(limiter, "release").setValue(100.0);
 
         // 4. Stereo enhancement
         const stereoTool = project.api.insertEffect(
@@ -1385,25 +1402,25 @@ async function setupMasterBus(project: Project) {
 
 #### Safety Limiter
 ```typescript
-limiter.threshold.setValue(-0.5);  // Just below maximum
-limiter.ratio.setValue(20.0);      // Hard limiting
-limiter.attack.setValue(0.5);      // Very fast
-limiter.release.setValue(100.0);   // Natural release
+float(limiter, "threshold").setValue(-0.5);  // Just below maximum
+float(limiter, "ratio").setValue(20.0);      // Hard limiting
+float(limiter, "attack").setValue(0.5);      // Very fast
+float(limiter, "release").setValue(100.0);   // Natural release
 ```
 
 #### Glue Compressor
 ```typescript
-compressor.threshold.setValue(-12.0);  // Moderate threshold
-compressor.ratio.setValue(2.0);        // Subtle compression
-compressor.attack.setValue(30.0);      // Musical attack
-compressor.release.setValue(300.0);    // Slow release
+float(compressor, "threshold").setValue(-12.0);  // Moderate threshold
+float(compressor, "ratio").setValue(2.0);        // Subtle compression
+float(compressor, "attack").setValue(30.0);      // Musical attack
+float(compressor, "release").setValue(300.0);    // Slow release
 ```
 
 #### Room Reverb
 ```typescript
-reverb.wet.setValue(-12.0);   // Subtle blend
-reverb.decay.setValue(0.5);   // Medium room
-reverb.damp.setValue(0.5);    // Natural damping
+float(reverb, "wet").setValue(-12.0);   // Subtle blend
+float(reverb, "decay").setValue(0.5);   // Medium room
+float(reverb, "damp").setValue(0.5);    // Natural damping
 ```
 
 ### Master Bus Signal Flow
@@ -1451,68 +1468,59 @@ OpenDAW effects expose a reactive binding surface you can drive any UI from:
 
 ### Device Adapter Pattern
 
-A Device Adapter wraps an effect box with reactive properties:
+A Device Adapter wraps an effect box with reactive properties. Every stock device has the adapter of its kind
+(`PluginAudioEffectAdapter`, `PluginMidiEffectAdapter`, `PluginInstrumentAdapter`, all in `@opendaw/studio-adapters`):
 
 ```typescript
-// Example: CompressorDeviceBoxAdapter
-class CompressorDeviceBoxAdapter implements AudioEffectDeviceAdapter {
+// PluginAudioEffectAdapter (shape)
+class PluginAudioEffectAdapter implements AudioEffectDeviceAdapter {
     readonly type = "audio-effect"
     readonly accepts = "audio"
-    
-    get box(): CompressorDeviceBox { /* ... */ }
+    readonly manualUrl: string
+    readonly parameters: SchemaParameters.Parameters  // { knobs, switches }
+
+    get box(): PluginBox { /* ... */ }
     get uuid(): UUID.Bytes { /* ... */ }
     get address(): Address { /* ... */ }
     get indexField(): Int32Field { /* ... */ }
     get labelField(): StringField { /* ... */ }
     get enabledField(): BooleanField { /* ... */ }
     get minimizedField(): BooleanField { /* ... */ }
-    
-    readonly namedParameter // Typed parameter object
 }
 ```
 
-Each adapter provides typed parameters:
+Its parameters come from the device's schema. Look one up by the field name:
 
 ```typescript
-// CompressorDeviceBoxAdapter.namedParameter
-{
-    lookahead: ParameterAdapter<boolean>,
-    automakeup: ParameterAdapter<boolean>,
-    autoattack: ParameterAdapter<boolean>,
-    autorelease: ParameterAdapter<boolean>,
-    inputgain: ParameterAdapter<number>,
-    threshold: ParameterAdapter<number>,
-    ratio: ParameterAdapter<number>,
-    knee: ParameterAdapter<number>,
-    attack: ParameterAdapter<number>,
-    release: ParameterAdapter<number>,
-    makeup: ParameterAdapter<number>,
-    mix: ParameterAdapter<number>
-}
+import { PluginAudioEffectAdapter, SchemaParameters } from "@opendaw/studio-adapters";
+
+const adapter = project.boxAdapters.adapterFor(compressorBox, PluginAudioEffectAdapter);
+const threshold = SchemaParameters.knob(adapter.parameters, "threshold");    // AutomatableParameterFieldAdapter<number>
+const lookahead = SchemaParameters.toggle(adapter.parameters, "lookahead");  // AutomatableParameterFieldAdapter<boolean>
 ```
 
-Read and write a parameter through its adapter: `adapter.namedParameter.threshold.setValue(...)`
+`knob` returns a number parameter, `toggle` a boolean one; both throw for a name the device does not have as a
+parameter, and for a name nested objects share (each Revamp band has a `gain`). The lookup is by the schema's field
+name, which is not always the parameter's display name (the Delay's `delayMusical` displays as "Delay").
+`SchemaParameters.knobOf(adapter.parameters, field)` looks one up by the field itself, which is how a nested one is
+reached: `SchemaParameters.knobOf(adapter.parameters, PluginBoxes.fieldAt(box, "lowBell.gain"))`.
+`SchemaParameters.describe(box)` lists every parameter of a schema box with its mappings.
+
+Read and write a parameter through its adapter: `SchemaParameters.knob(adapter.parameters, "threshold").setValue(...)`
 inside an `editing.modify()` transaction, and subscribe for reactive updates. Each parameter
 carries the value/string mappings below, which define its storage range and display formatting.
 
 ### Parameter Value Mapping
 
-```typescript
-// From CompressorDeviceBoxAdapter
-threshold: this.#parametric.createParameter(
-    box.threshold,
-    ValueMapping.linear(-60.0, 0.0),      // Storage range
-    StringMapping.decible,                 // Display format
-    "Threshold"
-)
+A stock device's mappings come from its schema: a field's `constraints` (`min`, `max`, `scaling`, or `length` for an
+index) give the `ValueMapping`, and the parameter's `unit`, `fractionDigits` and `labels` give the `StringMapping`.
+Read them from the parameter:
 
-// From DelayDeviceBoxAdapter
-delay: this.#parametric.createParameter(
-    box.delayMusical,
-    ValueMapping.linearInteger(0, 16),    // Storage as integer index
-    DelayDeviceBoxAdapter.FractionsStringMapping,  // Display as fraction
-    "Delay"
-)
+```typescript
+const delay = SchemaParameters.knob(adapter.parameters, "delayMusical");
+delay.valueMapping;                                     // ValueMapping<number>, from the schema's constraints
+delay.stringMapping.x(delay.getValue()).value;          // "3/16": the index printed through the schema's labels
+delay.getPrintValue();                                  // the same, value and unit
 ```
 
 #### Common Value Mappings
@@ -1592,8 +1600,8 @@ async function addReverbToTrack(project: Project) {
 
         // Customize the reverb
         reverb.label.setValue("Room Reverb");
-        reverb.wet.setValue(-6.0);  // Subtle effect
-        reverb.decay.setValue(0.5);
+        float(reverb, "wet").setValue(-6.0);  // Subtle effect
+        float(reverb, "decay").setValue(0.5);
     });
 }
 ```
@@ -1617,8 +1625,8 @@ async function createTrackWithEffectChain(project: Project) {
             0
         );
         compressor.label.setValue("Compressor");
-        compressor.threshold.setValue(-15.0);
-        compressor.ratio.setValue(4.0);
+        float(compressor, "threshold").setValue(-15.0);
+        float(compressor, "ratio").setValue(4.0);
 
         const delay = project.api.insertEffect(
             audioEffectsField,
@@ -1626,8 +1634,8 @@ async function createTrackWithEffectChain(project: Project) {
             1
         );
         delay.label.setValue("Delay");
-        delay.wet.setValue(-12.0);
-        delay.feedback.setValue(0.4);
+        float(delay, "wet").setValue(-12.0);
+        float(delay, "feedback").setValue(0.4);
 
         const reverb = project.api.insertEffect(
             audioEffectsField,
@@ -1635,7 +1643,7 @@ async function createTrackWithEffectChain(project: Project) {
             2
         );
         reverb.label.setValue("Reverb");
-        reverb.wet.setValue(-6.0);
+        float(reverb, "wet").setValue(-6.0);
         
         console.log("Effect chain created: Compressor -> Delay -> Reverb");
     });
@@ -1674,10 +1682,10 @@ async function setupMasterEffects(project: Project) {
             1
         );
         compressor.label.setValue("Master Glue");
-        compressor.threshold.setValue(-12.0);
-        compressor.ratio.setValue(2.0);
-        compressor.attack.setValue(20.0);
-        compressor.release.setValue(200.0);
+        float(compressor, "threshold").setValue(-12.0);
+        float(compressor, "ratio").setValue(2.0);
+        float(compressor, "attack").setValue(20.0);
+        float(compressor, "release").setValue(200.0);
 
         const limiter = project.api.insertEffect(
             masterEffectsField,
@@ -1685,9 +1693,9 @@ async function setupMasterEffects(project: Project) {
             2
         );
         limiter.label.setValue("Master Limiter");
-        limiter.threshold.setValue(-0.5);
-        limiter.ratio.setValue(20.0);
-        limiter.attack.setValue(0.5);
+        float(limiter, "threshold").setValue(-0.5);
+        float(limiter, "ratio").setValue(20.0);
+        float(limiter, "attack").setValue(0.5);
     });
 }
 ```
@@ -1713,8 +1721,8 @@ async function createMultiTrackSetup(project: Project) {
             0
         );
         drumsCompressor.label.setValue("Drums Compressor");
-        drumsCompressor.threshold.setValue(-20.0);
-        drumsCompressor.ratio.setValue(6.0);
+        float(drumsCompressor, "threshold").setValue(-20.0);
+        float(drumsCompressor, "ratio").setValue(6.0);
 
         const drumsReverb = project.api.insertEffect(
             drumsEffects,
@@ -1722,7 +1730,7 @@ async function createMultiTrackSetup(project: Project) {
             1
         );
         drumsReverb.label.setValue("Drums Reverb");
-        drumsReverb.wet.setValue(-12.0);
+        float(drumsReverb, "wet").setValue(-12.0);
 
         // Track 2: Bass with compression only
         const { audioUnitBox: bassUnit } = project.api.createInstrument(
@@ -1739,8 +1747,8 @@ async function createMultiTrackSetup(project: Project) {
             0
         );
         bassCompressor.label.setValue("Bass Compressor");
-        bassCompressor.threshold.setValue(-12.0);
-        bassCompressor.ratio.setValue(4.0);
+        float(bassCompressor, "threshold").setValue(-12.0);
+        float(bassCompressor, "ratio").setValue(4.0);
 
         // Track 3: Vocals with delay and reverb
         const { audioUnitBox: vocalsUnit } = project.api.createInstrument(
@@ -1757,8 +1765,8 @@ async function createMultiTrackSetup(project: Project) {
             0
         );
         vocalsDelay.label.setValue("Vocals Delay");
-        vocalsDelay.wet.setValue(-18.0);
-        vocalsDelay.feedback.setValue(0.3);
+        float(vocalsDelay, "wet").setValue(-18.0);
+        float(vocalsDelay, "feedback").setValue(0.3);
 
         const vocalsReverb = project.api.insertEffect(
             vocalsEffects,
@@ -1766,8 +1774,8 @@ async function createMultiTrackSetup(project: Project) {
             1
         );
         vocalsReverb.label.setValue("Vocals Reverb");
-        vocalsReverb.wet.setValue(-6.0);
-        vocalsReverb.decay.setValue(0.7);
+        float(vocalsReverb, "wet").setValue(-6.0);
+        float(vocalsReverb, "decay").setValue(0.7);
     });
 }
 ```
@@ -1930,7 +1938,7 @@ function reorderEffectChain(
 #### Getting Current Parameter Value
 ```typescript
 const compressor = /* ... */;
-const currentThreshold = compressor.threshold.getValue();
+const currentThreshold = float(compressor, "threshold").getValue();
 ```
 
 #### Changing Parameter with Bound Checking
@@ -1938,7 +1946,7 @@ const currentThreshold = compressor.threshold.getValue();
 project.editing.modify(() => {
     const min = -60.0, max = 0.0;
     const newValue = Math.max(min, Math.min(max, userValue));
-    compressor.threshold.setValue(newValue);
+    float(compressor, "threshold").setValue(newValue);
 });
 ```
 
@@ -1949,7 +1957,7 @@ const effectAdapters = project.boxAdapters
     .audioEffects.unwrap("audio unit hosts an audio chain")
     .adapters();
 const compressors = effectAdapters.filter(
-    a => a.box instanceof CompressorDeviceBox
+    a => a.box.name === "CompressorDeviceBox"
 );
 ```
 
@@ -2658,8 +2666,9 @@ const audioEffectsField = project.boxAdapters
     .adapterFor(audioUnitBox, AudioUnitBoxAdapter)
     .audioEffectsField.unwrap("audio unit hosts an audio chain");
 
-const effectBox = project.api.insertEffect(audioEffectsField, EffectFactories.NeuralAmp);
-const neuralAmpBox = effectBox as NeuralAmpDeviceBox;
+const neuralAmpBox = project.editing
+    .modify(() => project.api.insertEffect(audioEffectsField, EffectFactories.NeuralAmp))
+    .unwrap("insertEffect");  // an EffectDeviceSchemaBox named "NeuralAmpDeviceBox"
 ```
 
 - `defaultName`: "Tone3000"
@@ -2703,7 +2712,7 @@ Models are stored in separate boxes with content-addressable UUIDs (SHA256 of mo
 | label | string | Display name (e.g., "Fender Twin — standard") |
 | model | string | Full NAM JSON (uncompressed, 40KB-400KB) |
 
-Multiple `NeuralAmpDeviceBox` instances can share the same model box (deduplication via SHA256).
+Multiple Tone3000 devices (`"NeuralAmpDeviceBox"`) can share the same model box (deduplication via SHA256).
 
 #### Processing
 
@@ -2753,6 +2762,7 @@ Model sizes by architecture variant:
 
 ```typescript
 import { UUID } from "@opendaw/lib-std";
+import { DeviceFields, PointerField } from "@opendaw/lib-box";
 import { NeuralAmpModelBox } from "@opendaw/studio-boxes";
 
 const modelJson = await fetch("/path/to/model.nam").then(r => r.text());
@@ -2764,7 +2774,7 @@ project.editing.modify(() => {
         box.label.setValue("My Amp Model");
         box.model.setValue(modelJson);
     });
-    neuralAmpBox.model.refer(modelBox);
+    DeviceFields.typed(neuralAmpBox, "model", PointerField).refer(modelBox);
 });
 ```
 
@@ -2778,7 +2788,7 @@ The `@opendaw/nam-wasm` package (v1.0.3) provides the WASM-based NAM inference e
 - Singleton WASM module shared across all Tone3000 instances
 - Each processor creates 1-2 WASM instances (1 for mono, 2 for stereo)
 - Binary loaded lazily on first use via `engineToClient.fetchNamWasm()`
-- `nam.wasm` ships as part of `@opendaw/studio-core` — Vite resolves it automatically
+- `nam.wasm` is one of the SDK's runtime files: served at `/opendaw/nam.wasm` (the `openDAW()` Vite plugin from `@opendaw/studio-sdk/vite` serves and emits it) and installed by `SdkAssets.install()`
 
 **Key WASM API:**
 
@@ -2802,6 +2812,6 @@ This flag does NOT affect processing, box creation, or any runtime behavior.
 
 #### Imports
 
-- `NeuralAmpDeviceBox`, `NeuralAmpModelBox` from `@opendaw/studio-boxes`
-- `NeuralAmpDeviceBoxAdapter` from `@opendaw/studio-adapters`
+- `NeuralAmpModelBox` from `@opendaw/studio-boxes`; the device itself is an `EffectDeviceSchemaBox` named `"NeuralAmpDeviceBox"` (fields by name with `DeviceFields.typed` from `@opendaw/lib-box`)
+- `PluginAudioEffectAdapter`, `SchemaParameters` from `@opendaw/studio-adapters` for its parameters (`inputGain`, `outputGain`, `mix`)
 - WASM runtime: `@opendaw/nam-wasm` (npm package)

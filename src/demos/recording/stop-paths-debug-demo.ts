@@ -8,10 +8,7 @@ import { UUID } from "@opendaw/lib-std";
 import { InstrumentFactories, SampleLoader } from "@opendaw/studio-adapters";
 import { AudioRegionBox } from "@opendaw/studio-boxes";
 import type { CaptureAudio } from "@opendaw/studio-core";
-import WorkersUrl from "@opendaw/studio-core/workers-main.js?worker&url";
 import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
-import WasmProcessorUrl from "@opendaw/studio-core-wasm/wasm-processor.js?url";
-import WasmOfflineWorkerUrl from "@opendaw/studio-core-wasm/wasm-offline-worker.js?worker&url";
 import { createProject } from "../../../plugins/opendaw/skills/opendaw/templates/bootstrap";
 import { installRuntimeNotifier } from "../../../plugins/opendaw/skills/opendaw/templates/runtimeNotifier";
 
@@ -30,7 +27,7 @@ if (modes.length === 0) throw new Error(`unknown ?stop=${param}`);
 installRuntimeNotifier(window);
 setState("booting");
 const { project, audioContext } = await createProject({
-  urls: { workers: WorkersUrl, worklets: WorkletsUrl, wasmProcessor: WasmProcessorUrl, wasmOfflineWorker: WasmOfflineWorkerUrl, wasmBase: "/wasm-engine" },
+  urls: { worklets: WorkletsUrl },
   bpm: 120,
 });
 // Synthetic input: every getUserMedia call gets a stream of a 440 Hz tone at 0.5 from this context.

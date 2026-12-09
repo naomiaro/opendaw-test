@@ -59,4 +59,4 @@ subscriptions. The SDK side is framework-agnostic; the patterns are written for 
 ## Hot reload
 
 A hot reload remounts components: hooks that create boxes on mount and delete them on unmount recreate them with
-default parameters, and a second `Workers.install` asserts. Judge audio behaviour on a fresh load.
+default parameters, and a second worker install (inside `SdkAssets.install`, setup.md) from a fresh module asserts. Judge audio behaviour on a fresh load.

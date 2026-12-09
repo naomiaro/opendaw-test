@@ -307,12 +307,12 @@ When you change a box schema (`packages/studio/forge-boxes/src/schema/...`), the
 
 You edit:
 ```
-packages/studio/forge-boxes/src/schema/devices/audio-effects/CompressorDeviceBox.ts
+packages/studio/forge-boxes/src/schema/devices/audio-effects/WerkstattDeviceBox.ts
 ```
 
 Forge regenerates:
 ```
-packages/studio/boxes/src/CompressorDeviceBox.ts                  (the class)
+packages/studio/boxes/src/WerkstattDeviceBox.ts                   (the class)
 packages/studio/boxes/src/BoxVisitor.ts                            (visitor case)
 packages/studio/boxes/src/io.ts                                    (dispatch)
 packages/studio/boxes/src/index.ts                                 (exports)
@@ -320,6 +320,8 @@ crates/studio-boxes/src/registry.rs                                (the Rust sch
 ```
 
 Plus any cross-cutting files (`BoxIO.TypeMap`, the visitor union) that mention every box.
+
+A stock instrument or effect is not forged. Its box type lives in its plugin folder's `schema.json` (`crates/stock-devices/device-<name>/`), and `npm run build -w @opendaw/stock-plugins` carries it into `dist/plugins/catalogue.json`, which a host installs at runtime; see [Ch. 05](./05-devices-and-effects.md).
 
 **Forge emits Rust too.** `packages/studio/forge-boxes/src/forge.ts` declares a `rust` output target pointing at `../../../crates/studio-boxes/src/registry.rs`, so the engine's schema registry comes out of the same run and the same source schema — there is no second place to keep in sync, and no drift between the TypeScript box classes and what the engine decodes. It also means a schema change touches files in *two* trees, and both belong in your commit.
 

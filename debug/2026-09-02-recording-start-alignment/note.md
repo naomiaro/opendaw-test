@@ -6043,6 +6043,59 @@ arming starts it, `prepareRecording` awaits it): with the entry the run ends `er
 +1.15 on all three repeats. The control envelopes are in `.verify-output/round-trip-guard-controls/`,
 out of the one-quantum tally.
 
+## Standing sweep on 0.1.1 (2026-12-09)
+
+`@opendaw/studio-sdk@0.1.1` (`buildFeatures: ["recordingStart"]` → `release` profile; PRs #378 / #380 still open). The release
+turns every stock device into a plugin and has the SDK serve its own runtime files (`SdkAssets.install`, the `openDAW()` Vite
+plugin); the recorder, the stop path and the stamps are untouched apart from debug logs in `RecordingSession` and the region
+colour `RecordAudio` picks. The Tapes and their captures are not stock plugins. No stored round trip existed (the page refuses
+otherwise). Details in `changelogs/sdk-0.0.192-to-0.1.1-changes.md`. Chrome, the Playwright browser, the tab visible throughout,
+a fresh `node_modules`, **the Mac's output device at 44.1 kHz** (the speakers the default output).
+
+### Single tape
+
+| file | rate | rows | error rows | cells `aligned` | finalized | netted medians |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1796839466418.json` | 48000 | 60 | 0 | 10 of 10 | 60 of 60 | +1.10…+1.17 ms |
+| `recaudit-summary-1796839871841.json` | 44100 | 60 | 0 | 10 of 10 | 60 of 60 | +1.09…+1.19 ms |
+
+**Every scenario keeps its placement.** 48 kHz 1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6, the 0.0.192 tally bucket for bucket;
+44.1 kHz 1.17 ×24, 1.18 ×21, 1.19 ×6, 1.09 ×6, 1.16 ×3 (0.0.192: 1.17 ×25, 1.18 ×23, 1.09 ×6, 1.19 ×4, 1.16 ×2).
+
+**Tail deficit: 0 of 60 rows at 48 kHz; at 44.1 kHz two repeats, `janked-start/120` r2 0.04 ms and `countin-start/97.3` r3
+0.13 ms.** Both cells `aligned`. Repeated once each the same session (`…1796840621785` countin-start/97.3, `…1796840660901`
+janked-start/120, three repeats each): no deficit. The intermittent sub-millisecond 44.1 kHz tail this register has carried
+since the 2026-10-30 device pass, not a new stop-path finding.
+
+**Head deficit: none.**
+
+### Multi-mic (`multitrack-all`, 120 BPM, 48000 Hz), 8 repeats per cell
+
+| file | rows | error rows | finalized | node delays read | netted, every row | cells | largest raw inter-tape skew |
+|---|---|---|---|---|---|---|---|
+| `recaudit-mt-summary-1796840277322.json` | 32 | 0 | 32 of 32 | 32 of 32 | **+1.167** | both `aligned` | 0.00 (0.00 left over) |
+
+As on 0.0.192. Netted skew 0.00, first-frame check 0.00 on every row, no tail deficit; 4 clock discontinuities (2 stalls) over the run.
+
+### Forced: the SDK's stamps under graph work (three runs)
+
+`scenario=multitrack-start&graphChurn=on` (`…1796840407593`, `…1796840472727`, `…1796840537852`), 48 rows, 0 error rows, a node
+delay on every one, 209 / 257 / 199 clock discontinuities per run (115 / 136 / 108 stalls).
+
+| netted / first-frame check, in quanta off the usual | rows |
+|---|---|
+| 0 / 0 | 48 |
+
+As on 0.0.174 through 0.0.192. Netted +1.167 on every row. No tail deficit.
+
+### The one-quantum event, counted
+
+`one-quantum-events.ts` after these runs: 0.1.1 **0 in 82** repeats, as on every release since 0.0.175 (forced runs left out).
+
+### Device at 48 kHz
+
+Not run yet for 0.1.1 (it needs the output device's format switched by hand); see the changelog.
+
 ## Standing sweep on 0.0.192 (2026-11-30)
 
 `@opendaw/studio-sdk@0.0.192` (build probe `upstream`, `buildFeatures: ["recordingStart"]` → `release` profile; PRs #378 / #380

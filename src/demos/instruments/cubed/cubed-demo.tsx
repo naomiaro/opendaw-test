@@ -4,18 +4,9 @@ import { asInstanceOf } from "@opendaw/lib-std";
 import { MidiKeys, PPQN } from "@opendaw/lib-dsp";
 import { AnimationFrame } from "@opendaw/lib-dom";
 import { Project } from "@opendaw/studio-core";
-import {
-  InstrumentFactories,
-  CubedDeviceBoxAdapter,
-  CubedPatternData,
-  CubedRandomize,
-  CubedStep,
-  AblPattern,
-  LfoModulatorBoxAdapter,
-  type CubedContour,
-  type CubedRandomizeOptions,
-} from "@opendaw/studio-adapters";
-import { CubedDeviceBox, LfoModulatorBox, type ModulationBox } from "@opendaw/studio-boxes";
+import { InstrumentFactories, LfoModulatorBoxAdapter } from "@opendaw/studio-adapters";
+import { InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
+import { LfoModulatorBox, type ModulationBox } from "@opendaw/studio-boxes";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { CanvasPainter } from "@/lib/CanvasPainter";
 import { GitHubCorner } from "@/components/GitHubCorner";
@@ -27,6 +18,10 @@ import type { UnitParameter } from "@/hooks/useParameterUnit";
 import { useTimelineLoop } from "@/hooks/useTimelineLoop";
 import { CANVAS_COLORS, CONSOLE_STYLES } from "@/lib/design/consoleTheme";
 import { CUBED_PRESETS, type CubedPreset } from "./cubedPatterns";
+import {
+  AblPattern, CubedPatternData, CubedRandomize, CubedStep, type CubedContour, type CubedRandomizeOptions,
+} from "./cubedPatternData";
+import { cubedDeviceOf, type CubedDevice } from "./cubedDevice";
 import "@radix-ui/themes/styles.css";
 import {
   Theme, Container, Flex, Grid, Text, Card, Button, Badge, Switch, Select,
@@ -311,7 +306,7 @@ const NoteCell: React.FC<{
 
 const StepGrid: React.FC<{
   project: Project;
-  adapter: CubedDeviceBoxAdapter;
+  adapter: CubedDevice;
   page: number;
   /** any hand edit un-marks the active preset highlight */
   onPatternEdited: () => void;
@@ -350,7 +345,7 @@ const StepGrid: React.FC<{
       ? (fn: () => void) => project.editing.append(fn)
       : (fn: () => void) => project.editing.modify(fn);
     commit(() => {
-      const field = adapter.currentPattern().steps.getField(absIndex);
+      const field = adapter.currentPattern().step(absIndex);
       const step = CubedStep.unpack(field.getValue());
       mutate(step);
       field.setValue(CubedStep.pack(step));
@@ -369,7 +364,7 @@ const StepGrid: React.FC<{
       absIndex,
       stepNumber: absIndex + 1,
       beyond: absIndex >= length,
-      step: CubedStep.unpack(pattern.steps.getField(absIndex).getValue()),
+      step: CubedStep.unpack(pattern.step(absIndex).getValue()),
     };
   });
 
@@ -559,7 +554,7 @@ const GeneratorPanel: React.FC<{ onRandomize: (options: CubedRandomizeOptions) =
 
 const ExchangePanel: React.FC<{
   project: Project;
-  adapter: CubedDeviceBoxAdapter;
+  adapter: CubedDevice;
   onPatternEdited: () => void;
 }> = ({ project, adapter, onPatternEdited }) => {
   const [text, setText] = useState("");
@@ -612,8 +607,8 @@ const ExchangePanel: React.FC<{
   return (
     <Flex direction="column" gap="3">
       <Text size="2" color="gray">
-        The whole pattern travels as readable JSON via{" "}
-        <code>CubedPatternData.toJSON / fromJSON</code> — paste it into a chat with an
+        The whole pattern travels as readable JSON (this page's{" "}
+        <code>CubedPatternData.toJSON / fromJSON</code>) — paste it into a chat with an
         AI, ask for a variation, and apply the answer. Reading is lenient: notes as
         names (<code>C2</code>) or MIDI numbers, missing flags count as off.
       </Text>
@@ -631,7 +626,7 @@ const ExchangePanel: React.FC<{
       </Flex>
       <Separator size="4" />
       <Text size="2" color="gray">
-        Or import an AudioRealism Bass Line <code>.pat</code> file — the SDK's{" "}
+        Or import an AudioRealism Bass Line <code>.pat</code> file — this page's{" "}
         <code>AblPattern.parse</code> reads both the ABL2 and ABL3 dialects.
       </Text>
       <DropZone
@@ -666,7 +661,7 @@ type LfoSetup = {
 
 const LfoPanel: React.FC<{
   project: Project;
-  adapter: CubedDeviceBoxAdapter;
+  adapter: CubedDevice;
 }> = ({ project, adapter }) => {
   const [setup, setSetup] = useState<LfoSetup | null>(null);
   const [enabled, setEnabled] = useState(false);
@@ -778,8 +773,8 @@ const App: React.FC = () => {
   const [status, setStatus] = useState("Booting…");
   const [initError, setInitError] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
-  const [cubedBox, setCubedBox] = useState<CubedDeviceBox | null>(null);
-  const [adapter, setAdapter] = useState<CubedDeviceBoxAdapter | null>(null);
+  const [cubedBox, setCubedBox] = useState<InstrumentDeviceSchemaBox | null>(null);
+  const [adapter, setAdapter] = useState<CubedDevice | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [bpm, setBpm] = useState(120);
   const [loopEnabled, setLoopEnabled] = useTimelineLoop(project, LOOP);
@@ -796,18 +791,18 @@ const App: React.FC = () => {
         const { project: newProject } = await initializeOpenDAW({ onStatusUpdate: setStatus });
         if (disposed) { newProject.terminate(); return; }
 
-        let instrumentBox: CubedDeviceBox | null = null;
+        let instrumentBox: InstrumentDeviceSchemaBox | null = null;
         newProject.editing.modify(() => {
           instrumentBox = asInstanceOf(
             newProject.api.createInstrument(InstrumentFactories.Cubed).instrumentBox,
-            CubedDeviceBox);
+            InstrumentDeviceSchemaBox);
         });
         if (!instrumentBox) {
           throw new Error("createInstrument(InstrumentFactories.Cubed) produced no instrument box");
         }
         // Cast defeats TS closure-narrowing to never after the modify() callback.
-        const box = instrumentBox as CubedDeviceBox;
-        const cubedAdapter = newProject.boxAdapters.adapterFor(box, CubedDeviceBoxAdapter);
+        const box = instrumentBox as InstrumentDeviceSchemaBox;
+        const cubedAdapter = cubedDeviceOf(newProject.boxAdapters, box);
 
         // Seed: acid tempo + the first preset's pattern and sound.
         newProject.editing.modify(() => {
@@ -850,9 +845,9 @@ const App: React.FC = () => {
   // Any non-preset pattern change makes the preset highlight a lie — clear it.
   const markPatternEdited = useCallback(() => setActivePreset(null), []);
 
-  const patternIndex = cubedBox?.patternIndex.getValue() ?? 0;
+  const patternIndex = adapter?.patternIndex.getValue() ?? 0;
   const patternLength = adapter?.currentPattern().length.getValue() ?? 16;
-  const waveform = cubedBox?.waveform.getValue() ?? 0;
+  const waveform = adapter?.waveform.getValue() ?? 0;
 
   return (
     <Theme appearance="dark" accentColor="amber" radius="large" style={{ background: "var(--mc-bg)" }}>
@@ -870,8 +865,9 @@ const App: React.FC = () => {
               patterns of up to 64 steps, each step a note with gate, slide and accent
               flags. The sequencer follows the transport — press Play and edit the
               pattern while it runs. Everything on this page is main-thread adapter
-              surface: <code>CubedDeviceBoxAdapter</code> pattern ops,{" "}
-              <code>namedParameter</code> knobs, and JSON/ABL pattern exchange.
+              surface: the device's fields read and written by name (its pattern steps
+              are packed integers), knobs from <code>PluginInstrumentAdapter</code> through{" "}
+              <code>SchemaParameters</code>, and JSON/ABL pattern exchange.
             </p>
           </div>
 
@@ -930,7 +926,7 @@ const App: React.FC = () => {
                         <Select.Root
                           value={String(patternIndex)}
                           onValueChange={(v) => {
-                            project.editing.modify(() => cubedBox.patternIndex.setValue(Number(v)));
+                            project.editing.modify(() => adapter.patternIndex.setValue(Number(v)));
                             markPatternEdited();
                           }}
                         >
@@ -1011,7 +1007,7 @@ const App: React.FC = () => {
                       <Text size="2" weight="bold" color="gray">Sound</Text>
                       <SegmentedControl.Root
                         value={String(waveform)}
-                        onValueChange={(v) => project.editing.modify(() => cubedBox.waveform.setValue(Number(v)))}
+                        onValueChange={(v) => project.editing.modify(() => adapter.waveform.setValue(Number(v)))}
                       >
                         <SegmentedControl.Item value="0">Sawtooth</SegmentedControl.Item>
                         <SegmentedControl.Item value="1">Square</SegmentedControl.Item>
@@ -1064,7 +1060,7 @@ const App: React.FC = () => {
 };
 
 /** Writes a preset's pattern and knob settings. Caller wraps in editing.modify(). */
-function applyPresetInTransaction(adapter: CubedDeviceBoxAdapter, preset: CubedPreset): void {
+function applyPresetInTransaction(adapter: CubedDevice, preset: CubedPreset): void {
   adapter.writeCurrentPattern(preset.pattern);
   const p = adapter.namedParameter;
   p.cutoff.setUnitValue(preset.sound.cutoff);
@@ -1072,7 +1068,7 @@ function applyPresetInTransaction(adapter: CubedDeviceBoxAdapter, preset: CubedP
   p.envMod.setUnitValue(preset.sound.envMod);
   p.decay.setUnitValue(preset.sound.decay);
   p.accent.setUnitValue(preset.sound.accent);
-  adapter.box.waveform.setValue(preset.sound.waveform);
+  adapter.waveform.setValue(preset.sound.waveform);
 }
 
 const rootElement = document.getElementById("root");

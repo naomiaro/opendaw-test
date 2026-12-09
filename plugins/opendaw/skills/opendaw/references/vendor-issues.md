@@ -134,7 +134,7 @@ report `channelCount`.
   task stalls the SDK's OPFS worker on Safari); ~252 open sync access handles at most; an OPFS deadlock;
   `Worker.terminate()` does not stop a running WASM function (its locks and handles stay held).
 - **"Enhanced Security" disables `SharedArrayBuffer`.** The SDK needs it (sync stream, recording ring buffer), so
-  boot fails at `Workers.install`. Fixed on trunk.
+  boot fails at the worker install (`SdkAssets.install`). Fixed on trunk.
 - **No Web MIDI API** (Safari, iOS, WKWebView). `MidiDevices.canRequestMidiAccess()` is false; the software input
   (`MidiDevices.softwareMIDIInput`) still works.
 

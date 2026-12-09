@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 import { Option, UUID } from "@opendaw/lib-std";
 import { BoxEditing } from "@opendaw/lib-box";
 import { Interpolation, PPQN } from "@opendaw/lib-dsp";
-import { VelocityDeviceBox, AudioFileBox, AudioRegionBox, TrackBox, ValueEventCollectionBox, ValueRegionBox } from "@opendaw/studio-boxes";
+import { AudioFileBox, AudioRegionBox, TrackBox, ValueEventCollectionBox, ValueRegionBox } from "@opendaw/studio-boxes";
 import {
-  AudioRegionBoxAdapter, VelocityDeviceBoxAdapter, AudioUnitFactory, BoxAdapters, InstrumentFactories, ParameterFieldAdapters, PresetDecoder,
-  ProjectSkeleton, TrackType, ValueEventCollectionBoxAdapter, type BoxAdaptersContext,
+  AudioRegionBoxAdapter, AudioUnitFactory, BoxAdapters, InstrumentFactories, ParameterFieldAdapters, PluginDevices, PluginMidiEffectAdapter,
+  PresetDecoder, ProjectSkeleton, SchemaParameters, TrackType, ValueEventCollectionBoxAdapter, type BoxAdaptersContext,
 } from "@opendaw/studio-adapters";
 // studio-core's entry needs AudioWorkletNode; this module does not
 import { InputLatency } from "../../node_modules/@opendaw/studio-core/dist/capture/InputLatency.js";
@@ -147,10 +147,10 @@ describe("a parameter write notifies the write registry", () => {
     const w = world();
     const device = w.editing.modify(() => {
       const unit = AudioUnitFactory.create(w.skeleton, AudioUnitType.Instrument, Option.None);
-      return VelocityDeviceBox.create(w.boxGraph, UUID.generate(), b => { b.label.setValue("Velocity"); b.index.setValue(0); b.host.refer(unit.midiEffects); });
+      return PluginDevices.createStockEffect(w.boxGraph, "VelocityDeviceBox", unit.midiEffects, 0, "Velocity", {});
     }).unwrap();
-    const adapter = new VelocityDeviceBoxAdapter(w.context as BoxAdaptersContext, device);
-    const parameter = adapter.namedParameter.magnetStrength;
+    const adapter = new PluginMidiEffectAdapter(w.context as BoxAdaptersContext, device);
+    const parameter = SchemaParameters.knob(adapter.parameters, "magnetStrength");
     let writes = 0;
     const sub = w.context.parameterFieldAdapters.subscribeWrites(() => { writes++; });
     const held = parameter.getValue();

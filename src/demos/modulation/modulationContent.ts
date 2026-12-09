@@ -1,11 +1,13 @@
 import { asInstanceOf, UUID } from "@opendaw/lib-std";
+import { InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
 import { PPQN, ClassicWaveform } from "@opendaw/lib-dsp";
 import { Project } from "@opendaw/studio-core";
 import {
   InstrumentFactories,
   NoteEventCollectionBoxAdapter,
   AudioUnitBoxAdapter,
-  VaporisateurDeviceBoxAdapter,
+  PluginInstrumentAdapter,
+  SchemaParameters,
   LfoModulatorBoxAdapter,
   StepsModulatorBoxAdapter,
   RandomModulatorBoxAdapter,
@@ -15,7 +17,6 @@ import {
 import {
   NoteEventCollectionBox,
   NoteRegionBox,
-  VaporisateurDeviceBox,
   LfoModulatorBox,
   StepsModulatorBox,
   RandomModulatorBox,
@@ -23,6 +24,7 @@ import {
   type ModulationBox,
 } from "@opendaw/studio-boxes";
 import type { AudioUnitBox, TrackBox } from "@opendaw/studio-boxes";
+import { floatField, intField } from "@/lib/deviceFields";
 
 const QUARTER = PPQN.Quarter; // 960 ticks
 const BAR = QUARTER * 4; // 4/4
@@ -88,12 +90,12 @@ export function buildModulationDemoContent(project: Project): ModulationDemoSetu
   //    outer vars; resolve adapters AFTER the transaction commits.
   let audioUnitBox: AudioUnitBox | null = null;
   let trackBox: TrackBox | null = null;
-  let vaporisateurBox: VaporisateurDeviceBox | null = null;
+  let vaporisateurBox: InstrumentDeviceSchemaBox | null = null;
   editing.modify(() => {
     const product = api.createInstrument(InstrumentFactories.Vaporisateur);
     audioUnitBox = product.audioUnitBox;
     trackBox = product.trackBox;
-    vaporisateurBox = asInstanceOf(product.instrumentBox, VaporisateurDeviceBox);
+    vaporisateurBox = asInstanceOf(product.instrumentBox, InstrumentDeviceSchemaBox);
   });
   if (!audioUnitBox || !trackBox || !vaporisateurBox) {
     throw new Error("buildModulationDemoContent: createInstrument returned no unit/track/instrument");
@@ -101,25 +103,26 @@ export function buildModulationDemoContent(project: Project): ModulationDemoSetu
   // Casts defeat TS closure-narrowing to `never` after the modify() callback.
   const unit = audioUnitBox as AudioUnitBox;
   const track = trackBox as TrackBox;
-  const vapo = vaporisateurBox as VaporisateurDeviceBox;
+  const vapo = vaporisateurBox as InstrumentDeviceSchemaBox;
 
   const unitAdapter = boxAdapters.adapterFor(unit, AudioUnitBoxAdapter);
-  const vapoAdapter = boxAdapters.adapterFor(vapo, VaporisateurDeviceBoxAdapter);
+  // Vaporisateur is a plugin: its parameters come from its schema. Looked up by FIELD, not by name: the
+  // name "release" is both the amp envelope's top-level field and the noise generator's `noise.release`.
+  const vapoParameters = boxAdapters.adapterFor(vapo, PluginInstrumentAdapter).parameters;
+  const vapoKnob = (path: string) => SchemaParameters.knobOf(vapoParameters, floatField(vapo, path));
 
   // 2) A deterministic wobble-friendly patch: two saws (the factory's osc defaults are
   //    -inf dB), a mid cutoff with some resonance, and a sustained envelope.
   editing.modify(() => {
-    const [oscA, oscB] = vapo.oscillators.fields();
-    oscA.waveform.setValue(ClassicWaveform.saw);
-    oscA.volume.setValue(-6);
-    oscB.waveform.setValue(ClassicWaveform.saw);
-    oscB.volume.setValue(-9);
-    oscB.tune.setValue(9); // slight detune thickens the two saws
-    const p = vapoAdapter.namedParameter;
-    p.cutoff.setUnitValue(0.45);
-    p.resonance.setUnitValue(0.55);
-    p.sustain.setUnitValue(1.0);
-    p.release.setUnitValue(0.35);
+    intField(vapo, "oscillators.0.waveform").setValue(ClassicWaveform.saw);
+    floatField(vapo, "oscillators.0.volume").setValue(-6);
+    intField(vapo, "oscillators.1.waveform").setValue(ClassicWaveform.saw);
+    floatField(vapo, "oscillators.1.volume").setValue(-9);
+    floatField(vapo, "oscillators.1.tune").setValue(9); // slight detune thickens the two saws
+    vapoKnob("cutoff").setUnitValue(0.45);
+    vapoKnob("resonance").setUnitValue(0.55);
+    vapoKnob("sustain").setUnitValue(1.0);
+    vapoKnob("release").setUnitValue(0.35);
   });
 
   // 3) The note region (loopOffset/loopDuration MUST be set or the engine plays nothing).
@@ -168,7 +171,7 @@ export function buildModulationDemoContent(project: Project): ModulationDemoSetu
 
   // 5) The four modulators — one transaction each (see the doc comment above).
   const modulation = api.modulation;
-  const cutoff = vapoAdapter.namedParameter.cutoff;
+  const cutoff = vapoKnob("cutoff");
   const volume = unitAdapter.namedParameter.volume;
   const panning = unitAdapter.namedParameter.panning;
 

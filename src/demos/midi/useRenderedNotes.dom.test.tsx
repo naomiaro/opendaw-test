@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { PPQN } from "@opendaw/lib-dsp";
 import { Option } from "@opendaw/lib-std";
-import type { ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
-import type { AudioUnitBox, VelocityDeviceBox } from "@opendaw/studio-boxes";
+import type { AudioUnitBox } from "@opendaw/studio-boxes";
+import { floatField, intField } from "@/lib/deviceFields";
+import { zeitgeistShuffleOf } from "@/lib/midiEffects/zeitgeistGuide";
 import type { Project } from "@opendaw/studio-core";
 import { sineSample, type Calibration } from "@/lib/audit/midiEffectSemanticsReader";
 import { REGION_POSITION_PPQN, renderSeconds } from "@/lib/audit/midiEffectSemanticsRows";
@@ -242,8 +243,13 @@ describe("useRenderedNotes", () => {
 });
 
 /** The hook reads a project only through `boxAdapters.adapterFor`; the stub answers with the fixture's real SDK adapter. */
+/** The device's own adapter for the device box; every other box (a Zeitgeist's groove) through the fixture's registry. */
 const projectFor = (fixture: MidiEffectFixture): Project =>
-  ({ boxAdapters: { adapterFor: () => fixture.adapter } }) as unknown as Project;
+  ({
+    boxAdapters: {
+      adapterFor: (box: unknown, type: never) => (box === fixture.box ? fixture.adapter : fixture.boxAdapters.adapterFor(box as never, type)),
+    },
+  }) as unknown as Project;
 
 /** A render with one 440 Hz tone of `pulses` at each region-local (float) pulse position. */
 function channelWithTones(positions: readonly number[], pulses: number): Float32Array {
@@ -265,7 +271,8 @@ describe("useRenderedNotes on live device adapters", () => {
       id: "sixteenths", label: "two sixteenths", blurb: "",
       notes: [{ position: 0, duration: sixteenth / 2, pitch: 69, velocity: 1 }, { position: sixteenth, duration: sixteenth / 2, pitch: 69, velocity: 1 }],
     };
-    const groove = (fixture.adapter as ZeitgeistDeviceBoxAdapter).groove().unwrap("no groove");
+    const groove = zeitgeistShuffleOf(fixture.box, fixture.boxAdapters);
+    if (groove === null) throw new Error("no shuffle groove");
     const warped = groove.warp((REGION_POSITION_PPQN + sixteenth) as never) - REGION_POSITION_PPQN;
     expect(Math.round(warped - sixteenth)).toBe(47);
 
@@ -288,7 +295,9 @@ describe("useRenderedNotes on live device adapters", () => {
 
   it("a parameter write and a Velocity seed write each ask for one more render; once the entry is gone a write asks for none", async () => {
     const fixture = midiEffectFixture("velocity");
-    const box = fixture.box as VelocityDeviceBox;
+    const box = fixture.box;
+    const offset = floatField(box, "offset");
+    const randomSeed = intField(box, "randomSeed");
     const render = vi.fn<RenderFn>(async () => channelWithNotes([0]));
     const entries: readonly ChainEntry[] = [{ box, id: "velocity", enabled: true }];
     const project = projectFor(fixture);
@@ -300,14 +309,14 @@ describe("useRenderedNotes on live device adapters", () => {
     expect(render).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("idle");
 
-    act(() => { fixture.editing.modify(() => box.offset.setValue(-0.25)); });
+    act(() => { fixture.editing.modify(() => offset.setValue(-0.25)); });
     expect(result.current.status).toBe("stale");
     await settle();
     await flush();
     expect(render).toHaveBeenCalledTimes(2);
     expect(result.current.status).toBe("idle");
 
-    act(() => { fixture.editing.modify(() => box.randomSeed.setValue(box.randomSeed.getValue() + 1)); });
+    act(() => { fixture.editing.modify(() => randomSeed.setValue(randomSeed.getValue() + 1)); });
     expect(result.current.status).toBe("stale");
     await settle();
     await flush();
@@ -318,8 +327,8 @@ describe("useRenderedNotes on live device adapters", () => {
     await settle();
     await flush();
     expect(render).toHaveBeenCalledTimes(4);
-    act(() => { fixture.editing.modify(() => box.offset.setValue(0.25)); });
-    act(() => { fixture.editing.modify(() => box.randomSeed.setValue(box.randomSeed.getValue() + 1)); });
+    act(() => { fixture.editing.modify(() => offset.setValue(0.25)); });
+    act(() => { fixture.editing.modify(() => randomSeed.setValue(randomSeed.getValue() + 1)); });
     expect(result.current.status).toBe("idle");
     await settle();
     await flush();

@@ -1,6 +1,7 @@
 // Boot the openDAW SDK in a browser page and create an empty project.
-// Bundler-agnostic: pass the URLs your bundler gives for the SDK's worker, worklet and wasm files
-// (references/setup.md shows the Vite form). Adapt freely; MIT.
+// The SDK's runtime files (worker, engine, stock plugins) are served under one folder, /opendaw by default, by the
+// SDK's build tool wrapper (Vite: `openDAW()` from "@opendaw/studio-sdk/vite") or `npx opendaw-sdk copy <folder>`;
+// pass that folder and your bundler's URL of processors.js (references/setup.md shows the Vite form). Adapt freely; MIT.
 //
 // Page requirements: a secure context and cross-origin isolation (SharedArrayBuffer), i.e. the page and
 // everything it loads served with
@@ -12,23 +13,18 @@ import { RuntimeNotifier, UUID } from "@opendaw/lib-std";
 import { installRuntimeNotifier } from "./runtimeNotifier";
 import { BpmDetector, type SampleMetaData } from "@opendaw/studio-adapters";
 import {
-  AudioWorklets, GlobalSampleLoaderManager, GlobalSoundfontLoaderManager, Project, SampleService, Workers,
+  AudioWorklets, GlobalSampleLoaderManager, GlobalSoundfontLoaderManager, Project, SampleService,
   type EngineWorklet, type SampleProvider, type SoundfontProvider, type SoundfontService,
 } from "@opendaw/studio-core";
 import { WasmEngine } from "@opendaw/studio-core-wasm";
+import { SdkAssets } from "@opendaw/studio-sdk";
 
 export interface OpenDawUrls {
-  /** @opendaw/studio-core/workers-main.js, loaded as a module worker */
-  workers: string;
-  /** @opendaw/studio-core/processors.js */
+  /** The folder the SDK's runtime files are served under (default "/opendaw"): the same folder given to the
+   *  build tool wrapper. It holds workers-main.js, engine/, plugins/ and nam.wasm. */
+  base?: string;
+  /** @opendaw/studio-core/processors.js (the meter and recording worklets) */
   worklets: string;
-  /** @opendaw/studio-core-wasm/wasm-processor.js */
-  wasmProcessor: string;
-  /** @opendaw/studio-core-wasm/wasm-offline-worker.js, loaded as a module worker */
-  wasmOfflineWorker: string;
-  /** The folder that holds the package's dist/wasm/ tree: the engine fetches `${wasmBase}/wasm/engine.wasm`
-   *  and `${wasmBase}/wasm/plugins/*.wasm` */
-  wasmBase: string;
 }
 
 /** Rejects after `ms` with a message that names what did not answer. The SDK's boot promises never reject on
@@ -50,12 +46,12 @@ export function installOpenDaw(urls: OpenDawUrls): Promise<void> {
     // The SDK never starts the frame loop; without it the engine's main-thread view (position, isPlaying,
     // isRecording, meters) never updates.
     AnimationFrame.start(window);
-    // Workers.install resolves on the worker's "ready" and never rejects: a wrong URL, an HTML fallback page or
-    // a COEP-blocked script leaves it pending.
-    await Promise.race([Workers.install(urls.workers),
-      deadline(15_000, `the SDK worker did not start from ${urls.workers} (reload the page after fixing it)`)]);
+    // SdkAssets.install starts the worker, installs the engine and loads the stock plugins' catalogue. The worker
+    // start never rejects: a wrong folder, an HTML fallback page or a COEP-blocked script leaves it pending.
+    const base = urls.base ?? SdkAssets.DefaultBase;
+    await Promise.race([SdkAssets.install(base),
+      deadline(15_000, `the SDK's files did not install from ${base} (reload the page after fixing it)`)]);
     AudioWorklets.install(urls.worklets);
-    WasmEngine.install({ processorUrl: urls.wasmProcessor, offlineWorkerUrl: urls.wasmOfflineWorker, wasmUrl: urls.wasmBase });
   })();
   return page.__opendawInstall;
 }
@@ -115,8 +111,9 @@ function contextFor(options: CreateProjectOptions) {
     try {
       const audioWorklets = await Promise.race([AudioWorklets.createFor(audioContext), deadline(15_000, "worklet processors")]);
       if (!await WasmEngine.ensureReady(audioContext)) {
-        throw new Error(`the WASM engine did not load: check ${options.urls.wasmProcessor} and ` +
-          `${options.urls.wasmBase}/wasm/engine.wasm (served as application/wasm), and the console's "WASM engine unavailable" warning`);
+        const base = options.urls.base ?? SdkAssets.DefaultBase;
+        throw new Error(`the WASM engine did not load: check ${base}/engine/wasm-processor.js and ` +
+          `${base}/engine/wasm/engine.wasm (served as application/wasm), and the console's "WASM engine unavailable" warning`);
       }
       return { audioContext, audioWorklets };
     } catch (error) {

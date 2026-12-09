@@ -1,10 +1,9 @@
-import React, { useEffect, useRef, useState, useCallback, MutableRefObject } from "react";
+import React, { useEffect, useMemo, useRef, useState, useCallback, MutableRefObject } from "react";
 import { createRoot } from "react-dom/client";
 import { Project, MidiDevices } from "@opendaw/studio-core";
-import { InstrumentFactories, CzSysex, NeonPreset, Neon } from "@opendaw/studio-adapters";
-import type { CzTone } from "@opendaw/studio-adapters";
-import type { AudioUnitBox, NeonDeviceBox } from "@opendaw/studio-boxes";
-import type { Int32Field, Float32Field } from "@opendaw/lib-box";
+import { InstrumentFactories } from "@opendaw/studio-adapters";
+import type { AudioUnitBox } from "@opendaw/studio-boxes";
+import type { Int32Field, Float32Field, InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
 import { VoicingMode } from "@opendaw/studio-enums";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { GitHubCorner } from "@/components/GitHubCorner";
@@ -15,6 +14,11 @@ import { PianoKeyboard, PIANO_STYLES } from "@/demos/midi/PianoKeyboard";
 import { CANVAS_COLORS, CONSOLE_STYLES } from "@/lib/design/consoleTheme";
 import { CanvasPainter } from "@/lib/CanvasPainter";
 import { NEON_PRESETS } from "./neonPresets";
+import { CzSysex, type CzTone } from "./czSysex";
+import {
+  applyCzTone, NEON_ENVELOPE_STAGES, neonEnvelopeIndex, neonEnvelopePath, neonLabels, neonNumberField,
+  type NeonEnvelopeKind, type NeonLabels,
+} from "./neonDevice";
 import "@radix-ui/themes/styles.css";
 import {
   Theme, Container, Text, Flex, Card, Callout, Badge,
@@ -50,11 +54,9 @@ function useNeonField(
   return [value, write];
 }
 
-const NEON_WAVE2_OPTIONS = ["Off", ...Neon.Waves];
-
 interface NeonParamPanelProps {
   project: Project;
-  neonBox: NeonDeviceBox;
+  neonBox: InstrumentDeviceSchemaBox;
   setActivePatch: (label: string) => void;
   suppressCustomRef: MutableRefObject<boolean>;
 }
@@ -80,30 +82,30 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
     setActivePatch("Custom");
   }, [setActivePatch, suppressCustomRef]);
 
-  const [lineSelect, setLineSelect] = useNeonField(project, neonBox.lineSelect, markCustom);
-  const [modulation, setModulation] = useNeonField(project, neonBox.modulation, markCustom);
-  const [octave, setOctave] = useNeonField(project, neonBox.octave, markCustom);
-  const [detune, setDetune] = useNeonField(project, neonBox.detune, markCustom);
-  const [tune, setTune] = useNeonField(project, neonBox.tune, markCustom);
-  const [glideTime, setGlideTime] = useNeonField(project, neonBox.glideTime, markCustom);
-  const [voicingMode, setVoicingMode] = useNeonField(project, neonBox.voicingMode, markCustom);
+  const labels = useMemo(() => neonLabels(neonBox), [neonBox]);
+  // Field lookups by name return the same field each render, so the hooks below do not re-subscribe.
+  const field = (path: string) => neonNumberField(neonBox, path);
+  const [lineSelect, setLineSelect] = useNeonField(project, field("lineSelect"), markCustom);
+  const [modulation, setModulation] = useNeonField(project, field("modulation"), markCustom);
+  const [octave, setOctave] = useNeonField(project, field("octave"), markCustom);
+  const [detune, setDetune] = useNeonField(project, field("detune"), markCustom);
+  const [tune, setTune] = useNeonField(project, field("tune"), markCustom);
+  const [glideTime, setGlideTime] = useNeonField(project, field("glideTime"), markCustom);
+  const [voicingMode, setVoicingMode] = useNeonField(project, field("voicingMode"), markCustom);
 
-  const line0 = neonBox.lines.fields()[0];
-  const line1 = neonBox.lines.fields()[1];
-  const [line0Wave1, setLine0Wave1] = useNeonField(project, line0.wave1, markCustom);
-  const [line0Wave2, setLine0Wave2] = useNeonField(project, line0.wave2, markCustom);
-  const [line0Dcw, setLine0Dcw] = useNeonField(project, line0.dcwKeyFollow, markCustom);
-  const [line0Dca, setLine0Dca] = useNeonField(project, line0.dcaKeyFollow, markCustom);
-  const [line1Wave1, setLine1Wave1] = useNeonField(project, line1.wave1, markCustom);
-  const [line1Wave2, setLine1Wave2] = useNeonField(project, line1.wave2, markCustom);
-  const [line1Dcw, setLine1Dcw] = useNeonField(project, line1.dcwKeyFollow, markCustom);
-  const [line1Dca, setLine1Dca] = useNeonField(project, line1.dcaKeyFollow, markCustom);
+  const [line0Wave1, setLine0Wave1] = useNeonField(project, field("lines.0.wave1"), markCustom);
+  const [line0Wave2, setLine0Wave2] = useNeonField(project, field("lines.0.wave2"), markCustom);
+  const [line0Dcw, setLine0Dcw] = useNeonField(project, field("lines.0.dcwKeyFollow"), markCustom);
+  const [line0Dca, setLine0Dca] = useNeonField(project, field("lines.0.dcaKeyFollow"), markCustom);
+  const [line1Wave1, setLine1Wave1] = useNeonField(project, field("lines.1.wave1"), markCustom);
+  const [line1Wave2, setLine1Wave2] = useNeonField(project, field("lines.1.wave2"), markCustom);
+  const [line1Dcw, setLine1Dcw] = useNeonField(project, field("lines.1.dcwKeyFollow"), markCustom);
+  const [line1Dca, setLine1Dca] = useNeonField(project, field("lines.1.dcaKeyFollow"), markCustom);
 
-  const vibrato = neonBox.vibrato;
-  const [vibratoWave, setVibratoWave] = useNeonField(project, vibrato.wave, markCustom);
-  const [vibratoDelay, setVibratoDelay] = useNeonField(project, vibrato.delay, markCustom);
-  const [vibratoRate, setVibratoRate] = useNeonField(project, vibrato.rate, markCustom);
-  const [vibratoDepth, setVibratoDepth] = useNeonField(project, vibrato.depth, markCustom);
+  const [vibratoWave, setVibratoWave] = useNeonField(project, field("vibrato.wave"), markCustom);
+  const [vibratoDelay, setVibratoDelay] = useNeonField(project, field("vibrato.delay"), markCustom);
+  const [vibratoRate, setVibratoRate] = useNeonField(project, field("vibrato.rate"), markCustom);
+  const [vibratoDepth, setVibratoDepth] = useNeonField(project, field("vibrato.depth"), markCustom);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -130,7 +132,7 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
         <Flex direction="column" gap="4">
           <Flex align="center" justify="between">
             <Text size="2" weight="bold" color="gray">Parameters</Text>
-            <Badge color="amber" size="1">{Neon.LineSelect[lineSelect]}</Badge>
+            <Badge color="amber" size="1">{labels.lineSelect[lineSelect]}</Badge>
           </Flex>
 
           <Flex gap="4" wrap="wrap" align="center">
@@ -140,7 +142,7 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
                 value={String(lineSelect)}
                 onValueChange={(v) => setLineSelect(Number(v))}
               >
-                {Neon.LineSelect.map((label, i) => (
+                {labels.lineSelect.map((label, i) => (
                   <SegmentedControl.Item key={label} value={String(i)}>{label}</SegmentedControl.Item>
                 ))}
               </SegmentedControl.Root>
@@ -151,7 +153,7 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
                 value={String(modulation)}
                 onValueChange={(v) => setModulation(Number(v))}
               >
-                {Neon.Modulation.map((label, i) => (
+                {labels.modulation.map((label, i) => (
                   <SegmentedControl.Item key={label} value={String(i)}>{label}</SegmentedControl.Item>
                 ))}
               </SegmentedControl.Root>
@@ -164,10 +166,11 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
                 <Text size="2" weight="bold" color="gray">Line 1</Text>
                 {line1Inert && (
                   <Text size="1" color="gray">
-                    not in the signal path — Line Select is "{Neon.LineSelect[lineSelect]}"
+                    not in the signal path — Line Select is "{labels.lineSelect[lineSelect]}"
                   </Text>
                 )}
                 <NeonWaveControls
+                  labels={labels}
                   wave1={line0Wave1} setWave1={setLine0Wave1}
                   wave2={line0Wave2} setWave2={setLine0Wave2}
                   dcwKeyFollow={line0Dcw} setDcwKeyFollow={setLine0Dcw}
@@ -181,10 +184,11 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
                 <Text size="2" weight="bold" color="gray">Line 2</Text>
                 {line2Inert && (
                   <Text size="1" color="gray">
-                    not in the signal path — Line Select is "{Neon.LineSelect[lineSelect]}"
+                    not in the signal path — Line Select is "{labels.lineSelect[lineSelect]}"
                   </Text>
                 )}
                 <NeonWaveControls
+                  labels={labels}
                   wave1={line1Wave1} setWave1={setLine1Wave1}
                   wave2={line1Wave2} setWave2={setLine1Wave2}
                   dcwKeyFollow={line1Dcw} setDcwKeyFollow={setLine1Dcw}
@@ -201,7 +205,7 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
                   <Select.Root value={String(vibratoWave)} onValueChange={(v) => setVibratoWave(Number(v))}>
                     <Select.Trigger style={{ width: "100%" }} />
                     <Select.Content>
-                      {Neon.VibratoWaves.map((label, i) => (
+                      {labels.vibratoWave.map((label, i) => (
                         <Select.Item key={label} value={String(i)}>{label}</Select.Item>
                       ))}
                     </Select.Content>
@@ -278,7 +282,7 @@ const NeonParamPanel: React.FC<NeonParamPanelProps> = ({
   );
 };
 
-type EnvKind = "pitch" | "dcw" | "dca";
+type EnvKind = NeonEnvelopeKind;
 
 /**
  * Read-only 8-stage envelope visualizer. The painter reads the selected envelope's
@@ -287,7 +291,7 @@ type EnvKind = "pitch" | "dcw" | "dca";
  * writes both land there) plus the selector effect. CanvasPainter debounces to
  * `requestUpdate()`, so idle frames cost nothing.
  */
-const NeonEnvelopeViz: React.FC<{ project: Project; neonBox: NeonDeviceBox }> = ({
+const NeonEnvelopeViz: React.FC<{ project: Project; neonBox: InstrumentDeviceSchemaBox }> = ({
   project, neonBox,
 }) => {
   const [envLine, setEnvLine] = useState<0 | 1>(0);
@@ -302,18 +306,14 @@ const NeonEnvelopeViz: React.FC<{ project: Project; neonBox: NeonDeviceBox }> = 
     if (!canvas) return undefined;
     const painter = new CanvasPainter(canvas, (_painter, context) => {
       const { line, kind } = selRef.current;
-      const envelope = neonBox.envelopes.fields()[Neon.envelopeIndex(line, kind)];
-      const rates = [
-        envelope.rate1, envelope.rate2, envelope.rate3, envelope.rate4,
-        envelope.rate5, envelope.rate6, envelope.rate7, envelope.rate8,
-      ].map((f) => f.getValue());
-      const levels = [
-        envelope.level1, envelope.level2, envelope.level3, envelope.level4,
-        envelope.level5, envelope.level6, envelope.level7, envelope.level8,
-      ].map((f) => f.getValue());
+      const index = neonEnvelopeIndex(line, kind);
+      const read = (name: string) => neonNumberField(neonBox, neonEnvelopePath(index, name)).getValue();
+      const stages = Array.from({ length: NEON_ENVELOPE_STAGES }, (_, i) => i + 1);
+      const rates = stages.map((stage) => read(`rate${stage}`));
+      const levels = stages.map((stage) => read(`level${stage}`));
       drawEnvelope(
         context, canvas.clientWidth, canvas.clientHeight,
-        rates, levels, envelope.sustain.getValue(), envelope.end.getValue(),
+        rates, levels, read("sustain"), read("end"),
       );
     });
     painterRef.current = painter;
@@ -420,18 +420,19 @@ function drawEnvelope(
 
 /** Wave1 / Wave2 selects + DCW/DCA key-follow sliders — shared by both line cards. */
 const NeonWaveControls: React.FC<{
+  labels: NeonLabels;
   wave1: number; setWave1: (v: number) => void;
   wave2: number; setWave2: (v: number) => void;
   dcwKeyFollow: number; setDcwKeyFollow: (v: number) => void;
   dcaKeyFollow: number; setDcaKeyFollow: (v: number) => void;
-}> = ({ wave1, setWave1, wave2, setWave2, dcwKeyFollow, setDcwKeyFollow, dcaKeyFollow, setDcaKeyFollow }) => (
+}> = ({ labels, wave1, setWave1, wave2, setWave2, dcwKeyFollow, setDcwKeyFollow, dcaKeyFollow, setDcaKeyFollow }) => (
   <>
     <Flex direction="column" gap="1">
       <Text size="1" color="gray">Wave 1</Text>
       <Select.Root value={String(wave1)} onValueChange={(v) => setWave1(Number(v))}>
         <Select.Trigger style={{ width: "100%" }} />
         <Select.Content>
-          {Neon.Waves.map((label, i) => (
+          {labels.waves.map((label, i) => (
             <Select.Item key={label} value={String(i)}>{label}</Select.Item>
           ))}
         </Select.Content>
@@ -442,7 +443,7 @@ const NeonWaveControls: React.FC<{
       <Select.Root value={String(wave2)} onValueChange={(v) => setWave2(Number(v))}>
         <Select.Trigger style={{ width: "100%" }} />
         <Select.Content>
-          {NEON_WAVE2_OPTIONS.map((label, i) => (
+          {labels.wave2.map((label, i) => (
             <Select.Item key={label} value={String(i)}>{label}</Select.Item>
           ))}
         </Select.Content>
@@ -521,7 +522,7 @@ const App: React.FC = () => {
   const [initError, setInitError] = useState<string | null>(null);
   const [project, setProject] = useState<Project | null>(null);
   const [audioContext, setAudioContext] = useState<AudioContext | null>(null);
-  const [neonBox, setNeonBox] = useState<NeonDeviceBox | null>(null);
+  const [neonBox, setNeonBox] = useState<InstrumentDeviceSchemaBox | null>(null);
   const [activeNotes, setActiveNotes] = useState<Set<number>>(new Set());
   const [activePatch, setActivePatch] = useState("Init");
   const [syxError, setSyxError] = useState<string | null>(null);
@@ -543,11 +544,11 @@ const App: React.FC = () => {
 
         // Create the Neon instrument so MIDI notes produce sound.
         let audioUnitBox: AudioUnitBox | null = null;
-        let instrumentBox: NeonDeviceBox | null = null;
+        let instrumentBox: InstrumentDeviceSchemaBox | null = null;
         newProject.editing.modify(() => {
           const result = newProject.api.createInstrument(InstrumentFactories.Neon);
           audioUnitBox = result.audioUnitBox;
-          instrumentBox = result.instrumentBox as NeonDeviceBox;
+          instrumentBox = result.instrumentBox as InstrumentDeviceSchemaBox;
         });
 
         // Resolve the capture AFTER the creation transaction commits (captureDevices learns of it at the commit).
@@ -617,7 +618,7 @@ const App: React.FC = () => {
     const roundTripped = CzSysex.decode(CzSysex.encode(tone));
     suppressCustomRef.current = true;
     try {
-      project.editing.modify(() => NeonPreset.apply(neonBox, roundTripped));
+      project.editing.modify(() => applyCzTone(neonBox, roundTripped));
     } finally {
       // A throw inside the transaction must not leave "Custom" detection disabled
       // for the rest of the session.
@@ -703,8 +704,9 @@ const App: React.FC = () => {
                   <Badge color="amber" size="1">{activePatch}</Badge>
                 </Flex>
                 <Text size="2" color="gray">
-                  Every click round-trips the tone through <code>CzSysex.encode</code> /{" "}
-                  <code>CzSysex.decode</code> before applying it to Neon.
+                  Every click round-trips the tone through this page's CZ SysEx codec
+                  (<code>encode</code> / <code>decode</code>) before writing it into Neon's
+                  fields by name.
                 </Text>
                 <div className="ne-grid">
                   {NEON_PRESETS.map((preset) => (

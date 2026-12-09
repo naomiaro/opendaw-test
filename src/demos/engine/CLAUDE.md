@@ -10,12 +10,14 @@ metronome), `references/setup.md` (install URLs, `wasmUrl` layout, boot order, `
 `loopDuration` or it plays nothing).
 
 ## WASM engine wiring in this repo
-- `src/lib/wasmEngine.ts` wraps the `WasmEngine` façade. `initializeOpenDAW()` (`src/lib/projectSetup.ts`) calls
-  `installWasmEngine()` then `ensureWasmReady(audioContext)` BEFORE the first `startAudioWorklet()` and THROWS if it
-  resolves false — there is no fallback engine anywhere (the old `opendaw-wasm-engine` localStorage flag,
+- `src/lib/wasmEngine.ts` wraps the `WasmEngine` façade. `initializeOpenDAW()` (`src/lib/projectSetup.ts`) awaits
+  `SdkAssets.install()` (which installs the workers, the engine and the stock plugins' catalogue), then calls
+  `ensureWasmReady(audioContext)` BEFORE the first `startAudioWorklet()` and THROWS if it resolves false — there is no fallback engine anywhere (the old `opendaw-wasm-engine` localStorage flag,
   `setEnabled` / `useForExports` and `installVariant` are gone from the SDK).
-- Serving the binaries: the `.wasm` files in `@opendaw/studio-core-wasm/dist/wasm/` are served under `/wasm-engine`
-  by the `wasm-engine-assets` (dev) / `wasm-engine-emit` (build) Vite plugins — nothing binary is committed.
+- Serving the binaries: the SDK's Vite plugin `openDAW()` (`@opendaw/studio-sdk/vite`, in `vite.config.ts`) serves
+  the runtime files under `/opendaw` in dev and emits them into the build: the `.wasm` files of
+  `@opendaw/studio-core-wasm/dist/wasm/` land under `/opendaw/engine/wasm/` (`engine.wasm`, `stretch_wasm.wasm`,
+  the host device modules under `plugins/`), the stock plugins under `/opendaw/plugins/` — nothing binary is committed.
   `loadEngineModules` uses `fetch` + `WebAssembly.compile`, so no `Content-Type` is required.
 - The second-context `ensureReady` trap: repro `wasm-ensure-ready-second-context-debug-demo.html`, write-up
   `debug/2026-07-15-wasm-ensure-ready-second-context/note.md`. A first-boot wasm render on an

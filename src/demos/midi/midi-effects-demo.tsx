@@ -10,7 +10,8 @@ import { AnimationFrame } from "@opendaw/lib-dom";
 import type { Terminable } from "@opendaw/lib-std";
 import { EffectFactories, type Project } from "@opendaw/studio-core";
 import { InstrumentFactories, NoteStreamReceiver } from "@opendaw/studio-adapters";
-import type { AudioUnitBox, NoteEventBox, NoteRegionBox, VaporisateurDeviceBox } from "@opendaw/studio-boxes";
+import type { AudioUnitBox, NoteEventBox, NoteRegionBox } from "@opendaw/studio-boxes";
+import { floatField } from "@/lib/deviceFields";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { midiEffectsFieldOf } from "@/lib/adapterUtils";
 import { useTimelineLoop } from "@/hooks/useTimelineLoop";
@@ -87,9 +88,8 @@ function MidiEffectsDemo() {
         // Settings and the region in a second transaction: pointers made in the first resolve at its commit.
         const regionBox = project.editing
           .modify(() => {
-            const synth = instrumentBox as VaporisateurDeviceBox;
-            synth.attack.setValue(0.005);
-            synth.release.setValue(0.2);
+            floatField(instrumentBox, "attack").setValue(0.005);
+            floatField(instrumentBox, "release").setValue(0.2);
             return project.api.createNoteRegion({ trackBox, position: REGION_START_PPQN, duration: PATTERN_PPQN, name: "pattern" });
           })
           .unwrap("createNoteRegion");
