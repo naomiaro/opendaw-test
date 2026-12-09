@@ -3,15 +3,17 @@
 SDK rules: `plugins/opendaw/skills/opendaw/references/instruments.md` (createInstrument and attachments, safe
 parameter writes, integer parameters, note names; Nano parameters, voice / loop / play-mode / tail rules, read
 heads, `queryLoadingComplete` on a failed sample, file-box swap and loader lifetime; Cubed pattern data,
-operations, step and pattern-switch rules, `CubedRandomize`, `AblPattern`, playhead stream; Neon fields, Line
-Select and detune, envelope rate table, `CzSysex`, `NeonPreset`). Synced-LFO phase: `references/modulation.md`.
+operations, step and pattern-switch rules, randomize and ABL import (editor-internal, not exported), playhead
+stream; Neon fields, Line Select and detune, envelope rate table, CZ SysEx tones and presets (editor-internal, not
+exported)). Synced-LFO phase: `references/modulation.md`.
 Two-commit pattern replace (`modify` + `append`): `references/core.md`. What follows is this repo's.
 
 ### Cubed demo
 - Grid refresh: one `project.editing.subscribe(() => setVersion(v => v + 1))` in the parent + synchronous box reads
   during render covers every write path (step toggles, presets, randomize, rotate, JSON/ABL import, pattern
   switch) — no per-field subs. The grid renders the TARGET pattern at once (matches the studio editor) and reads
-  all 64 steps with `currentPattern().steps.getField(i)`.
+  all 64 steps with `currentPattern().step(i)` (`cubed/cubedDevice.ts`, the repo's view over the schema box's
+  `patterns.N.steps.i` fields; pack / unpack, JSON, randomize and ABL parsing live in `cubed/cubedPatternData.ts`).
 - The demo's Loop switch (`useTimelineLoop`, on at load) shows both wrap behaviours (cut short at a 4-bar loop wrap
   vs. cycling on its own length).
 - Playhead: toggle DOM classes directly in the `subscribeIntegers` callback (no setState per packet).
@@ -39,7 +41,8 @@ Two-commit pattern replace (`modify` + `append`): `references/core.md`. What fol
   ready and makes no sound.
 - Play-mode fields (`polyphone`, `oneShot`, `fixedPitch`, `tail`, `panning`) are bound by the Play mode card and Pan
   slider and are part of `NanoParams`, so every preset carries them (`applyParams` writes all seventeen; the
-  coverage test compares the preset's keys with `namedParameter`'s). `applyParams` refuses a value that
+  coverage test compares the preset's keys with the field names of the sampler's schema parameters,
+  `SchemaParameters.describe(box)`). `applyParams` refuses a value that
   `parameter.valueMapping.clamp(value)` would change and throws, which aborts the transaction. The page's "Region"
   card (and the manual's "Waveform → Tail") means the sample's played part, not a timeline region. Playfield pads
   create their Nano with Tail on.
@@ -105,14 +108,15 @@ Two-commit pattern replace (`modify` + `append`): `references/core.md`. What fol
   `debug/2026-12-08-skill-claims/note.md`), so read "35 ≈ 2 s" as "nearly full", not as the swing time. Author DCA
   attack rates ≥ ~55 for click-playable patches — a mouse click holds a key ~150 ms, and a rate-35 attack reaches
   <1 % amplitude by release (reads as "keyboard doesn't work"). Decay rates ≥ ~70 collapse to an inaudible tick.
-- `NeonPreset.apply` writes fractional cents to `detune`: round before splitting into the `st + ct` readout.
+- `applyCzTone` (`neon/neonDevice.ts`; the CZ SysEx codec is `neon/czSysex.ts`) writes fractional cents to
+  `detune` (note × 100 + fine × 100/60): round before splitting into the `st + ct` readout.
 
 ### Parameter panel ↔ box graph binding
 - One `useNeonField(project, field, onExternalChange?)` hook per control:
   `catchupAndSubscribe` for reads, `editing.modify(() => field.setValue(v))` for writes.
   Preset applies flow back through the same subscriptions and snap every control.
 - "Custom" patch-label detection: the subscription callback fires for BOTH user writes
-  and preset applies — gate with a `suppressCustomRef` (set around `NeonPreset.apply`)
+  and preset applies — gate with a `suppressCustomRef` (set around `applyCzTone`)
   plus a `mountedRef` so the initial catch-up doesn't mark the patch Custom.
 
 ### Envelope visualizer

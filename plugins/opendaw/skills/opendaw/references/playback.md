@@ -106,7 +106,7 @@ A file the user drops: give your loader a blob URL (`URL.createObjectURL(file)`)
 - `resolveDuration(at)` / `resolveLoopDuration(at)` give the region's length / loop length in PPQN as if it started
   at timeline position `at` (a Seconds region's PPQN length depends on the tempo there), and `resolveComplete(at)` is
   `at + resolveDuration(at)`; `copyTo` uses them to size a copy at its new position (upstream:
-  packages/studio/adapters/src/timeline/region/AudioRegionBoxAdapter.ts at the 0.0.192 tag).
+  packages/studio/adapters/src/timeline/region/AudioRegionBoxAdapter.ts at the 0.1.1 tag).
 - Adapter reads: `file` (throws if unresolved) / `optFile`, `gain` and `waveformOffset`
   (`MutableObservableValue`), `timeBase`, `trackBoxAdapter`, `optCollection` (region automation),
   `isMirrowed` (event collection shared with another region), `canMirror`, `canResize`, `isSelected`.
@@ -204,7 +204,7 @@ both DELETED, with a "Some data is corrupt" notice through the `RuntimeNotifier`
 - Every overlap check in the SDK — `RegionClipResolver.validateTrack`, `ProjectValidation`, `Project.invalid()`
   (`Validator.hasOverlappingRegions`), `compactTracks`, the push- and keep-existing resolvers — goes through the
   `RegionOverlap` namespace, so they agree on what an overlap is and on the Seconds exception
-  (upstream: packages/studio/core/src/project/RegionOverlapSites.test.ts at the 0.0.192 tag).
+  (upstream: packages/studio/core/src/project/RegionOverlapSites.test.ts at the 0.1.1 tag).
 - Use `RegionOverlap.hasSpace(project.boxAdapters, trackBox, position, complete)` before placing a region;
   any UI that lets a user drop one region over another on a lane is the bug, not the repair.
 - For an overlap crossfade, put each region on its own track: the crossfade happens in the mix.

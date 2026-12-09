@@ -265,17 +265,38 @@ If you need to slave external gear to openDAW's transport today, the practical w
 
 Seven MIDI effects ship with the SDK, inserted into a track's MIDI device chain (before the instrument). Use `EffectFactories` from `@opendaw/studio-core` (the MIDI factories live in `EffectFactories.MidiNamed`, which also holds `WclapMidi`, the WebCLAP MIDI host, covered in [Ch. 11](./11-effects.md)) to add them in a transaction — resolve the chain field via the adapter layer (`audioUnitAdapter.midiEffectsField.unwrap()`; the `DeviceHost` chain getters are `Option`-wrapped) and pass it to `project.api.insertEffect(field, EffectFactories.Arpeggio)` — same pattern as audio effects, see [Ch. 11](./11-effects.md#adding-an-effect).
 
+Every stock MIDI effect is a plugin. `insertEffect` returns an `EffectDeviceSchemaBox` (`@opendaw/lib-box`) whose
+`name` is the device's box name (`box.name === "ArpeggioDeviceBox"` tells the devices apart); the fields in the tables
+below are reached by name, `DeviceFields.typed(box, "numOctaves", Int32Field)`, or by a dotted path into an array with
+`PluginBoxes.fieldAt(box, "stepGates.3")` (`@opendaw/studio-adapters`). The automatable ones are parameters of the
+device's `PluginMidiEffectAdapter`, looked up by the same field name:
+
+```typescript
+import { DeviceFields, Int32Field } from "@opendaw/lib-box";
+import { PluginMidiEffectAdapter, SchemaParameters } from "@opendaw/studio-adapters";
+
+// field: the unit's MIDI chain, audioUnitAdapter.midiEffectsField.unwrap(), resolved outside the transaction
+const box = project.editing
+  .modify(() => project.api.insertEffect(field, EffectFactories.Arpeggio))
+  .unwrap("insertEffect");
+const { parameters } = project.boxAdapters.adapterFor(box, PluginMidiEffectAdapter);
+project.editing.modify(() => {
+  SchemaParameters.knob(parameters, "numOctaves").setValue(2); // automatable parameter
+  DeviceFields.typed(box, "seed", Int32Field).setValue(7);     // plain field
+});
+```
+
 ### Arpeggio
 
 Plays notes in patterns over a configurable rate and number of octaves. It also runs while the transport is stopped: keys held live are arpeggiated on the free-running clock, and the steps end when the keys go up. When the transport starts or stops, the notes it is sounding end at once; keys still held stay, and a Hold latch is cleared.
 
 | Field | Type | Range | Meaning |
 |---|---|---|---|
-| `modeIndex` | `Int32Field` | 0–17 | The walk, an index into `ArpeggioDeviceBoxAdapter.Modes`: Up, Down, UpDown, DownUp, Up & Down, Down & Up, Converge, Diverge, Con & Diverge, Pinky Up, Pinky UpDown, Thumb Up, Thumb UpDown, Random, Random Other, Shuffle, Random Once, Walk |
+| `modeIndex` | `Int32Field` | 0–17 | The walk, an index into the Mode parameter's labels: Up, Down, UpDown, DownUp, Up & Down, Down & Up, Converge, Diverge, Con & Diverge, Pinky Up, Pinky UpDown, Thumb Up, Thumb UpDown, Random, Random Other, Shuffle, Random Once, Walk |
 | `order` | `Int32Field` | 0–1 | Which note counts as the first: Played (by start, then pitch) or Pitch |
 | `numOctaves` | `Int32Field` | 1–5 | The held notes repeat one octave higher per extra octave; the walk runs over all of them as one row |
 | `hold` | `BooleanField` | — | Keep playing the last notes after the keys are released |
-| `rateIndex` | `Int32Field` | 0–16 | Step rate, an index into `ArpeggioDeviceBoxAdapter.RateFractions`, 1/1 to 1/128 (3/16, 1/6, 3/32 among them) |
+| `rateIndex` | `Int32Field` | 0–16 | Step rate, an index into the Rate parameter's labels, 1/1 to 1/128 (3/16, 1/6, 3/32 among them) |
 | `repeat` | `Int32Field` | 1–16 | Grid steps per walk step |
 | `retrigger` | `Int32Field` | 0–3 | When the pattern restarts: Off (follows the song position), Note, Bar, Beat |
 | `offset` | `Int32Field` | 0–15 | Starts the walk later by this many notes |
@@ -290,7 +311,7 @@ Plays notes in patterns over a configurable rate and number of octaves. It also 
 | `stepTransposes`, `stepOctaves` | `ArrayField<Int32Field>` | 64 × ±12, ±2 | Semitones and octaves added to the step |
 | `stepRatchets` | `ArrayField<Int32Field>` | 64 × 1–7 | Equal hits within the step |
 
-`namedParameter` on the adapter holds the automatable ones (`modeIndex`, `numOctaves`, `rate`, `gate`, `repeat`, `velocity`, `order`, `hold`, `retrigger`, `offset`, `followChords`); `seed` and the lanes are plain box fields. With `modeIndex` at 0–2 and everything but `modeIndex`, `numOctaves`, `rateIndex`, `gate`, `repeat` and `velocity` at its default, the walk is plain Up, Down or UpDown. Every played note keeps the cents of the held note it comes from.
+The device's adapter is the MIDI effect kind's `PluginMidiEffectAdapter`; its automatable parameters (`modeIndex`, `numOctaves`, `rateIndex`, `gate`, `repeat`, `velocity`, `order`, `hold`, `retrigger`, `offset`, `followChords`) are looked up by field name, `SchemaParameters.knob(adapter.parameters, "rateIndex")` (a boolean one with `.toggle`); `seed` and the lanes are plain box fields, reached with `DeviceFields.typed(box, "seed", Int32Field)` or `PluginBoxes.fieldAt(box, "stepGates.3")`. The labels of an index parameter (the walks, the rates) come from the device's schema: the parameter's `stringMapping.x(index).value` prints one, and `PluginCatalogue.byBoxType("ArpeggioDeviceBox")` returns the manifest whose `schema` holds the whole list. With `modeIndex` at 0–2 and everything but `modeIndex`, `numOctaves`, `rateIndex`, `gate`, `repeat` and `velocity` at its default, the walk is plain Up, Down or UpDown. Every played note keeps the cents of the held note it comes from.
 
 ### Note Filter
 
@@ -304,7 +325,7 @@ Passes only the notes in a key range, then transposes them or plays them all as 
 | `transpose` | `Int32Field` | −127 to +127 | Semitones added when `set` is off; a result outside 0–127 is dropped, not clamped |
 | `key` | `Int32Field` | 0–127 | The key every passing note plays as when `set` is on |
 
-Velocity and cents pass through. A note ends on the key it started with, even if the parameters change while it sounds. The adapter (`NoteFilterDeviceBoxAdapter.namedParameter`) prints `min`, `max` and `key` as key names.
+Velocity and cents pass through. A note ends on the key it started with, even if the parameters change while it sounds. The adapter's parameters (`SchemaParameters.knob(adapter.parameters, "min")`, likewise `max` and `key`) print as key names.
 
 ### Pitch
 
@@ -323,11 +344,11 @@ Moves every note onto the nearest key of a scale (`EffectFactories.ScaleMatrix`)
 | Field | Type | Range | Meaning |
 |---|---|---|---|
 | `root` | `Int32Field` | 0–11 | Root pitch class (0 = C) |
-| `scale` | `Int32Field` | 0–15 | An index into `MidiKeys.StockScales` (from `@opendaw/lib-dsp`: Major, Natural Minor, … Augmented, 15 scales); the index after them (`ScaleMatrixDeviceBoxAdapter.CustomScale`, 15) is Custom. Names in `ScaleMatrixDeviceBoxAdapter.ScaleNames` |
+| `scale` | `Int32Field` | 0–15 | An index into `MidiKeys.StockScales` (from `@opendaw/lib-dsp`: Major, Natural Minor, … Augmented, 15 scales); the index after them (15) is Custom. The names are the Scale parameter's labels in the device's schema |
 | `follow` | `BooleanField` | — | Use the project key at the note's position (the [key track](./02-timing-and-tempo.md#advanced-key-and-chord-tracks), else the project key) instead of `root` and `scale`; with Custom only that key's root is used |
-| `custom` | `ArrayField<Int32Field>` | 12 × −6 to +12 | The Custom mapping, per pitch class counted from the root: semitones added; 12 (`ScaleMatrixDeviceBoxAdapter.Mute`) drops the note. A result outside 0–127 is moved back by an octave |
+| `custom` | `ArrayField<Int32Field>` | 12 × −6 to +12 | The Custom mapping, per pitch class counted from the root: semitones added; 12 drops the note. A result outside 0–127 is moved back by an octave |
 
-`namedParameter` holds `root`, `scale` and `follow` (automatable); `custom` is a plain box field. Velocity and cents pass through. A note ends on the key it started with, even if the parameters change while it sounds, and two notes that land on one key share it: only the first note-on and the last note-off go out. `ScaleMatrixDeviceBoxAdapter.outputClass(input, key)` returns the pitch class an input pitch class plays as (`null` for a muted one) and `.key` the device's own `Harmony.Key`.
+`root`, `scale` and `follow` are the automatable parameters (`SchemaParameters.knob(adapter.parameters, "scale")`, `.toggle(..., "follow")`); `custom` is a plain box field (`PluginBoxes.fieldAt(box, "custom.4")`). Velocity and cents pass through. A note ends on the key it started with, even if the parameters change while it sounds, and two notes that land on one key share it: only the first note-on and the last note-off go out. The mapping from an input pitch class to the one it plays as is the device's own and is not exported; derive it from `root`, `scale` (`MidiKeys.StockScales`) and `custom` as described above.
 
 ### Velocity
 
@@ -350,7 +371,7 @@ Moves notes in time through a groove of the project's groove list (`project.root
 |---|---|---|
 | `groove` | `PointerField<Groove>` | The groove to play through; none passes the notes through unchanged |
 
-`EffectFactories.Zeitgeist` points a new device at the **Global Shuffle** (`project.rootBoxAdapter.groove`, amount 0.6, duration 1/8), which every new Zeitgeist of the project shares and which stays, with its settings, when a device is deleted. Point the device at a box from `Grooves.create(...)` to give it a groove of its own. `ZeitgeistDeviceBoxAdapter.groove()` is an `Option<GrooveAdapter>`; `GrooveAdapter.amount` and `.duration` are themselves `Option`s (an Offset or a Stack has neither), and a `GrooveShuffleBoxAdapter` also has them on its `namedParameter`. While the transport loops, every pass plays as if it started at the loop start: a note the groove moves across the loop end, or before the loop start, is not played in that pass. Cells count from position 0, so a groove longer than the loop, or as long as a loop that does not start on its grid, can lose notes; one whose cells fit does not.
+`EffectFactories.Zeitgeist` points a new device at the **Global Shuffle** (`project.rootBoxAdapter.groove`, amount 0.6, duration 1/8), which every new Zeitgeist of the project shares and which stays, with its settings, when a device is deleted. Point the device at a box from `Grooves.create(...)` to give it a groove of its own. The device's `groove` pointer (`DeviceFields.typed(box, "groove", PointerField).targetVertex`, an `Option`) names the groove box, and `Grooves.adapterOf(project, Grooves.asGrooveBox(vertex.box))` gives its `GrooveAdapter` (a `Project` is a `BoxAdaptersContext`); `GrooveAdapter.amount` and `.duration` are themselves `Option`s (an Offset or a Stack has neither), and a `GrooveShuffleBoxAdapter` also has them on its `namedParameter`. While the transport loops, every pass plays as if it started at the loop start: a note the groove moves across the loop end, or before the loop start, is not played in that pass. Cells count from position 0, so a groove longer than the loop, or as long as a loop that does not start on its grid, can lose notes; one whose cells fit does not.
 
 ### Spielwerk
 
@@ -413,7 +434,7 @@ A quick map of the SDK surfaces this chapter touches:
 | Recording | `CaptureMidi`, `project.captureDevices` | `@opendaw/studio-core` |
 | Note signals (audition) | `NoteSignal` | `@opendaw/studio-adapters` |
 | Engine note input | `project.engine.noteSignal(signal)` | `@opendaw/studio-core` |
-| MIDI effects | `ArpeggioDeviceBox`, `NoteFilterDeviceBox`, `PitchDeviceBox`, `ScaleMatrixDeviceBox`, `VelocityDeviceBox`, `ZeitgeistDeviceBox`, `SpielwerkDeviceBox` | `@opendaw/studio-boxes` |
+| MIDI effects | Stock devices are plugins: an `EffectDeviceSchemaBox` named `"ArpeggioDeviceBox"`, `"NoteFilterDeviceBox"`, `"PitchDeviceBox"`, `"ScaleMatrixDeviceBox"`, `"VelocityDeviceBox"`, `"ZeitgeistDeviceBox"`, …, fields by name with `DeviceFields.typed` / `PluginBoxes.fieldAt`, parameters through `PluginMidiEffectAdapter` + `SchemaParameters`; `SpielwerkDeviceBox` keeps its own class | `@opendaw/lib-box`, `@opendaw/studio-adapters`, `@opendaw/studio-boxes` |
 | Key and chords (followed by Scale Matrix, Arpeggio, Autotune, scripts) | `project.timelineBoxAdapter.keyTrack` / `.chordTrack`, `KeyEventBox`, `ChordEventBox` | `@opendaw/studio-adapters`, `@opendaw/studio-boxes` |
 | Add an effect | `EffectFactories.MidiNamed`, `project.api.insertEffect` | `@opendaw/studio-core` |
 | MIDI output to hardware | `InstrumentFactories.MIDIOutput` (`MIDIOutputBox`), sent through `Project.sendMIDIFromEngine` on the audio clock | `@opendaw/studio-core`, `@opendaw/studio-boxes` |

@@ -9,24 +9,22 @@ import {
   InstrumentCompositeCellBoxAdapter,
   InstrumentFactories,
   Modulators,
+  PluginDevices,
   TrackType,
 } from "@opendaw/studio-adapters";
 import type {
   AudioUnitBox,
-  CompressorDeviceBox,
   InstrumentCompositeBox,
   InstrumentCompositeCellBox,
-  VaporisateurDeviceBox,
 } from "@opendaw/studio-boxes";
 import {
-  DelayDeviceBox,
   NoteEventBox,
   NoteEventCollectionBox,
   NoteRegionBox,
-  PitchDeviceBox,
   TrackBox,
 } from "@opendaw/studio-boxes";
-import type { Box } from "@opendaw/lib-box";
+import { PointerField, type Box, type EffectDeviceSchemaBox } from "@opendaw/lib-box";
+import { deviceField, floatField } from "@/lib/deviceFields";
 import { GitHubCorner } from "@/components/GitHubCorner";
 import { MoisesLogo } from "@/components/MoisesLogo";
 import { BackLink } from "@/components/BackLink";
@@ -151,7 +149,9 @@ interface Scenario {
   outer: InstrumentCompositeCellBox;
   inner: InstrumentCompositeCellBox;
   secondUnit: AudioUnitBox;
-  compressor: CompressorDeviceBox;
+  compressor: EffectDeviceSchemaBox;
+  /** The compressor's side-chain pointer (a schema field, reached by name) */
+  sideChain: PointerField;
 }
 
 class OutputTap {
@@ -240,14 +240,9 @@ function buildScenario(project: Project): Scenario {
     const layerA = project.api.createCompositeLayer(composite, InstrumentFactories.Vaporisateur).result();
     const layerB = project.api.createCompositeLayer(composite, InstrumentFactories.Vaporisateur).result();
     const outer = project.api.createCompositeLayer(composite, InstrumentFactories.InstrumentComposite).result();
-    DelayDeviceBox.create(project.boxGraph, UUID.generate(), (box) => {
-      box.host.refer(layerA.cellBox.audioEffects);
-      box.index.setValue(0);
-    });
-    PitchDeviceBox.create(project.boxGraph, UUID.generate(), (box) => {
-      box.host.refer(layerA.cellBox.midiEffects);
-      box.index.setValue(0);
-    });
+    // Stock effects are plugins: created by box type on the layer's chains, at index 0, unlabelled as before.
+    PluginDevices.createStockEffect(project.boxGraph, "DelayDeviceBox", layerA.cellBox.audioEffects, 0, "", {});
+    PluginDevices.createStockEffect(project.boxGraph, "PitchDeviceBox", layerA.cellBox.midiEffects, 0, "", {});
     return { layerA, layerB, outer };
   }).unwrap("layers");
   const inner = project.editing.modify(() =>
@@ -287,8 +282,7 @@ function buildScenario(project: Project): Scenario {
   // a modulator on layer A's synth volume
   project.editing.modify(() => {
     const modulator = project.api.modulation.create(Modulators.Kinds[0]);
-    const synth = layerA.instrumentBox as VaporisateurDeviceBox;
-    project.api.modulation.assign(modulator, synth.volume as never, 0.5);
+    project.api.modulation.assign(modulator, floatField(layerA.instrumentBox, "volume") as never, 0.5);
   });
   // a second unit whose compressor side-chains from the composite unit
   const { audioUnitBox: secondUnit } = project.editing
@@ -296,11 +290,12 @@ function buildScenario(project: Project): Scenario {
     .unwrap("second unit");
   const effectsField = audioEffectsFieldOf(project, secondUnit);
   const compressor = project.editing
-    .modify(() => project.api.insertEffect(effectsField, EffectFactories.AudioNamed.Compressor, 0) as CompressorDeviceBox)
+    .modify(() => project.api.insertEffect(effectsField, EffectFactories.AudioNamed.Compressor, 0) as EffectDeviceSchemaBox)
     .unwrap("compressor");
-  project.editing.modify(() => compressor.sideChain.refer(compositeUnit));
+  const sideChain = deviceField(compressor, "sideChain", PointerField);
+  project.editing.modify(() => sideChain.refer(compositeUnit));
   project.editing.mark();
-  return { compositeUnit, composite, layerA: layerA.cellBox, layerB: layerB.cellBox, outer: outer.cellBox, inner: inner.cellBox, secondUnit, compressor };
+  return { compositeUnit, composite, layerA: layerA.cellBox, layerB: layerB.cellBox, outer: outer.cellBox, inner: inner.cellBox, secondUnit, compressor, sideChain };
 }
 
 type Stage = (name: string) => void;
@@ -434,21 +429,21 @@ function makeSteps(project: Project, tap: OutputTap, scenarioRef: { current: Sce
       return `${after}; rms ${rms.toFixed(3)} after delete; ${result}; undos to restore: ${undos}`;
     },
     unit: async (stage, log) => {
-      const { compositeUnit, compressor } = scenario();
+      const { compositeUnit, sideChain } = scenario();
       stage("deleteAudioUnit (side-chain source)");
       const t0 = performance.now();
       project.editing.modify(() => project.api.deleteAudioUnit(compositeUnit));
       const ms = performance.now() - t0;
       await Promise.resolve();
       assertGone(project, compositeUnit, "after delete");
-      if (compressor.sideChain.targetAddress.nonEmpty()) throw new CheckFailed("after delete: the compressor's side-chain pointer still has a target");
+      if (sideChain.targetAddress.nonEmpty()) throw new CheckFailed("after delete: the compressor's side-chain pointer still has a target");
       log(`deleted in ${ms.toFixed(1)} ms, side-chain pointer cleared`);
       await check(stage, "after delete");
       stage("undo");
       undoOrFail(project, "unit undo");
       await Promise.resolve();
       assertBack(project, compositeUnit, "after undo");
-      if (compressor.sideChain.targetAddress.isEmpty()) throw new CheckFailed("after undo: the compressor's side-chain pointer was not restored");
+      if (sideChain.targetAddress.isEmpty()) throw new CheckFailed("after undo: the compressor's side-chain pointer was not restored");
       const result = await check(stage, "after undo");
       const rms = await sounding(stage, "after undo", 1500);
       const unit = project.boxGraph.findBox(compositeUnit.address.uuid).unwrap("unit") as AudioUnitBox;

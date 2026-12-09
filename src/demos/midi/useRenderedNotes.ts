@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PPQN } from "@opendaw/lib-dsp";
 import type { Terminable } from "@opendaw/lib-std";
-import { Devices, VelocityDeviceBoxAdapter, ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { Devices, PluginMidiEffectAdapter } from "@opendaw/studio-adapters";
 import type { AudioUnitBox } from "@opendaw/studio-boxes";
 import type { Project } from "@opendaw/studio-core";
 import { renderOfflineSlice } from "@/lib/offlineScan";
@@ -19,7 +19,10 @@ import type { RuleContext } from "@/lib/audit/midiEffectSemanticsRules";
 import {
   NANO_ATTACK_SECONDS, NANO_RELEASE_SECONDS, REGION_POSITION_PPQN, renderRange, renderSeconds, settingsOf,
 } from "@/lib/audit/midiEffectSemanticsRows";
-import { deviceParameters } from "@/lib/midiEffects/devices";
+import { deviceIdOf, deviceParameters } from "@/lib/midiEffects/devices";
+import { computeVelocity } from "@/lib/midiEffects/velocity";
+import { zeitgeistShuffleOf } from "@/lib/midiEffects/zeitgeistGuide";
+import { intField } from "@/lib/deviceFields";
 import type { Pattern } from "@/lib/midiEffects/patterns";
 import { RenderScheduler, type SchedulerStatus } from "@/lib/midiEffects/renderScheduler";
 import { predictChain, renderedRows, type ChainSetting, type MarkOptions, type RenderedRows } from "@/lib/midiEffects/renderedNotes";
@@ -94,11 +97,13 @@ function ruleContext(project: Project, entries: readonly ChainEntry[], bpm: numb
   const context: RuleContext = { range: renderRange(bpm), computeVelocity: (_position, original) => original, warp: (position) => position };
   for (const entry of entries) {
     if (!entry.enabled) continue;
-    const adapter = project.boxAdapters.adapterFor(entry.box, Devices.isMidiEffect);
-    if (adapter instanceof VelocityDeviceBoxAdapter) {
-      context.computeVelocity = (position, original) => adapter.computeVelocity(position as never, original);
-    } else if (adapter instanceof ZeitgeistDeviceBoxAdapter) {
-      const groove = adapter.groove().unwrap("Zeitgeist has no groove");
+    const id = deviceIdOf(entry.box);
+    if (id === "velocity") {
+      const { parameters } = project.boxAdapters.adapterFor(entry.box, PluginMidiEffectAdapter);
+      context.computeVelocity = (position, original) => computeVelocity(parameters, position, original);
+    } else if (id === "zeitgeist") {
+      const groove = zeitgeistShuffleOf(entry.box, project.boxAdapters);
+      if (groove === null) throw new Error("Zeitgeist's groove is not a shuffle");
       context.warp = (position) => groove.warp(position as never);
     }
   }
@@ -171,8 +176,8 @@ export function useRenderedNotes(options: RenderedNotesOptions): RenderedState {
       for (const entry of entries) {
         watching = entry;
         const adapter = project.boxAdapters.adapterFor(entry.box, Devices.isMidiEffect);
-        for (const { parameter } of deviceParameters(adapter)) subscriptions.push(parameter.catchupAndSubscribe(request));
-        if (adapter instanceof VelocityDeviceBoxAdapter) subscriptions.push(adapter.box.randomSeed.subscribe(request));
+        for (const { parameter } of deviceParameters(adapter, project.boxAdapters)) subscriptions.push(parameter.catchupAndSubscribe(request));
+        if (deviceIdOf(entry.box) === "velocity") subscriptions.push(intField(entry.box, "randomSeed").subscribe(request));
       }
     } catch (error) {
       subscriptions.forEach((subscription) => subscription.terminate());

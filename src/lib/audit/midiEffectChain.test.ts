@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BoxEditing } from "@opendaw/lib-box";
-import { Option, UUID } from "@opendaw/lib-std";
-import type { Box } from "@opendaw/lib-box";
-import { MaximizerDeviceBox, PitchDeviceBox, StereoToolDeviceBox, VelocityDeviceBox, type ZeitgeistDeviceBox } from "@opendaw/studio-boxes";
-import { AudioUnitFactory, ProjectSkeleton } from "@opendaw/studio-adapters";
+import { Option } from "@opendaw/lib-std";
+import type { Box, EffectDeviceSchemaBox } from "@opendaw/lib-box";
+import { AudioUnitFactory, PluginDevices, ProjectSkeleton } from "@opendaw/studio-adapters";
 import { AudioUnitType } from "@opendaw/studio-enums";
 // by path: the package index reaches for AudioWorkletNode, which Node does not have
 import { EffectFactories } from "../../../node_modules/@opendaw/studio-core/dist/EffectFactories.js";
@@ -25,7 +24,7 @@ describe("removeMidiEffect", () => {
     const global = skeleton.mandatoryBoxes.rootBox.groove.targetVertex.unwrap().box;
     const context = { boxGraph, rootBoxAdapter: { groove: { box: global } } } as never;
     const unit = transact(boxGraph, () => AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None));
-    const insert = (index: number) => transact(boxGraph, () => EffectFactories.Zeitgeist.create(context, unit.midiEffects as never, index)) as ZeitgeistDeviceBox;
+    const insert = (index: number) => transact(boxGraph, () => EffectFactories.Zeitgeist.create(context, unit.midiEffects as never, index)) as EffectDeviceSchemaBox;
     const first = insert(0);
     const second = insert(1);
     expect(zeitgeistGrooveBox(first)).toBe(global);
@@ -45,16 +44,8 @@ describe("removeMidiEffects", () => {
     const { boxGraph } = skeleton;
     return transact(boxGraph, () => {
       const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
-      const pitch = PitchDeviceBox.create(boxGraph, UUID.generate(), (box) => {
-        box.label.setValue("Pitch");
-        box.index.setValue(0);
-        box.host.refer(unit.midiEffects);
-      });
-      const velocity = VelocityDeviceBox.create(boxGraph, UUID.generate(), (box) => {
-        box.label.setValue("Velocity");
-        box.index.setValue(1);
-        box.host.refer(unit.midiEffects);
-      });
+      const pitch = PluginDevices.createStockEffect(boxGraph, "PitchDeviceBox", unit.midiEffects, 0, "Pitch", {});
+      const velocity = PluginDevices.createStockEffect(boxGraph, "VelocityDeviceBox", unit.midiEffects, 1, "Velocity", {});
       return { boxGraph, unit, pitch, velocity, editing: new BoxEditing(boxGraph) };
     });
   };
@@ -111,16 +102,10 @@ describe("removeMasterMaximizer", () => {
     const skeleton = ProjectSkeleton.empty({ createOutputMaximizer: true, createDefaultUser: false });
     const unit = skeleton.mandatoryBoxes.primaryAudioUnitBox;
     const editing = new BoxEditing(skeleton.boxGraph);
-    const second = editing.modify(() => MaximizerDeviceBox.create(skeleton.boxGraph, UUID.generate(), (box) => {
-      box.label.setValue("Second");
-      box.index.setValue(1);
-      box.host.refer(unit.audioEffects);
-    })).unwrap("second Maximizer");
-    const stereo = editing.modify(() => StereoToolDeviceBox.create(skeleton.boxGraph, UUID.generate(), (box) => {
-      box.label.setValue("Stereo");
-      box.index.setValue(2);
-      box.host.refer(unit.audioEffects);
-    })).unwrap("stereo tool");
+    const second = editing.modify(() => PluginDevices.createStockEffect(skeleton.boxGraph, "MaximizerDeviceBox", unit.audioEffects, 1, "Second", {}))
+      .unwrap("second Maximizer");
+    const stereo = editing.modify(() => PluginDevices.createStockEffect(skeleton.boxGraph, "StereoToolDeviceBox", unit.audioEffects, 2, "Stereo", {}))
+      .unwrap("stereo tool");
     expect(chainOf(unit).length).toBe(3);
     expect(removeMasterMaximizer(editing, chainOf(unit))).toBe(2);
     expect(second.isAttached()).toBe(false);

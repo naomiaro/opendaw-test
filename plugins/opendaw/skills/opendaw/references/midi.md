@@ -133,7 +133,7 @@ const addSynth = (project: Project) => {
   Setting the region's `duration` and the timeline `loopArea` does not help: the note sequencer takes a region's
   cycles from its own `position` / `duration` / `loopOffset` / `loopDuration` alone, and a `loopDuration` that is not
   positive yields no cycle (upstream: crates/engine/src/audio_unit/tracks/note.rs `read_note_region`,
-  crates/value/src/region.rs `locate_loops`, at the 0.0.192 tag).
+  crates/value/src/region.rs `locate_loops`, at the 0.1.1 tag).
 - `project.api.createNoteEvent({owner, position, duration, pitch, velocity?, cent?, chance?})`: `owner` is the
   region (anything with an `events` pointer to a collection); `velocity` defaults to 1.0 (0–1 float), `cent` to 0,
   a `chance` other than 100 is written as a feature box. Positions are REGION-LOCAL.
@@ -165,7 +165,7 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
   deletes every other region of the track in the range. `consolidate()` gives a MIRRORED region (one sharing its event
   collection with another) its own copy of the events and does nothing otherwise; it does not bake a loop.
   `moveContentStart(delta)` consolidates first, moves each event once, and is a no-op for `delta` 0. `resolveLoopDuration(ppqn)` gives the loop length
-  at a position. (upstream: packages/studio/adapters/src/timeline/region/NoteRegionBoxAdapter.ts at the 0.0.192 tag)
+  at a position. (upstream: packages/studio/adapters/src/timeline/region/NoteRegionBoxAdapter.ts at the 0.1.1 tag)
 - `NoteEventCollectionBoxAdapter`: `events` (`EventCollection`, `.asArray()`), `createEvent({position, duration,
   pitch, cent, velocity, chance, playCount})` — all seven REQUIRED, inside `editing.modify()`, returns the adapter;
   `overlapping(from, to, pitch)`, `selectableAt({u: ppqn, v: pitch})`, `copy()`. Create notes through
@@ -183,7 +183,7 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
 - `createEvent` writes no feature box for the defaults (`chance` 100, `playCount` 1).
   (.d.ts: @opendaw/studio-adapters/dist/timeline/event/NoteEventBoxAdapter.d.ts; upstream:
   packages/studio/adapters/src/timeline/event/NoteEventBoxAdapter.ts,
-  packages/studio/adapters/src/timeline/collection/NoteEventCollectionBoxAdapter.ts at the 0.0.192 tag)
+  packages/studio/adapters/src/timeline/collection/NoteEventCollectionBoxAdapter.ts at the 0.1.1 tag)
 - `NoteEventBox.chance`, `.playCount`, `.playCurve` are DEPRECATED fields: a write THROWS. Write through
   `NoteEventFeatures.writeChance(box, v)` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`), which
   create or remove the `NoteEventChanceBox` / `NoteEventRepeatBox`.
@@ -203,30 +203,32 @@ const notesOf = (region: NoteRegionBoxAdapter) =>
 
 The chain mechanics (pull links, what a chain change does to sounding notes, the recorder reading before the chain)
 are in effects.md. Reach a unit's chain through `audioUnitAdapter.midiEffects` (`Option`; `None` for a host with no
-MIDI chain) and insert with `project.api.insertEffect(midiField, EffectFactories.<Device>)`. What each stock device
-does (upstream: the adapters under packages/studio/adapters/src/devices/midi-effects/, the box schemas under
-packages/studio/forge-boxes/src/schema/devices/midi-effects/ and the manuals under
-packages/app/manual/public/devices/midi/, at the 0.0.192 tag):
+MIDI chain) and insert with `project.api.insertEffect(midiField, EffectFactories.<Device>)`. Every stock MIDI effect
+is a plugin: a schema box (`box.name === "ArpeggioDeviceBox"`), the `PluginMidiEffectAdapter`, parameters by schema
+FIELD name with `SchemaParameters.knob(adapter.parameters, "numOctaves")` / `.toggle(…)` (effects.md, Stock devices
+are plugins). A field name can differ from the label the device shows: Arpeggio's rate is `rateIndex`, Pitch's cents
+are `cents`. Index parameters print their schema labels through `stringMapping`; a control's position count is
+`valueMapping.y(1) - valueMapping.y(0) + 1`. What each stock device does (upstream: the schemas and crates under
+crates/stock-devices/device-<name>/ and the manuals under packages/app/manual/public/devices/midi/):
 
-- **Arpeggio** (`ArpeggioDeviceBoxAdapter`): `namedParameter` `modeIndex` (an index into the static
-  `ArpeggioDeviceBoxAdapter.Modes`, 18 walks: Up, Down, UpDown, … — a control needs `Modes.length` positions),
-  `numOctaves`, `rate`, `gate` (0–200 % of the step; a step plays its full gate even when the key is released),
-  `repeat`, `velocity`, `order` (`Orders`: Played / Pitch), `hold`, `retrigger` (`Retriggers`: Off / Note / Bar /
-  Beat), `offset` (0–15 notes), `followChords` (while the transport runs, the chord-track chord replaces the held keys,
+- **Arpeggio**: parameters `modeIndex` (18 walks: Up, Down, UpDown, … — the labels are the schema's), `numOctaves`,
+  `rateIndex` (17 rates, 1/1 to 1/128), `gate` (0–200 % of the step; a step plays its full gate even when the key is
+  released), `repeat`, `velocity`, `order` (Played / Pitch), `hold`, `retrigger` (Off / Note / Bar / Beat), `offset`
+  (0–15 notes), `followChords` (while the transport runs, the chord-track chord replaces the held keys,
   in the held keys' octave or from C3 with none; where no chord sits the held keys play). Plain box fields: `seed`
   (0–999999) and 64-step lanes (`stepKinds`, `stepVelocities`, `stepGates`, `stepTransposes`, `stepOctaves`,
   `stepChances`, `stepRatchets`) with `patternLength` (1–64, default 16). With Retrigger Off the walk follows the
   ABSOLUTE grid, so a region starting mid-song starts mid-pattern. A played note keeps the cents of the held note it
   comes from. The notes it sounds end when the transport starts or stops.
-- **NoteFilter** (`NoteFilterDeviceBoxAdapter`, `EffectFactories.NoteFilter`): passes keys `min`..`max` (both
+- **NoteFilter** (`EffectFactories.NoteFilter`): passes keys `min`..`max` (both
   included; none if min > max), then adds `transpose` semitones or, with `set` on, plays every passing note as `key`.
   A transposed note outside 0..127 is dropped; velocity and cents pass; a note ends on the key it started with.
-- **ScaleMatrix** (`ScaleMatrixDeviceBoxAdapter`, `EffectFactories.ScaleMatrix`): moves every note onto the nearest
-  key of a scale, ties down. `root` 0–11, `scale` an index into `MidiKeys.StockScales` with the next index
-  (`ScaleMatrixDeviceBoxAdapter.CustomScale`) = Custom, `follow` = the project key at the note's position. Plain box
-  field `custom`: 12 per-pitch-class offsets from the root, −6..12, where 12 (`ScaleMatrixDeviceBoxAdapter.Mute`)
-  mutes that class. Two notes landing on one key share it; it ends when the last is released.
-- **Pitch**, **Velocity**: transpose / velocity mapping. **Zeitgeist**: groove timing (below). **Spielwerk**:
+- **ScaleMatrix** (`EffectFactories.ScaleMatrix`): moves every note onto the nearest
+  key of a scale, ties down. `root` 0–11, `scale` an index into `MidiKeys.StockScales` with the next index (15, the
+  last schema label) = Custom, `follow` = the project key at the note's position. Plain box field `custom`
+  (`PluginBoxes.fieldAt(box, "custom.4")`): 12 per-pitch-class offsets from the root, −6..12, where 12 mutes that
+  class. Two notes landing on one key share it; it ends when the last is released.
+- **Pitch** (`octaves`, `semiTones`, `cents`), **Velocity**: transpose / velocity mapping. **Zeitgeist**: groove timing (below). **Spielwerk**:
   scriptable (effects.md). **ChordKeys**, **Euclid**, **WclapMidi**: see their adapters and manuals.
 
 ## MIDI output
@@ -267,12 +269,13 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
 - Grooves are project resources: `project.rootBoxAdapter.grooves` (the list) and `.groove` (the Global Shuffle, always
   present, amount 0.6, cell 1/8). A new Zeitgeist MIDI effect points at the Global Shuffle, so every new Zeitgeist of
   a project SHARES it and changing one changes all; deleting the device leaves the groove.
-- `ZeitgeistDeviceBoxAdapter.groove()` is `Option<GrooveAdapter>` (`None`: notes pass through). `GrooveAdapter` has
+- A Zeitgeist's groove is its `groove` pointer field (`DeviceFields.typed(box, "groove", PointerField)`; empty:
+  notes pass through); `Grooves.adapterOf(context, grooveBox)` gives its `GrooveAdapter`. `GrooveAdapter` has
   `kind`, `warp(ppqn)` / `unwarp(ppqn)`, `cellDuration()`, `users()`, and `amount` / `duration` as
   `Option<AutomatableParameterFieldAdapter>` (`None` for an offset or stack groove). Durations:
   `GrooveDurations.PPQNs` / `.Labels`, 19 values from 1/24 to 16 bars, the same arrays as
   `GrooveShuffleBoxAdapter.DurationPPQNs` / `.DurationStrings` (upstream:
-  packages/studio/adapters/src/grooves/GrooveDurations.ts, GrooveShuffleBoxAdapter.ts at the 0.0.192 tag).
+  packages/studio/adapters/src/grooves/GrooveDurations.ts, GrooveShuffleBoxAdapter.ts at the 0.1.1 tag).
 - A cell groove (shuffle, power, s-curve, random) bends positions INSIDE each cell, cells counted from position 0, and
   leaves cell boundaries where they are: a note that starts on a boundary does not move. On straight patterns at the
   default 1/8 cell that is every note, and the device looks broken — pick a cell twice the note spacing (upstream:
@@ -280,7 +283,7 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
 - While the transport loops, a Zeitgeist (and a Cubed pattern, through the same groove follower) plays every pass as
   if it started at the loop start: a note the groove moves across the loop end (or before the loop start) is not
   played in that pass; a groove whose cells fit the loop loses none (upstream: crates/abi/src/lib.rs `GrooveFollower`,
-  crates/stock-devices/device-cubed/src/device.rs at the 0.0.192 tag). Mind the grid: cells count from position 0, so
+  crates/stock-devices/device-cubed/src/device.rs at the 0.1.1 tag). Mind the grid: cells count from position 0, so
   a 2-bar groove on a 2-bar loop that starts at bar 1 straddles a cell and loses notes (measured on the MIDI Effects
   page: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-03-midi-effect-semantics/note.md). Keep
   cells inside the loop and aligned to its start. An offline render without a loop area is unaffected.
@@ -289,10 +292,11 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
 - Other MIDI effects (Arpeggio walking the absolute grid, a chain change dropping voices) are in effects.md.
 
 ```typescript
-const setSwing = (project: Project, zeitgeist: ZeitgeistDeviceBoxAdapter, amount: number) => {
-  const groove = zeitgeist.groove();
-  if (groove.isEmpty()) return;
-  const param = groove.unwrap().amount;        // Option: an offset or stack groove has none
+const setSwing = (project: Project, zeitgeistBox: EffectDeviceSchemaBox, amount: number) => {
+  const target = DeviceFields.typed(zeitgeistBox, "groove", PointerField).targetVertex;
+  if (target.isEmpty()) return;
+  const groove = Grooves.adapterOf(project, Grooves.asGrooveBox(target.unwrap().box));
+  const param = groove.amount;                 // Option: an offset or stack groove has none
   if (param.isEmpty()) return;
   project.editing.modify(() => param.unwrap().setValue(amount)); // shared: moves every Zeitgeist on this groove
 };

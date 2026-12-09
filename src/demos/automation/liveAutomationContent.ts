@@ -1,6 +1,6 @@
 import { UUID } from "@opendaw/lib-std";
 import { AudioFileBox, AudioRegionBox, AudioUnitBox, ValueEventCollectionBox } from "@opendaw/studio-boxes";
-import { AudioRegionBoxAdapter, DelayDeviceBoxAdapter, InstrumentFactories, type AutomatableParameterFieldAdapter } from "@opendaw/studio-adapters";
+import { AudioRegionBoxAdapter, InstrumentFactories, PluginAudioEffectAdapter, SchemaParameters, type AutomatableParameterFieldAdapter } from "@opendaw/studio-adapters";
 import { EffectFactories, type EffectBox, type Project } from "@opendaw/studio-core";
 import { audioEffectsFieldOf, audioUnitAdapterFor } from "@/lib/adapterUtils";
 import { loadAudioFile } from "@/lib/audioUtils";
@@ -76,12 +76,12 @@ export async function buildLiveAutomationContent(
 
   // Adapters resolved AFTER commits (same-transaction traversal is stale).
   const unitAdapter = audioUnitAdapterFor(project, unitBox);
-  const delayAdapter = project.boxAdapters.adapterFor(delayBox!, DelayDeviceBoxAdapter);
+  const delayAdapter = project.boxAdapters.adapterFor(delayBox!, PluginAudioEffectAdapter);
   const drumRegionAdapter = project.boxAdapters.adapterFor(drumRegionBox!, AudioRegionBoxAdapter);
   const lanes: LaneSpec[] = [
     { id: "volume", label: "Volume", color: CANVAS_COLORS.amber, adapter: unitAdapter.namedParameter.volume },
     { id: "pan", label: "Pan", color: CANVAS_COLORS.cyan, adapter: unitAdapter.namedParameter.panning },
-    { id: "wet", label: "Delay Wet", color: CANVAS_COLORS.green, adapter: delayAdapter.namedParameter.wet },
+    { id: "wet", label: "Delay Wet", color: CANVAS_COLORS.green, adapter: SchemaParameters.knob(delayAdapter.parameters, "wet") },
   ];
   return { lanes, drumRegionAdapter };
 }

@@ -24,7 +24,7 @@ const BPM_STYLES = `
 
 // Same URL scheme the studio app uses (STRETCH_WASM_URL in StudioService.ts) — the
 // wasm-engine-assets Vite plugin serves studio-core-wasm's dist/wasm tree here.
-const STRETCH_WASM_URL = "/wasm-engine/wasm/stretch_wasm.wasm";
+const STRETCH_WASM_URL = "/opendaw/engine/wasm/stretch_wasm.wasm";
 
 // TempoConfig::max_analysis_seconds in crates/stretch/src/tempo.rs — the detector
 // reads at most this much audio from the START of the file. Duplicated here only

@@ -221,9 +221,10 @@ without a limit above zero. Replay saved runs (one sample rate at a time) with
   `recordingStartPositionPpqn`, read at the stop request). With `firstQuantumTimeSec` they
   reproduce the SDK's placement: `waveformOffsetSec` = recording start − first quantum +
   output latency − the fraction of a pulse the Int32 region position drops (the SDK also
-  adds `recording.inputLatency`, which the harness sets to 0). No verdict reads either. To run the page against another release, build an override with
-  `node scripts/audit/sdk-override.ts <git-rev> <dir>` and serve it through
-  `SDK_DIST_OVERRIDE`; count rare events over saved runs with
+  adds `recording.inputLatency`, which the harness sets to 0). No verdict reads either. The page runs against the installed release only: `vite.config.ts` refuses
+  `SDK_DIST_OVERRIDE` (the SDK's `openDAW()` plugin serves the runtime files of the installed packages, so an
+  override's JS would run on the installed engine, worker and plugins), and no replacement exists yet, so an
+  override built with `node scripts/audit/sdk-override.ts <git-rev> <dir>` cannot be served. Count rare events over saved runs with
   `node scripts/audit/recording-alignment/one-quantum-events.ts`.
 - **A worklet's `currentTime` / `currentFrame` can be behind in Chrome.** The worklet scope's
   clock is moved on at the end of a render quantum only if the audio graph lock is free; the
@@ -284,8 +285,8 @@ without a limit above zero. Replay saved runs (one sample rate at a time) with
   `graphChurnPairs`, the connect / disconnect pairs done at its repeat's start, and a repeat
   whose churn threw or did none is an error row. The envelope carries `graphChurn: true`;
   `one-quantum-events.ts` leaves such a run out, and no other script reads the flag.
-- The engine boots once per page load (`Workers.install` asserts on a second
-  `initializeOpenDAW`): "Re-run" on the matrix/multitrack pages re-runs the matrix on the
+- The engine boots once per page load (the workers' install inside `SdkAssets.install()` asserts on a
+  second `initializeOpenDAW`): "Re-run" on the matrix/multitrack pages re-runs the matrix on the
   cached project/tape(s) under a fresh run token; the probe page is one-shot.
 - Campaign register (baselines, prediction outcomes, every known defect and harness
   gap): `debug/2026-09-02-recording-start-alignment/note.md`. Upstream outcome: PR
@@ -495,7 +496,9 @@ input-latency-calibration-debug-demo.html?input=real&rate=48000&bpm=120
   Never judge a fresh run's second chain against the pooled mode: the rebuilt chain lands
   where it lands, and that difference is `chainMedianDifferenceQuanta` only. Loopback
   envelopes gain only `inputMode: "loopback"`. `#real-verdict` carries `data-verdict`.
-- Run recipe: serve the calibration-branch build through `SDK_DIST_OVERRIDE`; open the URL
+- Run recipe (not runnable at present: it needs the calibration-branch build served through
+  `SDK_DIST_OVERRIDE`, which `vite.config.ts` refuses with the SDK's `openDAW()` plugin, and no replacement
+  exists yet): serve the calibration-branch build; open the URL
   on a visible window; grant the mic permission (the page asks once to unlock device
   labels); pick the device in the select and type a label; click Start with a REAL click.
   Acoustic case: keep the room quiet — every call plays three audible bursts out of the
@@ -520,7 +523,9 @@ input-latency-calibration-debug-demo.html?input=real&rate=48000&bpm=120
 repo's tsc resolves `@opendaw/*` types from the installed release, so the page reaches them
 through local structural interfaces plus a runtime feature check. Delete the interfaces and
 the check when a release ships the API. The page needs the branch build served through
-`SDK_DIST_OVERRIDE` and says so when it is missing.
+`SDK_DIST_OVERRIDE` and says so when it is missing; that override is not supported with the SDK's `openDAW()`
+Vite plugin (`vite.config.ts` throws on it, the plugin serving the installed release's runtime files only), so the
+page cannot be served against a branch build until a replacement exists.
 
 Measurements, findings and what remains: `debug/2026-09-02-recording-start-alignment/note.md`,
 section "Input-latency calibration (2026-09-02)" (loopback) and "Real-device calibration

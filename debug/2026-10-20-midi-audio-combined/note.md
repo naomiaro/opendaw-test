@@ -237,6 +237,26 @@ cell. Calibration: round trip 86.80 ms (spread 0.00), input part 63.80 ms at out
   this run, or did not change the delay; the multi-mic recording sweep is the one that watches nodes.
 - The jitter the 0.0.176 cells carried (7–10 ms, all the MIDI recorder's) is gone: max deviation 0.01 ms.
 
+## SDK 0.1.1 (2026-12-09), on the 48 kHz device
+
+`combined-summary-1796843816524.json`: `?scenario=all&bpm=120`, a real click in the user's Chrome (claude-in-chrome), Chrome 158,
+the MacBook Pro built-in microphone and speakers (both defaults, both at **48 kHz**), the IAC Driver Bus 1, a 48 000 Hz context,
+3 repeats per cell, the tab visible. Calibration: round trip **69.94 ms**, spread 0.00, input part 47.94 ms at output latency 22.0 ms.
+The release turns the stock devices into plugins (the Vaporisateur the keys play is one); neither recorder's timing changed.
+
+| scenario | state | parts apart (per repeat) | MIDI median | audio median | max dev | clicks found / missing / extra |
+|---|---|---|---|---|---|---|
+| nominal-start | default | −47.94 ×3 | 0.00 | 47.94 | 0.00 | 144 / 0 / 0 |
+| nominal-start | calibrated | 0.00 ×3 | 0.00 | 0.00 | 0.00 | 144 / 0 / 0 |
+| countin-start | default | −47.94 ×3 | 0.00 | 47.94 | 0.00 | 144 / 0 / 0 |
+| countin-start | calibrated | 0.00 ×3 | 0.00 | 0.00 | 0.00 | 144 / 0 / 0 |
+| janked-mid | default | −47.94 ×3 | 0.00 | 47.94 | 0.00 | 144 / 0 / 0 |
+| janked-mid | calibrated | 0.00 ×3 | 0.00 | 0.00 | 0.00 | 144 / 0 / 0 |
+
+**Reading:** as 0.0.192 on the 48 kHz device: calibrated `together` in every scenario, default `matches-known-defect` (the sound
+late by the input part the SDK was not told); the round trip 0.34 ms longer than then (69.60), the room and the device path. The
+44.1 kHz device pass was not run for 0.1.1.
+
 ## SDK 0.0.192 (2026-11-30)
 
 `combined-summary-1796064840985.json`: `?scenario=all&bpm=120`, a real click in the user's Chrome (through the claude-in-chrome

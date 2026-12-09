@@ -13,7 +13,7 @@ in `EngineWorklet`, and `AnimationFrame` (`@opendaw/lib-dom`) runs on whatever o
 a hidden document and for a fully covered window. While hidden, `engine.position`, `isPlaying`, `isRecording`,
 `isCountingIn`, meters, and every callback that waits on them do not move; they catch up on the first frame after
 the page is visible again (~100 ms). (upstream: packages/studio/core/src/EngineWorklet.ts,
-packages/lib/dom/src/frames.ts at the 0.0.192 tag)
+packages/lib/dom/src/frames.ts at the 0.1.1 tag)
 
 **Not a defect.** The engine keeps rendering on the audio thread, and the recorder does not depend on frames: a
 take hidden at its start, middle or stop finalizes whole, ending on the engine's stop anchor. What freezes is the

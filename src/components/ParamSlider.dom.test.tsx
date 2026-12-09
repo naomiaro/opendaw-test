@@ -6,6 +6,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Slider, Theme } from "@radix-ui/themes";
 import { ParamSlider, useSliderThumbLabel } from "./ParamSlider";
+import { NanoFields, SchemaParameters } from "@opendaw/studio-adapters";
 import { samplerFixture } from "@/lib/testing/boxGraphFixtures";
 
 const show = (element: React.ReactElement) => render(<Theme>{element}</Theme>);
@@ -14,16 +15,16 @@ describe("ParamSlider in the DOM", () => {
   it("names its thumb, the element a screen reader announces", () => {
     const { adapter, project } = samplerFixture();
 
-    show(<ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />);
+    show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />);
 
     expect(screen.getByRole("slider", { name: "Tune" })).toBeDefined();
   });
 
   it("renames its thumb when the label changes", () => {
     const { adapter, project } = samplerFixture();
-    const { rerender } = show(<ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />);
+    const { rerender } = show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />);
 
-    rerender(<Theme><ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Fine tune" /></Theme>);
+    rerender(<Theme><ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Fine tune" /></Theme>);
 
     expect(screen.getByRole("slider", { name: "Fine tune" })).toBeDefined();
     expect(screen.queryByRole("slider", { name: "Tune" })).toBeNull();
@@ -32,15 +33,15 @@ describe("ParamSlider in the DOM", () => {
   it("goes to the ends of a continuous parameter with End and Home", async () => {
     const user = userEvent.setup();
     const { adapter, box, project } = samplerFixture();
-    show(<ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />);
+    show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />);
     screen.getByRole("slider", { name: "Tune" }).focus();
 
     await user.keyboard("{End}");
-    expect(box.tune.getValue()).toBeCloseTo(1200, 3);
+    expect(NanoFields.of(box).tune.getValue()).toBeCloseTo(1200, 3);
     expect(screen.getByText("1200 ct")).toBeDefined();
 
     await user.keyboard("{Home}");
-    expect(box.tune.getValue()).toBeCloseTo(-1200, 3);
+    expect(NanoFields.of(box).tune.getValue()).toBeCloseTo(-1200, 3);
   });
 
   // A slider with a fractional step gets stuck here: the value the parameter
@@ -48,15 +49,15 @@ describe("ParamSlider in the DOM", () => {
   it("steps an integer parameter down through every value with the left arrow", async () => {
     const user = userEvent.setup();
     const { adapter, box, project } = samplerFixture();
-    show(<ParamSlider project={project} parameter={adapter.namedParameter.octave} label="Octave" positions={7} />);
+    show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "octave")} label="Octave" positions={7} />);
     screen.getByRole("slider", { name: "Octave" }).focus();
     await user.keyboard("{End}");
-    expect(box.octave.getValue()).toBe(3);
+    expect(NanoFields.of(box).octave.getValue()).toBe(3);
 
     const seen: number[] = [];
     for (let press = 0; press < 6; press++) {
       await user.keyboard("{ArrowLeft}");
-      seen.push(box.octave.getValue());
+      seen.push(NanoFields.of(box).octave.getValue());
     }
 
     expect(seen).toEqual([2, 1, 0, -1, -2, -3]);
@@ -65,14 +66,14 @@ describe("ParamSlider in the DOM", () => {
   it("steps an integer parameter up through every value with the right arrow", async () => {
     const user = userEvent.setup();
     const { adapter, box, project } = samplerFixture();
-    show(<ParamSlider project={project} parameter={adapter.namedParameter.octave} label="Octave" positions={7} />);
+    show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "octave")} label="Octave" positions={7} />);
     screen.getByRole("slider", { name: "Octave" }).focus();
     await user.keyboard("{Home}");
 
     const seen: number[] = [];
     for (let press = 0; press < 6; press++) {
       await user.keyboard("{ArrowRight}");
-      seen.push(box.octave.getValue());
+      seen.push(NanoFields.of(box).octave.getValue());
     }
 
     expect(seen).toEqual([-2, -1, 0, 1, 2, 3]);
@@ -81,13 +82,13 @@ describe("ParamSlider in the DOM", () => {
   it("steps the root key one note at a time in both directions, from its default", async () => {
     const user = userEvent.setup();
     const { adapter, box, project } = samplerFixture();
-    show(<ParamSlider project={project} parameter={adapter.namedParameter.rootKey} label="Root key" positions={128} />);
+    show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "rootKey")} label="Root key" positions={128} />);
     screen.getByRole("slider", { name: "Root key" }).focus();
 
     const seen: number[] = [];
     for (const key of ["{ArrowRight}", "{ArrowRight}", "{ArrowRight}", "{ArrowLeft}", "{ArrowLeft}", "{ArrowLeft}", "{ArrowLeft}"]) {
       await user.keyboard(key);
-      seen.push(box.rootKey.getValue());
+      seen.push(NanoFields.of(box).rootKey.getValue());
     }
 
     expect(seen).toEqual([61, 62, 63, 62, 61, 60, 59]);
@@ -95,9 +96,9 @@ describe("ParamSlider in the DOM", () => {
 
   it("shows a change made elsewhere", async () => {
     const { adapter, box, project } = samplerFixture();
-    show(<ParamSlider project={project} parameter={adapter.namedParameter.octave} label="Octave" positions={7} />);
+    show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "octave")} label="Octave" positions={7} />);
 
-    act(() => project.editing.modify(() => box.octave.setValue(-2)));
+    act(() => project.editing.modify(() => NanoFields.of(box).octave.setValue(-2)));
 
     expect(screen.getByText("-2 oct")).toBeDefined();
     expect(screen.getByRole("slider", { name: "Octave" }).getAttribute("aria-valuenow")).toBe("1");
@@ -105,9 +106,9 @@ describe("ParamSlider in the DOM", () => {
 
   it("shows a change made elsewhere on a continuous parameter", () => {
     const { adapter, box, project } = samplerFixture();
-    show(<ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />);
+    show(<ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />);
 
-    act(() => project.editing.modify(() => box.tune.setValue(600)));
+    act(() => project.editing.modify(() => NanoFields.of(box).tune.setValue(600)));
 
     expect(screen.getByText("600 ct")).toBeDefined();
     expect(Number(screen.getByRole("slider", { name: "Tune" }).getAttribute("aria-valuenow"))).toBeCloseTo(0.75, 6);
@@ -118,18 +119,18 @@ describe("ParamSlider in the DOM", () => {
     const { adapter, box, project } = samplerFixture();
     show(
       <>
-        <ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />
-        <ParamSlider project={project} parameter={adapter.namedParameter.sampleStart} label="Start" step={0.001} />
+        <ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />
+        <ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "sampleStart")} label="Start" step={0.001} />
       </>
     );
 
     screen.getByRole("slider", { name: "Tune" }).focus();
     await user.keyboard("{ArrowRight}{ArrowRight}");
-    expect(box.tune.getValue()).toBeCloseTo(24, 3);
+    expect(NanoFields.of(box).tune.getValue()).toBeCloseTo(24, 3);
 
     screen.getByRole("slider", { name: "Start" }).focus();
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
-    expect(box.sampleStart.getValue()).toBeCloseTo(0.003, 6);
+    expect(NanoFields.of(box).sampleStart.getValue()).toBeCloseTo(0.003, 6);
   });
 
   // The slider's own number is a position or a share of the range. What a
@@ -138,15 +139,15 @@ describe("ParamSlider in the DOM", () => {
     const { adapter, box, project } = samplerFixture();
     show(
       <>
-        <ParamSlider project={project} parameter={adapter.namedParameter.octave} label="Octave" positions={7} />
-        <ParamSlider project={project} parameter={adapter.namedParameter.tune} label="Tune" />
+        <ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "octave")} label="Octave" positions={7} />
+        <ParamSlider project={project} parameter={SchemaParameters.knob(adapter.parameters, "tune")} label="Tune" />
       </>
     );
     expect(screen.getByRole("slider", { name: "Octave" }).getAttribute("aria-valuetext")).toBe("0 oct");
 
     act(() => project.editing.modify(() => {
-      box.octave.setValue(-2);
-      box.tune.setValue(600);
+      NanoFields.of(box).octave.setValue(-2);
+      NanoFields.of(box).tune.setValue(600);
     }));
 
     expect(screen.getByRole("slider", { name: "Octave" }).getAttribute("aria-valuetext")).toBe("-2 oct");

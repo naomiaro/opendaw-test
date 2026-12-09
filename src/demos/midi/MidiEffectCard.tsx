@@ -5,7 +5,7 @@
  */
 import React, { useEffect, useMemo, useState } from "react";
 import { Button, Flex, Switch, Text } from "@radix-ui/themes";
-import { Devices, VelocityDeviceBoxAdapter, ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { Devices } from "@opendaw/studio-adapters";
 import type { Project } from "@opendaw/studio-core";
 import { ParamSlider } from "@/components/ParamSlider";
 import { ParamSwitch } from "@/components/ParamSwitch";
@@ -51,12 +51,12 @@ function useSwitchStates(parameters: readonly DeviceParameter[]): Record<string,
 export const MidiEffectCard: React.FC<MidiEffectCardProps> = ({ project, entry, onEnabledChange, onChainChange, compact = false, page, pattern, onPatternChange }) => {
   const spec = DEVICES[entry.id];
   const adapter = useMemo(() => project.boxAdapters.adapterFor(entry.box, Devices.isMidiEffect), [project, entry.box]);
-  const parameters = useMemo(() => deviceParameters(adapter), [adapter]);
+  const parameters = useMemo(() => deviceParameters(adapter, project.boxAdapters), [adapter, project]);
   const switches = useSwitchStates(parameters);
-  const shuffle = !compact && adapter instanceof ZeitgeistDeviceBoxAdapter ? zeitgeistShuffleOf(adapter) : null;
-  const reseed = adapter instanceof VelocityDeviceBoxAdapter
+  const shuffle = !compact && entry.id === "zeitgeist" ? zeitgeistShuffleOf(entry.box, project.boxAdapters) : null;
+  const reseed = entry.id === "velocity"
     ? () => {
-        reseedVelocity(project.editing, adapter);
+        reseedVelocity(project.editing, entry.box);
         onChainChange();
       }
     : null;

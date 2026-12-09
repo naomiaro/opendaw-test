@@ -16,7 +16,8 @@ import { Badge, Button, Card, Container, Flex, Heading, Table, Text, Theme } fro
 import "@radix-ui/themes/styles.css";
 import { CaptureMidi, EffectFactories, MidiDevices, type Project } from "@opendaw/studio-core";
 import { InstrumentFactories } from "@opendaw/studio-adapters";
-import type { ArpeggioDeviceBox, AudioUnitBox, PitchDeviceBox } from "@opendaw/studio-boxes";
+import type { AudioUnitBox } from "@opendaw/studio-boxes";
+import { floatField, intField } from "@/lib/deviceFields";
 import { OPENDAW_SDK_VERSION } from "@opendaw/studio-sdk";
 import { detectBuildFeatures } from "@/lib/audit/buildFeatures";
 import { initializeOpenDAW } from "@/lib/projectSetup";
@@ -107,18 +108,16 @@ function insertEffectArm(project: Project, audioUnitBox: AudioUnitBox, effect: M
   const box = project.editing.modify(() => project.api.insertEffect(field, factory)).unwrap("insertEffect");
   project.editing.modify(() => {
     if (effect === "pitch") {
-      const pitch = box as PitchDeviceBox;
-      pitch.semiTones.setValue(0);
-      pitch.cents.setValue(0);
-      pitch.octaves.setValue(0);
+      intField(box, "semiTones").setValue(0);
+      floatField(box, "cents").setValue(0);
+      intField(box, "octaves").setValue(0);
     } else {
-      const arpeggio = box as ArpeggioDeviceBox;
-      arpeggio.modeIndex.setValue(0);
-      arpeggio.numOctaves.setValue(1);
-      arpeggio.rateIndex.setValue(9);
-      arpeggio.gate.setValue(1);
-      arpeggio.repeat.setValue(1);
-      arpeggio.velocity.setValue(0);
+      intField(box, "modeIndex").setValue(0);
+      intField(box, "numOctaves").setValue(1);
+      intField(box, "rateIndex").setValue(9);
+      floatField(box, "gate").setValue(1);
+      intField(box, "repeat").setValue(1);
+      floatField(box, "velocity").setValue(0);
     }
   });
 }

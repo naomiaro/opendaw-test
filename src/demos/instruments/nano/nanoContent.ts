@@ -1,9 +1,10 @@
 import { Terminable, UUID } from "@opendaw/lib-std";
 import type { Project } from "@opendaw/studio-core";
-import { InstrumentFactories, NanoDeviceBoxAdapter, NoteRegionBoxAdapter } from "@opendaw/studio-adapters";
+import type { InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
+import { InstrumentFactories, NanoFields, NoteRegionBoxAdapter } from "@opendaw/studio-adapters";
 import type { AutomatableParameterFieldAdapter } from "@opendaw/studio-adapters";
 import { AudioFileBox } from "@opendaw/studio-boxes";
-import type { AudioUnitBox, NanoDeviceBox, NoteRegionBox, TrackBox } from "@opendaw/studio-boxes";
+import type { AudioUnitBox, NoteRegionBox, TrackBox } from "@opendaw/studio-boxes";
 import { channelsToAudioBuffer } from "@/lib/impulseResponses";
 import { NANO_SAMPLES, type NanoSampleId, type NanoSampleSpec } from "@/lib/nanoSamples";
 import { withDeadline } from "@/lib/deadline";
@@ -12,6 +13,7 @@ import {
   CUSTOM_PRESET, NANO_PRESETS, PATTERN_LENGTH,
   type NanoParams, type NanoPatternNote, type NanoPreset,
 } from "./nanoPresets";
+import { nanoDeviceOf, type NanoDevice, type NanoParameters } from "./nanoDevice";
 
 export const NANO_DEMO_BPM = 120;
 
@@ -29,7 +31,7 @@ export interface SampleLoadCallbacks {
 }
 
 export interface NanoDemoSetup {
-  readonly adapter: NanoDeviceBoxAdapter;
+  readonly adapter: NanoDevice;
   readonly initialSample: CurrentSample;
   readonly selectSample: (id: NanoSampleId, callbacks?: SampleLoadCallbacks) => CurrentSample;
   readonly setCustomSample: (name: string, buffer: AudioBuffer, callbacks?: SampleLoadCallbacks) => CurrentSample;
@@ -58,8 +60,7 @@ function writeChecked<T extends number | boolean>(parameter: AutomatableParamete
 }
 
 /** Write a full parameter set. Call inside a transaction; a refused value aborts it. */
-export function applyParams(adapter: NanoDeviceBoxAdapter, params: NanoParams): void {
-  const named = adapter.namedParameter;
+export function applyParams(named: NanoParameters, params: NanoParams): void {
   writeChecked(named.rootKey, params.rootKey);
   writeChecked(named.octave, params.octave);
   writeChecked(named.tune, params.tune);
@@ -105,7 +106,7 @@ export async function buildNanoDemoContent(
 
   onStatus?.("Building project...");
   let createdUnit: AudioUnitBox | null = null;
-  let createdNano: NanoDeviceBox | null = null;
+  let createdNano: InstrumentDeviceSchemaBox | null = null;
   let createdTrack: TrackBox | null = null;
   project.editing.modify(() => {
     const fileBox = AudioFileBox.create(boxGraph, first.uuid, box => {
@@ -120,9 +121,9 @@ export async function buildNanoDemoContent(
   if (!createdUnit || !createdNano || !createdTrack) throw new Error("Failed to create the Nano instrument.");
   // Casts defeat closure narrowing to never after the modify() callback.
   const audioUnitBox = createdUnit as AudioUnitBox;
-  const nanoBox = createdNano as NanoDeviceBox;
+  const nanoBox = createdNano as InstrumentDeviceSchemaBox;
   const trackBox = createdTrack as TrackBox;
-  const adapter = project.boxAdapters.adapterFor(nanoBox, NanoDeviceBoxAdapter);
+  const adapter = nanoDeviceOf(project.boxAdapters, nanoBox);
 
   // Resolved after the creation transaction commits. `armed` is a runtime
   // observable, not a box field, so it is set outside any transaction.
@@ -134,7 +135,7 @@ export async function buildNanoDemoContent(
 
   let createdRegion: NoteRegionBox | null = null;
   project.editing.modify(() => {
-    applyParams(adapter, NANO_PRESETS[first.spec.id].params);
+    applyParams(adapter.namedParameter, NANO_PRESETS[first.spec.id].params);
     createdRegion = project.api.createNoteRegion({
       trackBox,
       position: 0,
@@ -203,8 +204,8 @@ export async function buildNanoDemoContent(
     let deletedUUID: string | null = null;
     try {
       project.editing.modify(() => {
-        deletedUUID = referSampleFile(project, nanoBox.file, uuid, name, buffer.duration);
-        applyParams(adapter, preset.params);
+        deletedUUID = referSampleFile(project, NanoFields.of(nanoBox).file, uuid, name, buffer.duration);
+        applyParams(adapter.namedParameter, preset.params);
       });
     } catch (error) {
       // Nothing was committed: the previous sample is still current and keeps

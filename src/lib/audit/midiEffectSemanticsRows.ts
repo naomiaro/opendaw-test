@@ -24,9 +24,11 @@
  * patterns, so the audit's carry `AuditPattern`, the same shape with a wider id.
  */
 import { PPQN } from "@opendaw/lib-dsp";
-import { GrooveShuffleBoxAdapter, ArpeggioDeviceBoxAdapter } from "@opendaw/studio-adapters";
-import { ArpeggioDeviceBox, NoteFilterDeviceBox, PitchDeviceBox, VelocityDeviceBox, ZeitgeistDeviceBox } from "@opendaw/studio-boxes";
-import type { EffectBox } from "@opendaw/studio-core";
+import { GrooveShuffleBoxAdapter } from "@opendaw/studio-adapters";
+import type { Box } from "@opendaw/lib-box";
+import { arpeggioMaxSeed, arpeggioModes, arpeggioOrders, arpeggioRateFractions } from "@/lib/midiEffects/arpeggio";
+import { deviceIdOf } from "@/lib/midiEffects/devices";
+import { boolField, floatField, intField } from "@/lib/deviceFields";
 import { PATTERN_PPQN, REGION_START_PPQN, patternById, withGaps, type Pattern } from "@/lib/midiEffects/patterns";
 import { zeitgeistGrooveBox } from "./midiEffectChain";
 import {
@@ -117,7 +119,7 @@ export const FACTORY_KEYS: Record<SemanticsDevice, "Arpeggio" | "NoteFilter" | "
 };
 
 const rateName = (index: number): string => {
-  const [n, d] = ArpeggioDeviceBoxAdapter.RateFractions[index];
+  const [n, d] = arpeggioRateFractions()[index];
   return `${n}/${d}`;
 };
 const signed = (n: number): string => (n > 0 ? `+${n}` : `${n}`);
@@ -164,7 +166,7 @@ function arpeggioRows(): RowDraft[] {
   const add = (id: string, label: string, pattern: SemanticsPatternId, settings: ArpeggioSettings): void => {
     rows.push({ id, label: `${label} — ${patternLabel(pattern)}`, group: "arpeggio", pattern, chain: [one(arp(settings))] });
   };
-  const walk = (mode: number, octaves: number): string => `Arpeggio ${ArpeggioDeviceBoxAdapter.Modes[mode]}, ${plural(octaves, "octave")}`;
+  const walk = (mode: number, octaves: number): string => `Arpeggio ${arpeggioModes()[mode]}, ${plural(octaves, "octave")}`;
   for (const pattern of ["held-chord", "chords"] as const) {
     for (const modeIndex of [0, 1, 2] as const) {
       for (let numOctaves = 1; numOctaves <= 5; numOctaves++) {
@@ -192,7 +194,7 @@ function arpeggioRows(): RowDraft[] {
     }
   }
   // Every walk past the first three, on the stack of three alone and over two octaves (a longer pool), and on the changing stacks of the chords
-  const laterModes = ArpeggioDeviceBoxAdapter.Modes.map((_, mode) => mode).filter((mode) => mode > 2);
+  const laterModes = arpeggioModes().map((_, mode) => mode).filter((mode) => mode > 2);
   for (const modeIndex of laterModes) {
     for (const numOctaves of [1, 2]) {
       add(`arp-mode${modeIndex}-oct${numOctaves}-held-chord`, walk(modeIndex, numOctaves), "held-chord", { ...ARPEGGIO_BASE, modeIndex, numOctaves });
@@ -200,13 +202,13 @@ function arpeggioRows(): RowDraft[] {
     add(`arp-mode${modeIndex}-oct1-chords`, walk(modeIndex, 1), "chords", { ...ARPEGGIO_BASE, modeIndex });
   }
   // The seed reaches every random mode, over two octaves: a pool of three has too few orders for Random Once to show one. The default seed 0 is in the rows above
-  for (const modeIndex of laterModes.filter((mode) => SEEDED_MODES.includes(ArpeggioDeviceBoxAdapter.Modes[mode]))) {
-    for (const seed of [1, ArpeggioDeviceBoxAdapter.MaxSeed]) {
+  for (const modeIndex of laterModes.filter((mode) => SEEDED_MODES.includes(arpeggioModes()[mode]))) {
+    for (const seed of [1, arpeggioMaxSeed()]) {
       add(`arp-mode${modeIndex}-seed${seed}-held-chord`, `${walk(modeIndex, 2)}, seed ${seed}`, "held-chord", { ...ARPEGGIO_BASE, modeIndex, numOctaves: 2, seed });
     }
   }
   for (const order of [0, 1]) {
-    add(`arp-order${order}-held-rolled`, `Arpeggio ${ArpeggioDeviceBoxAdapter.Orders[order]} order`, "held-rolled", { ...ARPEGGIO_BASE, order });
+    add(`arp-order${order}-held-rolled`, `Arpeggio ${arpeggioOrders()[order]} order`, "held-rolled", { ...ARPEGGIO_BASE, order });
   }
   for (const offset of [1, 2, 7]) {
     add(`arp-offset${offset}-held-chord`, `Arpeggio offset ${offset}`, "held-chord", { ...ARPEGGIO_BASE, offset });
@@ -316,7 +318,16 @@ function disabledRows(): RowDraft[] {
   }));
 }
 
-export const SEMANTICS_ROWS: readonly SemanticsRow[] = [
+let rows: readonly SemanticsRow[] | null = null;
+
+/** Every row, built once on first use: the Arpeggio's walk and rate names come from its schema, which exists once
+ *  the plugin catalogue is installed (after boot in a page). */
+export function semanticsRows(): readonly SemanticsRow[] {
+  rows ??= buildRows();
+  return rows;
+}
+
+const buildRows = (): readonly SemanticsRow[] => [
   ...dryRows(), ...arpeggioRows(), ...pitchRows(), ...velocityRows(), ...zeitgeistRows(), ...noteFilterRows(), ...orderRows(), ...disabledRows(),
 ].map((row) => ({ ...row, quick: QUICK_IDS.has(row.id) || row.group === "order" || row.group === "disabled" }));
 
@@ -326,10 +337,10 @@ const DEVICE_FILTERS: readonly string[] = ["all", "arpeggio", "pitch", "velocity
 
 /** `?rows=all|quick|<id,id,…>`, `?device=` filters by group, `?pattern=` by pattern id; the dry rows always stay, in table order, so `dry-sixteenths` leads. */
 export function resolveRows(params: RowParams): SemanticsRow[] {
-  const ids = new Set(SEMANTICS_ROWS.map((row) => row.id));
+  const ids = new Set(semanticsRows().map((row) => row.id));
   let selected: ReadonlySet<string>;
   if (params.rows === null || params.rows === "all") selected = ids;
-  else if (params.rows === "quick") selected = new Set(SEMANTICS_ROWS.filter((row) => row.quick).map((row) => row.id));
+  else if (params.rows === "quick") selected = new Set(semanticsRows().filter((row) => row.quick).map((row) => row.id));
   else {
     const named = params.rows.split(",").map((id) => id.trim()).filter((id) => id !== "");
     for (const id of named) if (!ids.has(id)) throw new Error(`unknown row "${id}"`);
@@ -337,7 +348,7 @@ export function resolveRows(params: RowParams): SemanticsRow[] {
   }
   if (params.device !== null && !DEVICE_FILTERS.includes(params.device)) throw new Error(`unknown device "${params.device}"`);
   if (params.pattern !== null && !AUDIT_PATTERNS.some((p) => p.id === params.pattern)) throw new Error(`unknown pattern "${params.pattern}"`);
-  return SEMANTICS_ROWS.filter((row) =>
+  return semanticsRows().filter((row) =>
     row.group === "dry"
     || (selected.has(row.id)
       && (params.device === null || params.device === "all" || row.group === params.device)
@@ -371,53 +382,49 @@ export function predictedVariants(row: SemanticsRow, context: RuleContext): { de
   return DEVIATION_SUBSETS(applicable).map((deviations) => ({ deviations, notes: clipToRange(composeRules(enabled, context, deviations, source), context.range) }));
 }
 
-/** Raw field writes; the caller holds the transaction. */
-export function applySettings(box: EffectBox, setting: DeviceSetting): void {
-  const mismatch = (): never => { throw new Error(`a ${setting.device} setting cannot be applied to ${box.constructor.name}`); };
+/** Raw field writes; the caller holds the transaction. The device boxes are plugin schema boxes, their fields reached
+ *  by name (the schema's names, which the settings keys follow). */
+export function applySettings(box: Box, setting: DeviceSetting): void {
+  if (deviceIdOf(box) !== setting.device) throw new Error(`a ${setting.device} setting cannot be applied to ${box.name}`);
   switch (setting.device) {
     case "arpeggio": {
-      if (!(box instanceof ArpeggioDeviceBox)) return mismatch();
       const s = setting.settings;
-      box.modeIndex.setValue(s.modeIndex);
-      box.numOctaves.setValue(s.numOctaves);
-      box.rateIndex.setValue(s.rateIndex);
-      box.gate.setValue(s.gate);
-      box.repeat.setValue(s.repeat);
-      box.velocity.setValue(s.velocity);
-      box.order.setValue(s.order);
-      box.offset.setValue(s.offset);
-      box.seed.setValue(s.seed);
+      intField(box, "modeIndex").setValue(s.modeIndex);
+      intField(box, "numOctaves").setValue(s.numOctaves);
+      intField(box, "rateIndex").setValue(s.rateIndex);
+      floatField(box, "gate").setValue(s.gate);
+      intField(box, "repeat").setValue(s.repeat);
+      floatField(box, "velocity").setValue(s.velocity);
+      intField(box, "order").setValue(s.order);
+      intField(box, "offset").setValue(s.offset);
+      intField(box, "seed").setValue(s.seed);
       return;
     }
     case "note-filter": {
-      if (!(box instanceof NoteFilterDeviceBox)) return mismatch();
       const s = setting.settings;
-      box.min.setValue(s.min);
-      box.max.setValue(s.max);
-      box.set.setValue(s.set);
-      box.transpose.setValue(s.transpose);
-      box.key.setValue(s.key);
+      intField(box, "min").setValue(s.min);
+      intField(box, "max").setValue(s.max);
+      boolField(box, "set").setValue(s.set);
+      intField(box, "transpose").setValue(s.transpose);
+      intField(box, "key").setValue(s.key);
       return;
     }
     case "pitch": {
-      if (!(box instanceof PitchDeviceBox)) return mismatch();
-      box.semiTones.setValue(setting.settings.semiTones);
-      box.cents.setValue(setting.settings.cents);
-      box.octaves.setValue(setting.settings.octaves);
+      intField(box, "semiTones").setValue(setting.settings.semiTones);
+      floatField(box, "cents").setValue(setting.settings.cents);
+      intField(box, "octaves").setValue(setting.settings.octaves);
       return;
     }
     case "velocity": {
-      if (!(box instanceof VelocityDeviceBox)) return mismatch();
       const s = setting.settings;
-      box.magnetPosition.setValue(s.magnetPosition);
-      box.magnetStrength.setValue(s.magnetStrength);
-      box.randomAmount.setValue(s.randomAmount);
-      box.offset.setValue(s.offset);
-      box.mix.setValue(s.mix);
+      floatField(box, "magnetPosition").setValue(s.magnetPosition);
+      floatField(box, "magnetStrength").setValue(s.magnetStrength);
+      floatField(box, "randomAmount").setValue(s.randomAmount);
+      floatField(box, "offset").setValue(s.offset);
+      floatField(box, "mix").setValue(s.mix);
       return;
     }
     case "zeitgeist": {
-      if (!(box instanceof ZeitgeistDeviceBox)) return mismatch();
       const groove = zeitgeistGrooveBox(box);
       groove.amount.setValue(setting.settings.amount);
       groove.duration.setValue(setting.settings.duration);
@@ -427,37 +434,46 @@ export function applySettings(box: EffectBox, setting: DeviceSetting): void {
 }
 
 /** The inverse of `applySettings`: reads a device box's fields back into its setting. */
-export function settingsOf(box: EffectBox): DeviceSetting {
-  if (box instanceof ArpeggioDeviceBox) {
-    return {
-      device: "arpeggio",
-      settings: {
-        modeIndex: box.modeIndex.getValue(), order: box.order.getValue(), numOctaves: box.numOctaves.getValue(), rateIndex: box.rateIndex.getValue(),
-        gate: box.gate.getValue(), repeat: box.repeat.getValue(), velocity: box.velocity.getValue(), offset: box.offset.getValue(), seed: box.seed.getValue(),
-      },
-    };
+export function settingsOf(box: Box): DeviceSetting {
+  switch (deviceIdOf(box)) {
+    case "arpeggio": {
+      const int = (name: string) => intField(box, name).getValue();
+      return {
+        device: "arpeggio",
+        settings: {
+          modeIndex: int("modeIndex"), order: int("order"), numOctaves: int("numOctaves"), rateIndex: int("rateIndex"),
+          gate: floatField(box, "gate").getValue(), repeat: int("repeat"), velocity: floatField(box, "velocity").getValue(),
+          offset: int("offset"), seed: int("seed"),
+        },
+      };
+    }
+    case "note-filter": {
+      const int = (name: string) => intField(box, name).getValue();
+      return {
+        device: "note-filter",
+        settings: { min: int("min"), max: int("max"), set: boolField(box, "set").getValue(), transpose: int("transpose"), key: int("key") },
+      };
+    }
+    case "pitch":
+      return {
+        device: "pitch",
+        settings: { semiTones: intField(box, "semiTones").getValue(), cents: floatField(box, "cents").getValue(), octaves: intField(box, "octaves").getValue() },
+      };
+    case "velocity": {
+      const float = (name: string) => floatField(box, name).getValue();
+      return {
+        device: "velocity",
+        settings: {
+          magnetPosition: float("magnetPosition"), magnetStrength: float("magnetStrength"),
+          randomAmount: float("randomAmount"), offset: float("offset"), mix: float("mix"),
+        },
+      };
+    }
+    case "zeitgeist": {
+      const groove = zeitgeistGrooveBox(box);
+      return { device: "zeitgeist", settings: { amount: groove.amount.getValue(), duration: groove.duration.getValue() } };
+    }
+    case null:
+      throw new Error(`no settings reader for ${box.name}`);
   }
-  if (box instanceof NoteFilterDeviceBox) {
-    return {
-      device: "note-filter",
-      settings: { min: box.min.getValue(), max: box.max.getValue(), set: box.set.getValue(), transpose: box.transpose.getValue(), key: box.key.getValue() },
-    };
-  }
-  if (box instanceof PitchDeviceBox) {
-    return { device: "pitch", settings: { semiTones: box.semiTones.getValue(), cents: box.cents.getValue(), octaves: box.octaves.getValue() } };
-  }
-  if (box instanceof VelocityDeviceBox) {
-    return {
-      device: "velocity",
-      settings: {
-        magnetPosition: box.magnetPosition.getValue(), magnetStrength: box.magnetStrength.getValue(),
-        randomAmount: box.randomAmount.getValue(), offset: box.offset.getValue(), mix: box.mix.getValue(),
-      },
-    };
-  }
-  if (box instanceof ZeitgeistDeviceBox) {
-    const groove = zeitgeistGrooveBox(box);
-    return { device: "zeitgeist", settings: { amount: groove.amount.getValue(), duration: groove.duration.getValue() } };
-  }
-  throw new Error(`no settings reader for ${box.constructor.name}`);
 }

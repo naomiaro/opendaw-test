@@ -6,7 +6,9 @@
 import { UUID } from "@opendaw/lib-std";
 import type { ppqn } from "@opendaw/lib-dsp";
 import type { Project } from "@opendaw/studio-core";
-import { AudioFileBox, type AudioUnitBox, type NanoDeviceBox, type NoteRegionBox } from "@opendaw/studio-boxes";
+import { AudioFileBox, type AudioUnitBox, type NoteRegionBox } from "@opendaw/studio-boxes";
+import type { InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
+import { NanoFields } from "@opendaw/studio-adapters";
 import { InstrumentFactories } from "@opendaw/studio-adapters";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { withDeadline } from "@/lib/deadline";
@@ -43,7 +45,7 @@ export interface NanoProject {
   audioContext: AudioContext;
   audioUnitBox: AudioUnitBox;
   regionBox: NoteRegionBox;
-  nanoBox: NanoDeviceBox;
+  nanoBox: InstrumentDeviceSchemaBox;
 }
 
 /** The sample, the Nano with it attached, the region. `afterInit` first when given; then two transactions: the file
@@ -67,13 +69,14 @@ export async function buildNanoProject(options: NanoProjectOptions): Promise<Nan
       return project.api.createInstrument(InstrumentFactories.Nano, { attachment: fileBox });
     })
     .unwrap("createInstrument");
-  const nanoBox: NanoDeviceBox = instrumentBox;
+  const nanoBox = instrumentBox as InstrumentDeviceSchemaBox;
+  const nano = NanoFields.of(nanoBox);
   const regionBox = project.editing
     .modify(() => {
-      nanoBox.attack.setValue(options.attackSeconds);
-      nanoBox.release.setValue(options.releaseSeconds);
-      nanoBox.rootKey.setValue(options.rootKey);
-      nanoBox.loop.setValue(false);
+      nano.attack.setValue(options.attackSeconds);
+      nano.release.setValue(options.releaseSeconds);
+      nano.rootKey.setValue(options.rootKey);
+      nano.loop.setValue(false);
       project.timelineBox.loopArea.enabled.setValue(false);
       return project.api.createNoteRegion({
         trackBox,

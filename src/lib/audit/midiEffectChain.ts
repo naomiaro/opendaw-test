@@ -3,12 +3,14 @@
  * A groove is a project resource: `EffectFactories.Zeitgeist` points a new device at the Global Shuffle, every
  * new Zeitgeist of the project shares it, and it stays when a device goes (the test pins it), its settings included.
  */
-import type { Box } from "@opendaw/lib-box";
-import { GrooveShuffleBox, MaximizerDeviceBox, type ZeitgeistDeviceBox } from "@opendaw/studio-boxes";
+import { PointerField, type Box } from "@opendaw/lib-box";
+import { GrooveShuffleBox } from "@opendaw/studio-boxes";
+import { deviceField } from "@/lib/deviceFields";
 import type { EffectBox } from "@opendaw/studio-core";
 
-export function zeitgeistGrooveBox(box: ZeitgeistDeviceBox): GrooveShuffleBox {
-  const groove = box.groove.targetVertex.unwrap("Zeitgeist has no groove").box;
+export function zeitgeistGrooveBox(box: Box): GrooveShuffleBox {
+  if (box.name !== "ZeitgeistDeviceBox") throw new Error(`${box.name} is not a Zeitgeist`);
+  const groove = deviceField(box, "groove", PointerField).targetVertex.unwrap("Zeitgeist has no groove").box;
   if (!(groove instanceof GrooveShuffleBox)) throw new Error(`Zeitgeist groove is a ${groove.constructor.name}, not a GrooveShuffleBox`);
   return groove;
 }
@@ -41,7 +43,7 @@ export function removeMidiEffects(editing: { modify(fn: () => void): unknown }, 
 export function removeMasterMaximizer(editing: { modify(fn: () => void): unknown }, effects: ReadonlyArray<{ box: Box }>): number {
   const maximizers = effects
     .map((effect) => effect.box)
-    .filter((box): box is MaximizerDeviceBox => box instanceof MaximizerDeviceBox);
+    .filter((box) => box.name === "MaximizerDeviceBox");
   editing.modify(() => maximizers.forEach((box) => box.delete()));
   return maximizers.length;
 }

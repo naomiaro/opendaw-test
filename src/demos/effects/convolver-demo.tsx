@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Project } from "@opendaw/studio-core";
-import { ConvolverDeviceBoxAdapter } from "@opendaw/studio-adapters";
 import type { BooleanField } from "@opendaw/lib-box";
 import { GitHubCorner } from "@/components/GitHubCorner";
 import { MoisesLogo } from "@/components/MoisesLogo";
@@ -14,6 +13,7 @@ import { IMPULSE_RESPONSES } from "@/lib/impulseResponses";
 import {
   DEMO_BPM,
   buildConvolverDemoContent,
+  MAX_IR_FRAMES,
   type ConvolverDemoSetup,
   type CurrentIR,
 } from "./convolverContent";
@@ -219,7 +219,7 @@ const App: React.FC = () => {
   // fallback rate, so a wrong threshold can't silently mask an ordering bug
   const sampleRate = audioCtxRef.current?.sampleRate;
   const maxSeconds = sampleRate !== undefined
-    ? ConvolverDeviceBoxAdapter.MAX_IR_FRAMES / sampleRate
+    ? MAX_IR_FRAMES / sampleRate
     : null;
   const truncated = currentIR !== null && maxSeconds !== null && currentIR.seconds > maxSeconds;
 
@@ -356,13 +356,13 @@ const App: React.FC = () => {
                       <Text size="2" weight="bold">Device</Text>
                       <FieldSwitch project={project} field={setup.convolverBox.enabled} label="Enabled" />
                     </Flex>
-                    <ParamSlider project={project} parameter={setup.adapter.namedParameter.preDelay} label="PRE-DELAY" />
-                    <ParamSlider project={project} parameter={setup.adapter.namedParameter.wet} label="WET" />
-                    <ParamSlider project={project} parameter={setup.adapter.namedParameter.dry} label="DRY" />
+                    <ParamSlider project={project} parameter={setup.preDelay} label="PRE-DELAY" />
+                    <ParamSlider project={project} parameter={setup.wet} label="WET" />
+                    <ParamSlider project={project} parameter={setup.dry} label="DRY" />
                     <Separator size="4" />
                     <Flex gap="4">
-                      <FieldSwitch project={project} field={setup.convolverBox.normalize} label="Normalize" />
-                      <FieldSwitch project={project} field={setup.convolverBox.reverse} label="Reverse" />
+                      <FieldSwitch project={project} field={setup.normalize} label="Normalize" />
+                      <FieldSwitch project={project} field={setup.reverse} label="Reverse" />
                     </Flex>
                     <Text size="1" color="gray">
                       Normalize and Reverse are deliberately not automatable — each toggle

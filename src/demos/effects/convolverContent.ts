@@ -1,21 +1,24 @@
 import { Terminable, UUID } from "@opendaw/lib-std";
+import { BooleanField, EffectDeviceSchemaBox, PointerField } from "@opendaw/lib-box";
 import { PPQN } from "@opendaw/lib-dsp";
 import { Project, EffectFactories } from "@opendaw/studio-core";
 import {
   AudioFileBox,
   AudioRegionBox,
-  ConvolverDeviceBox,
   ValueEventCollectionBox,
 } from "@opendaw/studio-boxes";
 import {
   AudioBusFactory,
-  ConvolverDeviceBoxAdapter,
   InstrumentFactories,
+  PluginAudioEffectAdapter,
+  SchemaParameters,
+  type AutomatableParameterFieldAdapter,
 } from "@opendaw/studio-adapters";
-import { AudioUnitType, IconSymbol, Colors } from "@opendaw/studio-enums";
+import { AudioUnitType, IconSymbol, Colors, type Pointers } from "@opendaw/studio-enums";
 import type { AudioBusBox, AudioUnitBox } from "@opendaw/studio-boxes";
 import { loadAudioFile } from "@/lib/audioUtils";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
+import { boolField, deviceField } from "@/lib/deviceFields";
 import { IMPULSE_RESPONSES, channelsToAudioBuffer, renderOneShot } from "@/lib/impulseResponses";
 import { referSampleFile, watchSampleLoad } from "@/lib/sampleFiles";
 
@@ -25,6 +28,11 @@ import { referSampleFile, watchSampleLoad } from "@/lib/sampleFiles";
 export const DEMO_BPM = 122;
 const DRUM_FILE = "/audio/BassDrums30.mp3";
 const ONE_SHOT_BARS = 2;
+
+// The engine truncates a longer impulse response to this many frames. The SDK no longer exports the limit (it was
+// ConvolverDeviceBoxAdapter.MAX_IR_FRAMES); its source is `MAX_IR_FRAMES` in openDAW crates/dsp/src/convolution.rs,
+// which the Convolver's own editor mirrors as well.
+export const MAX_IR_FRAMES = 770048;
 
 /** The IR currently loaded in the convolver, as shown in the UI */
 export interface CurrentIR {
@@ -40,8 +48,13 @@ export interface CurrentIR {
 export type IRLoadErrorHandler = (message: string) => void;
 
 export interface ConvolverDemoSetup {
-  readonly convolverBox: ConvolverDeviceBox;
-  readonly adapter: ConvolverDeviceBoxAdapter;
+  readonly convolverBox: EffectDeviceSchemaBox;
+  readonly adapter: PluginAudioEffectAdapter;
+  readonly preDelay: AutomatableParameterFieldAdapter<number>;
+  readonly wet: AutomatableParameterFieldAdapter<number>;
+  readonly dry: AutomatableParameterFieldAdapter<number>;
+  readonly normalize: BooleanField;
+  readonly reverse: BooleanField;
   readonly drumUnitBox: AudioUnitBox;
   readonly oneShotUnitBox: AudioUnitBox;
   /** Rendered gallery IR channel data (by spec id) for the card envelopes */
@@ -172,12 +185,12 @@ export async function buildConvolverDemoContent(
   // Insert the Convolver on the bus channel. Chain field resolved through the
   // adapter layer, outside the transaction (repo convention).
   const effectsField = audioEffectsFieldOf(project, busUnitBox);
-  let convolverBox: ConvolverDeviceBox | null = null;
-  project.editing.modify(() => {
-    convolverBox = project.api.insertEffect(effectsField, EffectFactories.Convolver) as ConvolverDeviceBox;
-  });
-  const convolver: ConvolverDeviceBox = convolverBox!;
-  const adapter = project.boxAdapters.adapterFor(convolver, ConvolverDeviceBoxAdapter);
+  // The Convolver is a plugin: its box is a schema box and the impulse pointer is reached by its schema name.
+  const convolver = project.editing
+    .modify(() => project.api.insertEffect(effectsField, EffectFactories.Convolver) as EffectDeviceSchemaBox)
+    .unwrap("Convolver was not inserted");
+  const adapter = project.boxAdapters.adapterFor(convolver, PluginAudioEffectAdapter);
+  const filePointer = deviceField(convolver, "file", PointerField) as PointerField<Pointers.AudioFile>;
 
   // Drop the decoded buffer of a deleted AudioFileBox from the shared sample
   // map — repeated custom-IR drops would otherwise pin PCM for the page's
@@ -189,7 +202,7 @@ export async function buildConvolverDemoContent(
   const swapImpulse = (uuid: UUID.Bytes, name: string, seconds: number): void => {
     let deletedUUID: string | null = null;
     project.editing.modify(() => {
-      deletedUUID = referSampleFile(project, convolver.file, uuid, name, seconds);
+      deletedUUID = referSampleFile(project, filePointer, uuid, name, seconds);
     });
     releaseDeleted(deletedUUID);
   };
@@ -237,7 +250,6 @@ export async function buildConvolverDemoContent(
     loadWatch = Terminable.Empty;
     let deletedUUID: string | null = null;
     project.editing.modify(() => {
-      const filePointer = convolver.file;
       filePointer.targetVertex.ifSome(({ box: existingFile }) => {
         const mustDelete = existingFile.pointerHub.size() === 1;
         filePointer.defer();
@@ -267,6 +279,11 @@ export async function buildConvolverDemoContent(
   return {
     convolverBox: convolver,
     adapter,
+    preDelay: SchemaParameters.knob(adapter.parameters, "preDelay"),
+    wet: SchemaParameters.knob(adapter.parameters, "wet"),
+    dry: SchemaParameters.knob(adapter.parameters, "dry"),
+    normalize: boolField(convolver, "normalize"),
+    reverse: boolField(convolver, "reverse"),
     drumUnitBox: drumUnitBox!,
     oneShotUnitBox: oneShotUnitBox!,
     galleryChannels,

@@ -14,7 +14,7 @@ Visit http://localhost:5173 to explore the demos.
 ## Claude Code Plugin
 
 The `opendaw` skill teaches Claude Code the openDAW SDK: the rules whose violations compile and then fail silently,
-the API shapes, and the browser workarounds, each checked against `@opendaw/studio-sdk` 0.0.192. Install it in
+the API shapes, and the browser workarounds, each checked against `@opendaw/studio-sdk` 0.1.1. Install it in
 Claude Code:
 
 ```

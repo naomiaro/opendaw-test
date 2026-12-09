@@ -3,13 +3,13 @@ import { createRoot } from "react-dom/client";
 import { PPQN, type ppqn } from "@opendaw/lib-dsp";
 import { EffectFactories } from "@opendaw/studio-core";
 import { InstrumentFactories } from "@opendaw/studio-adapters";
-import { StereoToolDeviceBox, VaporisateurDeviceBox } from "@opendaw/studio-boxes";
 import { GitHubCorner } from "@/components/GitHubCorner";
 import { MoisesLogo } from "@/components/MoisesLogo";
 import { BackLink } from "@/components/BackLink";
 import { DebugLinkBar } from "@/components/DebugLinkBar";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
+import { floatField } from "@/lib/deviceFields";
 import "@radix-ui/themes/styles.css";
 import { Theme, Container, Heading, Text, Flex, Card, Badge, Button, Code, Table } from "@radix-ui/themes";
 
@@ -112,7 +112,9 @@ async function run(onStage: (stage: string, rows: Row[]) => void): Promise<{ ver
     enter("build");
     const built = project.editing.modify(() => project.api.createInstrument(InstrumentFactories.Vaporisateur, { name: "Synth" })).unwrap("createInstrument");
     const synth = built.instrumentBox;
-    if (!(synth instanceof VaporisateurDeviceBox)) throw new Error("not a VaporisateurDeviceBox");
+    if (synth.name !== "VaporisateurDeviceBox") throw new Error("not a VaporisateurDeviceBox");
+    // The Vaporisateur is a plugin: its release is the schema field "release", looked up once
+    const release = floatField(synth, "release");
     project.editing.modify(() => {
       const region = project.api.createNoteRegion({ trackBox: built.trackBox, position: 0 as ppqn, duration: LOOP, loopDuration: LOOP });
       project.api.createNoteEvent({ owner: region, position: NOTE_AT, duration: NOTE_LEN, pitch: 55, velocity: 0.8 });
@@ -122,7 +124,7 @@ async function run(onStage: (stage: string, rows: Row[]) => void): Promise<{ ver
     });
     const effectsField = audioEffectsFieldOf(project, built.audioUnitBox);
     const tool = project.editing.modify(() => project.api.insertEffect(effectsField, EffectFactories.StereoTool)).unwrap("insertEffect");
-    if (!(tool instanceof StereoToolDeviceBox)) throw new Error("insertEffect did not produce a StereoToolDeviceBox");
+    if (tool.name !== "StereoToolDeviceBox") throw new Error("insertEffect did not produce a StereoToolDeviceBox");
     project.editing.modify(() => tool.enabled.setValue(false));
     const loaded = await race(stage, project.engine.queryLoadingComplete(), 30_000);
     if (!loaded) throw new Error("queryLoadingComplete returned false (no worklet)");
@@ -153,31 +155,31 @@ async function run(onStage: (stage: string, rows: Row[]) => void): Promise<{ ver
     const measure = async (step: string, expected: string, judge: (t: Tail) => boolean | null): Promise<Tail> => {
       enter(step);
       const t = tailOf(await capture());
-      row({ step, expected, got: `${t.onsetS === null ? "no note" : `onset ${Math.round(t.onsetS * 1000)} ms, tail ${fmt(t.tailS)}`} (note level ${t.noteLevel.toFixed(3)}, box release ${synth.release.getValue().toFixed(2)} s, StereoTool enabled ${tool.enabled.getValue()}); RMS/200 ms: ${t.profile}`, ok: judge(t) });
+      row({ step, expected, got: `${t.onsetS === null ? "no note" : `onset ${Math.round(t.onsetS * 1000)} ms, tail ${fmt(t.tailS)}`} (note level ${t.noteLevel.toFixed(3)}, box release ${release.getValue().toFixed(2)} s, StereoTool enabled ${tool.enabled.getValue()}); RMS/200 ms: ${t.profile}`, ok: judge(t) });
       return t;
     };
     const finiteLong = (t: Tail) => t.onsetS !== null && t.tailS !== null && t.tailS > LONG_MIN_S;
 
-    project.editing.modify(() => synth.release.setValue(0.5));
+    project.editing.modify(() => release.setValue(0.5));
     await sleep(300);
     const t1 = await measure("1. release 0.5 alone (StereoTool off)", SHORT, isShort);
-    project.editing.modify(() => { tool.enabled.setValue(true); synth.release.setValue(2.5); });
+    project.editing.modify(() => { tool.enabled.setValue(true); release.setValue(2.5); });
     await sleep(300);
     const t2 = await measure("2. StereoTool enabled false→true + release 2.5, ONE transaction", `about 2 s if the write arrives (a tail past the capture is not accepted here)`, (t) => (finiteLong(t) ? true : isShort(t) ? false : null));
-    project.editing.modify(() => synth.release.setValue(2.5));
+    project.editing.modify(() => release.setValue(2.5));
     await sleep(300);
     const t2b = await measure("2b. release 2.5 alone (the value the box already holds; StereoTool on)", "same as step 2: a write of the held value emits no update", (t) => (isLong(t) === isLong(t2) && isShort(t) === isShort(t2) ? true : false));
-    project.editing.modify(() => synth.release.setValue(3.0));
+    project.editing.modify(() => release.setValue(3.0));
     await sleep(300);
     const t2c = await measure("2c. release 3.0 alone (StereoTool on)", LONG, isLong);
-    project.editing.modify(() => { tool.enabled.setValue(false); synth.release.setValue(0.5); });
+    project.editing.modify(() => { tool.enabled.setValue(false); release.setValue(0.5); });
     await sleep(300);
     const t3 = await measure("3. StereoTool enabled true→false + release 0.5, ONE transaction", `${SHORT} if the write arrives (long, or past the capture, when the engine still holds 3.0)`, (t) => (isShort(t) ? true : isLong(t) ? false : null));
-    project.editing.modify(() => synth.release.setValue(0.6));
+    project.editing.modify(() => release.setValue(0.6));
     await sleep(300);
     const t4 = await measure("4. release 0.6 alone (StereoTool off)", SHORT, isShort);
     project.editing.modify(() => tool.enabled.setValue(true));
-    project.editing.modify(() => synth.release.setValue(2.0));
+    project.editing.modify(() => release.setValue(2.0));
     await sleep(300);
     const t5 = await measure("5. StereoTool enabled false→true, THEN release 2.0, SEPARATE transactions", LONG, isLong);
 

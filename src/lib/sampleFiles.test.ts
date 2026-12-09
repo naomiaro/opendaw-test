@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { UUID } from "@opendaw/lib-std";
-import { AudioFileBox, type NanoDeviceBox } from "@opendaw/studio-boxes";
-import type { SampleLoader, SampleLoaderManager, SampleLoaderState } from "@opendaw/studio-adapters";
+import { AudioFileBox } from "@opendaw/studio-boxes";
+import { NanoFields, type SampleLoader, type SampleLoaderManager, type SampleLoaderState } from "@opendaw/studio-adapters";
+import type { InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
 import { referSampleFile, watchSampleLoad } from "./sampleFiles";
 import { graphWithSamplers, transact } from "./testing/boxGraphFixtures";
 
-const referredUUID = (sampler: NanoDeviceBox): string | null =>
-  sampler.file.targetVertex.match({
+const referredUUID = (sampler: InstrumentDeviceSchemaBox): string | null =>
+  NanoFields.of(sampler).file.targetVertex.match({
     none: () => null,
     some: ({ box }) => UUID.toString(box.address.uuid),
   });
@@ -16,7 +17,7 @@ describe("referSampleFile", () => {
     const { boxGraph, samplers: [sampler] } = graphWithSamplers(1);
     const uuid = UUID.generate();
 
-    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, uuid, "Pluck", 1.5));
+    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, uuid, "Pluck", 1.5));
 
     expect(deleted).toBeNull();
     expect(referredUUID(sampler)).toBe(UUID.toString(uuid));
@@ -29,9 +30,9 @@ describe("referSampleFile", () => {
     const { boxGraph, samplers: [sampler] } = graphWithSamplers(1);
     const first = UUID.generate();
     const second = UUID.generate();
-    transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, first, "First", 1));
+    transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, first, "First", 1));
 
-    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, second, "Second", 2));
+    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, second, "Second", 2));
 
     expect(deleted).toBe(UUID.toString(first));
     expect(boxGraph.findBox(first).isEmpty()).toBe(true);
@@ -43,11 +44,11 @@ describe("referSampleFile", () => {
     const shared = UUID.generate();
     const replacement = UUID.generate();
     transact(boxGraph, () => {
-      referSampleFile({ boxGraph }, sampler.file, shared, "Shared", 1);
-      referSampleFile({ boxGraph }, other.file, shared, "Shared", 1);
+      referSampleFile({ boxGraph }, NanoFields.of(sampler).file, shared, "Shared", 1);
+      referSampleFile({ boxGraph }, NanoFields.of(other).file, shared, "Shared", 1);
     });
 
-    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, replacement, "New", 2));
+    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, replacement, "New", 2));
 
     expect(deleted).toBeNull();
     expect(boxGraph.findBox(shared).nonEmpty()).toBe(true);
@@ -58,9 +59,9 @@ describe("referSampleFile", () => {
   it("does nothing when the pointer already refers to that file", () => {
     const { boxGraph, samplers: [sampler] } = graphWithSamplers(1);
     const uuid = UUID.generate();
-    transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, uuid, "Pluck", 1.5));
+    transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, uuid, "Pluck", 1.5));
 
-    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, uuid, "Pluck", 1.5));
+    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, uuid, "Pluck", 1.5));
 
     expect(deleted).toBeNull();
     expect(boxGraph.findBox(uuid).nonEmpty()).toBe(true);
@@ -75,10 +76,10 @@ describe("referSampleFile", () => {
         box.fileName.setValue("Original");
         box.endInSeconds.setValue(3);
       });
-      other.file.refer(existing);
+      NanoFields.of(other).file.refer(existing);
     });
 
-    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, uuid, "Renamed", 9));
+    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, uuid, "Renamed", 9));
 
     expect(deleted).toBeNull();
     expect(referredUUID(sampler)).toBe(UUID.toString(uuid));
@@ -91,11 +92,11 @@ describe("referSampleFile", () => {
     const { boxGraph, samplers: [sampler] } = graphWithSamplers(1);
     const pluck = UUID.generate();
     const pad = UUID.generate();
-    transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, pluck, "Pluck", 1.5));
-    transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, pad, "Pad", 2));
+    transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, pluck, "Pluck", 1.5));
+    transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, pad, "Pad", 2));
     expect(boxGraph.findBox(pluck).isEmpty()).toBe(true);
 
-    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, sampler.file, pluck, "Pluck", 1.5));
+    const deleted = transact(boxGraph, () => referSampleFile({ boxGraph }, NanoFields.of(sampler).file, pluck, "Pluck", 1.5));
 
     expect(deleted).toBe(UUID.toString(pad));
     expect(referredUUID(sampler)).toBe(UUID.toString(pluck));

@@ -15,6 +15,25 @@ Verifying audio in the browser · Browser automation pitfalls
   special config is needed.
 - No `AudioContext` is needed for boxes, adapters, editing, the sync mirror or `engine.wasm`. Keep logic out of
   components and hooks so most of it lands in these fast Node tests.
+- Install the stock plugins' catalogue once, in a setup file, before anything creates a stock device. In a page
+  `SdkAssets.install()` loads it from the served `plugins/catalogue.json`; in Node nothing does, and every stock
+  factory (`InstrumentFactories.Nano.create`, `PluginDevices.createStockEffect`) fails with "no schema for
+  '<Name>DeviceBox'", a sync mirror or a project decode (`BoxIO.create`) with "Unknown box class '<Name>DeviceBox'":
+  ```ts
+  // vitest setupFiles entry
+  import { readFileSync } from "node:fs";
+  import { createRequire } from "node:module";
+  import { PluginCatalogue } from "@opendaw/studio-adapters";
+
+  if (!PluginCatalogue.isInstalled()) {
+    const path = createRequire(import.meta.url).resolve("@opendaw/stock-plugins/package.json")
+      .replace(/package\.json$/, "dist/plugins/catalogue.json");
+    PluginCatalogue.install(JSON.parse(readFileSync(path, "utf-8")));
+  }
+  ```
+  Read it from the installed package, so the tests run on the schemas the page serves.
+  (.d.ts: @opendaw/studio-adapters/dist/plugins/PluginCatalogue.d.ts; upstream:
+  packages/studio/adapters/src/plugins/PluginDevices.ts)
 - The SDK logs routine lines (each library announcing itself, each project and audio unit created, each undo).
   Filter them in `onConsoleLog` so a run's output is empty unless something is wrong; a test that expects a
   warning spies on `console.warn` and asserts it.
@@ -55,8 +74,11 @@ export function samplerGraph() {
 - `ProjectSkeleton.empty(options)` takes both flags. `createOutputMaximizer: true` (what `Project.new` does by
   default) puts a Maximizer on the output unit (`skeleton.mandatoryBoxes.primaryAudioUnitBox`): pass `false` for
   any test that reads levels. (.d.ts: @opendaw/studio-adapters/dist/project/ProjectSkeleton.d.ts)
+- `InstrumentFactories.Nano.create` returns the `InstrumentBox` union; a stock instrument is an
+  `InstrumentDeviceSchemaBox` (`@opendaw/lib-box`), narrow to it. Its fields are reached by name (effects.md, Stock
+  devices are plugins).
 - `endTransaction()` validates mandatory pointers. A box created bare, without the pointer its schema requires
-  (`NanoDeviceBox.create(boxGraph, uuid)` with no `host`), throws `GraphValidationError: Pointer … (host) requires
+  (`PluginDevices.createInstrument(boxGraph, "NanoDeviceBox", uuid)` with no `host`), throws `GraphValidationError: Pointer … (host) requires
   an edge`, and the transaction rolls back. Build instruments through the factories, or set every mandatory
   pointer inside the creating transaction.
 - Some boxes are mandatory-edge TARGETS (`AudioFileBox`): the transaction that creates one must also point
@@ -69,17 +91,20 @@ A device adapter constructs with a minimal context, which gives tests the SDK's 
 (not hand-copied ranges):
 
 ```ts
-import type { NanoDeviceBox } from "@opendaw/studio-boxes";
-import { BoxAdapters, NanoDeviceBoxAdapter, ParameterFieldAdapters, type BoxAdaptersContext } from "@opendaw/studio-adapters";
+import type { InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
+import { BoxAdapters, ParameterFieldAdapters, PluginInstrumentAdapter, type BoxAdaptersContext } from "@opendaw/studio-adapters";
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
-export function samplerAdapter(boxGraph: BoxAdaptersContext["boxGraph"], box: NanoDeviceBox): NanoDeviceBoxAdapter {
+export function samplerAdapter(boxGraph: BoxAdaptersContext["boxGraph"], box: InstrumentDeviceSchemaBox): PluginInstrumentAdapter {
   const context = { boxGraph, parameterFieldAdapters: new ParameterFieldAdapters(), isMainThread: false } as unknown as Writable<BoxAdaptersContext>;
   context.boxAdapters = new BoxAdapters(context); // only for adapters that resolve others (e.g. a groove)
-  return new NanoDeviceBoxAdapter(context, box);
+  return new PluginInstrumentAdapter(context, box);
 }
 ```
+
+The parameters are `SchemaParameters.knob(adapter.parameters, "rootKey")` etc.; a stock MIDI or audio effect takes
+`PluginMidiEffectAdapter` / `PluginAudioEffectAdapter` the same way.
 
 - It holds as long as the adapter does not reach a part of the context you left out (a sample manager, a
   tempo map): a device whose pointers already target samples or soundfonts needs more.
@@ -122,6 +147,15 @@ engine's 32-byte graph checksum at `checksum_ptr()`.
 `serializeUpdateTasks` and `createSyncLoopback` are not in the package's `exports` map: import them by RELATIVE
 path from `node_modules/@opendaw/studio-core-wasm/dist/sync/` (a package-path import is refused).
 
+**A graph holding a stock device needs the device's schema registered with the engine first.** Every stock
+device is a plugin whose box the engine knows only from its schema; without it the initial sync's
+`apply_updates` returns 1 (refused) instead of 0, and nothing after it is mirrored. Call
+`registerBoxSchema(engine, memory, box.schema)` from `dist/device-linker.js` (also outside the `exports` map:
+relative import) once per device type, before the `SyncSource` is created. The engine object must then also
+carry `box_schema_register` and `box_placeholder_register`. The worklet and the offline worker do the same at
+boot (upstream: packages/studio/core-wasm/src/processor.ts and offline-worker.ts, through
+packages/studio/core-wasm/src/device-linker.ts).
+
 ```ts
 import { readFileSync } from "node:fs";
 import { SyncSource } from "@opendaw/lib-box";
@@ -130,12 +164,15 @@ import type { BoxIO } from "@opendaw/studio-boxes";
 // adjust the relative path to your test file's location
 import { serializeUpdateTasks } from "../node_modules/@opendaw/studio-core-wasm/dist/sync/serialize-update-tasks.js";
 import { createSyncLoopback } from "../node_modules/@opendaw/studio-core-wasm/dist/sync/loopback.js";
+import { registerBoxSchema } from "../node_modules/@opendaw/studio-core-wasm/dist/device-linker.js";
 
 type EngineExports = {
   init(sampleRate: number): void;
   input_reserve(length: number): number;
   apply_updates(length: number): number;
   checksum_ptr(): number;
+  box_schema_register(length: number): number;
+  box_placeholder_register(length: number): number;
 };
 
 const module = await WebAssembly.compile(readFileSync("node_modules/@opendaw/studio-core-wasm/dist/wasm/engine.wasm"));
@@ -149,6 +186,7 @@ const engineChecksum = () => new Int8Array(memory.buffer, engine.checksum_ptr(),
 
 const codes: number[] = [];
 const { boxGraph, editing, sampler } = samplerGraph();
+registerBoxSchema(engine, memory, sampler.schema); // a stock device: register its schema before the first sync
 const loopback = createSyncLoopback();
 const executor = Communicator.executor(loopback.target, {
   sendUpdates: (tasks: Parameters<typeof serializeUpdateTasks>[0]) => {
@@ -217,7 +255,7 @@ export function driveFrames() {
 }
 ```
 
-(upstream: packages/lib/dom/src/frames.ts at the 0.0.192 tag)
+(upstream: packages/lib/dom/src/frames.ts at the 0.1.1 tag)
 
 ## Verifying audio in the browser
 

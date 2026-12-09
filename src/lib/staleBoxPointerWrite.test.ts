@@ -9,13 +9,14 @@
 // mirror and the installed engine.wasm, and fail if the guard is lost.
 import { describe, expect, it } from "vitest";
 import { Arrays, Option, UUID } from "@opendaw/lib-std";
-import { BoxEditing, BoxGraph, SyncSource, createSyncTarget, type Update } from "@opendaw/lib-box";
+import { BoxEditing, BoxGraph, SyncSource, createSyncTarget, type InstrumentDeviceSchemaBox, type Update } from "@opendaw/lib-box";
 import { Messenger } from "@opendaw/lib-runtime";
-import { AudioFileBox, BoxIO, type NanoDeviceBox } from "@opendaw/studio-boxes";
+import { AudioFileBox, BoxIO } from "@opendaw/studio-boxes";
+import { NanoFields } from "@opendaw/studio-adapters";
 import { graphWithSamplers, transact } from "./testing/boxGraphFixtures";
 
 const short = (address: { toString(): string }) => address.toString().slice(0, 8);
-const targetOf = (box: NanoDeviceBox) => box.file.targetAddress.mapOr(short, "none");
+const targetOf = (box: InstrumentDeviceSchemaBox) => NanoFields.of(box).file.targetAddress.mapOr(short, "none");
 
 /** Two samplers; the first is deleted and restored by undo, so `stale` and `live` share a uuid. */
 function staleAndLive() {
@@ -24,13 +25,13 @@ function staleAndLive() {
   // an AudioFileBox needs an incoming edge: the second sampler holds it alive
   const audioFile = transact(boxGraph, () => {
     const file = AudioFileBox.create(boxGraph, UUID.generate(), (file) => file.fileName.setValue("probe"));
-    other.file.refer(file);
+    NanoFields.of(other).file.refer(file);
     return file;
   });
   editing.modify(() => box.delete());
   expect(boxGraph.findBox(box.address.uuid).isEmpty()).toBe(true);
   expect(editing.undo()).toBe(true);
-  const live = boxGraph.findBox<NanoDeviceBox>(box.address.uuid).unwrap("undo did not restore the box");
+  const live = boxGraph.findBox<InstrumentDeviceSchemaBox>(box.address.uuid).unwrap("undo did not restore the box");
   expect(live).not.toBe(box);
   expect(box.isAttached()).toBe(false);
   expect(live.isAttached()).toBe(true);
@@ -42,24 +43,24 @@ function staleAndLive() {
 describe("a box instance replaced by undo", () => {
   it("scalar write: the live field and the update stream are untouched", () => {
     const { editing, stale, live, updates } = staleAndLive();
-    const before = live.volume.getValue();
-    editing.modify(() => stale.volume.setValue(before - 6));
-    expect(stale.volume.getValue()).toBe(before - 6); // the field takes the value; the graph ignores it
-    expect(live.volume.getValue()).toBe(before);
+    const before = NanoFields.of(live).volume.getValue();
+    editing.modify(() => NanoFields.of(stale).volume.setValue(before - 6));
+    expect(NanoFields.of(stale).volume.getValue()).toBe(before - 6); // the field takes the value; the graph ignores it
+    expect(NanoFields.of(live).volume.getValue()).toBe(before);
     expect(updates).toEqual([]);
   });
 
   it("pointer write: no edge on the target, no update; the stale field keeps its own value", () => {
     const { boxGraph, editing, stale, live, other, audioFile, updates } = staleAndLive();
-    expect(live.file.isEmpty()).toBe(true);
+    expect(NanoFields.of(live).file.isEmpty()).toBe(true);
     expect(audioFile.pointerHub.size()).toBe(1);
-    editing.modify(() => stale.file.refer(audioFile));
+    editing.modify(() => NanoFields.of(stale).file.refer(audioFile));
     expect(targetOf(live)).toBe("none");
     expect(targetOf(stale)).toBe(short(audioFile.address)); // stored on the detached instance, like a scalar write
     const incoming = boxGraph.edges().incomingEdgesOf(audioFile);
     expect(incoming).toHaveLength(1);
-    expect(incoming[0]).toBe(other.file);
-    expect(incoming).not.toContain(stale.file);
+    expect(incoming[0]).toBe(NanoFields.of(other).file);
+    expect(incoming).not.toContain(NanoFields.of(stale).file);
     expect(audioFile.pointerHub.size()).toBe(1);
     expect(updates).toEqual([]);
   });
@@ -67,11 +68,11 @@ describe("a box instance replaced by undo", () => {
   it("a mandatory-edge target is still held by its real user alone after a stale write", () => {
     const { editing, stale, live, other, audioFile } = staleAndLive();
     // control: letting go of the last pointer is refused (the box needs an edge)
-    expect(() => editing.modify(() => other.file.defer())).toThrow(/requires an edge/);
+    expect(() => editing.modify(() => NanoFields.of(other).file.defer())).toThrow(/requires an edge/);
     expect(audioFile.pointerHub.size()).toBe(1);
-    editing.modify(() => stale.file.refer(audioFile));
+    editing.modify(() => NanoFields.of(stale).file.refer(audioFile));
     // the stale write added no edge, so the same release is refused the same way
-    expect(() => editing.modify(() => other.file.defer())).toThrow(/requires an edge/);
+    expect(() => editing.modify(() => NanoFields.of(other).file.defer())).toThrow(/requires an edge/);
     expect(audioFile.isAttached()).toBe(true);
     expect(audioFile.pointerHub.size()).toBe(1);
     expect(targetOf(stale)).toBe(short(audioFile.address));
@@ -79,32 +80,32 @@ describe("a box instance replaced by undo", () => {
     // deleting the target defers its one real pointer; nothing dangles
     editing.modify(() => audioFile.delete());
     expect(audioFile.isAttached()).toBe(false);
-    expect(other.file.isEmpty()).toBe(true);
+    expect(NanoFields.of(other).file.isEmpty()).toBe(true);
   });
 
   it("with a target on the live field, a stale write elsewhere leaves both targets deletable", () => {
     const { boxGraph, editing, stale, live, other, audioFile } = staleAndLive();
-    editing.modify(() => live.file.refer(audioFile));
+    editing.modify(() => NanoFields.of(live).file.refer(audioFile));
     const second = transact(boxGraph, () => {
       const file = AudioFileBox.create(boxGraph, UUID.generate(), (file) => file.fileName.setValue("second"));
-      other.file.refer(file);
+      NanoFields.of(other).file.refer(file);
       return file;
     });
-    editing.modify(() => stale.file.refer(second));
+    editing.modify(() => NanoFields.of(stale).file.refer(second));
     expect(targetOf(live)).toBe(short(audioFile.address));
     expect(second.pointerHub.size()).toBe(1);
-    expect(second.pointerHub.incoming()).not.toContain(stale.file);
-    expect(boxGraph.edges().isConnected(live.file, audioFile.address)).toBe(true);
+    expect(second.pointerHub.incoming()).not.toContain(NanoFields.of(stale).file);
+    expect(boxGraph.edges().isConnected(NanoFields.of(live).file, audioFile.address)).toBe(true);
     // deleting the stale write's target defers its one real pointer and leaves the live edge alone
     editing.modify(() => second.delete());
     expect(second.isAttached()).toBe(false);
-    expect(other.file.isEmpty()).toBe(true);
+    expect(NanoFields.of(other).file.isEmpty()).toBe(true);
     expect(targetOf(stale)).toBe(short(second.address)); // the detached instance keeps its dangling value
     expect(targetOf(live)).toBe(short(audioFile.address));
-    expect(boxGraph.edges().isConnected(live.file, audioFile.address)).toBe(true);
+    expect(boxGraph.edges().isConnected(NanoFields.of(live).file, audioFile.address)).toBe(true);
     // the live field is audioFile's last pointer: releasing it is refused by the mandatory-edge
     // rule, deleting the target is not
-    expect(() => editing.modify(() => live.file.defer())).toThrow(/requires an edge/);
+    expect(() => editing.modify(() => NanoFields.of(live).file.defer())).toThrow(/requires an edge/);
     expect(targetOf(live)).toBe(short(audioFile.address));
     editing.modify(() => audioFile.delete());
     expect(audioFile.isAttached()).toBe(false);
@@ -116,7 +117,7 @@ describe("a box instance replaced by undo", () => {
     // after the fixture the delete sits on the redo stack and nothing on the undo stack
     expect(editing.canUndo()).toBe(false);
     expect(editing.canRedo()).toBe(true);
-    editing.modify(() => stale.file.refer(audioFile));
+    editing.modify(() => NanoFields.of(stale).file.refer(audioFile));
     // an unguarded write would record a step for the live address and splice the redo away
     expect(editing.canUndo()).toBe(false);
     expect(editing.canRedo()).toBe(true);
@@ -124,12 +125,12 @@ describe("a box instance replaced by undo", () => {
 
   it("stale refer then stale defer: the disconnect path emits nothing either", () => {
     const { boxGraph, editing, stale, live, other, audioFile, updates } = staleAndLive();
-    editing.modify(() => stale.file.refer(audioFile));
-    editing.modify(() => stale.file.defer());
+    editing.modify(() => NanoFields.of(stale).file.refer(audioFile));
+    editing.modify(() => NanoFields.of(stale).file.defer());
     expect(targetOf(stale)).toBe("none");
     expect(targetOf(live)).toBe("none");
     expect(updates).toEqual([]);
-    expect(boxGraph.edges().incomingEdgesOf(audioFile)).toEqual([other.file]);
+    expect(boxGraph.edges().incomingEdgesOf(audioFile)).toEqual([NanoFields.of(other).file]);
     expect(audioFile.pointerHub.size()).toBe(1);
   });
 
@@ -143,12 +144,12 @@ describe("a box instance replaced by undo", () => {
     // the target rejects it with "Checksum mismatch" when the mirror has diverged
     const compare = () => source.checksum(boxGraph.checksum());
     const same = () => Arrays.equals(boxGraph.checksum(), mirror.checksum());
-    const mirrorFile = () => targetOf(mirror.findBox<NanoDeviceBox>(live.address.uuid).unwrap("mirror box"));
+    const mirrorFile = () => targetOf(mirror.findBox<InstrumentDeviceSchemaBox>(live.address.uuid).unwrap("mirror box"));
     try {
       await expect(compare()).resolves.toBeUndefined();
       expect(same()).toBe(true);
       expect(mirrorFile()).toBe("none");
-      editing.modify(() => stale.file.refer(audioFile));
+      editing.modify(() => NanoFields.of(stale).file.refer(audioFile));
       await expect(compare()).resolves.toBeUndefined();
       expect(targetOf(live)).toBe("none");
       expect(mirrorFile()).toBe("none");
@@ -168,8 +169,10 @@ describe("the WASM engine's mirror (apply_updates on the installed engine.wasm)"
     const { Communicator } = await import("@opendaw/lib-runtime");
     const { serializeUpdateTasks } = await import("../../node_modules/@opendaw/studio-core-wasm/dist/sync/serialize-update-tasks.js");
     const { createSyncLoopback } = await import("../../node_modules/@opendaw/studio-core-wasm/dist/sync/loopback.js");
+    const { registerBoxSchema } = await import("../../node_modules/@opendaw/studio-core-wasm/dist/device-linker.js");
     type EngineExports = {
       input_reserve(len: number): number; checksum_ptr(): number; init(sampleRate: number): void; apply_updates(len: number): number;
+      box_schema_register(len: number): number; box_placeholder_register(len: number): number;
     };
     const module = await WebAssembly.compile(readFileSync("node_modules/@opendaw/studio-core-wasm/dist/wasm/engine.wasm"));
     const memory = new WebAssembly.Memory({ initial: 256 });
@@ -181,6 +184,9 @@ describe("the WASM engine's mirror (apply_updates on the installed engine.wasm)"
     const engineChecksum = () => new Int8Array(memory.buffer, engine.checksum_ptr(), 32).slice();
     const applied: number[] = [];
     const { boxGraph, editing, stale, live, audioFile } = staleAndLive();
+    // A stock device is a plugin now: the engine refuses a box whose schema it was not given, as the worklet's boot
+    // registers each plugin's schema before the first box of its type arrives.
+    registerBoxSchema(engine, memory, live.schema);
     const loopback = createSyncLoopback();
     const executor = Communicator.executor(loopback.target, {
       sendUpdates: (tasks: Parameters<typeof serializeUpdateTasks>[0]) => {
@@ -195,7 +201,7 @@ describe("the WASM engine's mirror (apply_updates on the installed engine.wasm)"
     try {
       expect(applied).toEqual([0]);
       expect(engineChecksum()).toEqual(boxGraph.checksum());
-      editing.modify(() => stale.file.refer(audioFile));
+      editing.modify(() => NanoFields.of(stale).file.refer(audioFile));
       // the sync source sends a batch per transaction, empty here; the checksum below is the proof
       expect(applied.every((code) => code === 0)).toBe(true);
       expect(targetOf(live)).toBe("none");

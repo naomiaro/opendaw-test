@@ -7,9 +7,9 @@ slice), and using a detected tempo (bpm in its own transaction first, metronome 
 unit delete leaves behind).
 
 ## How this repo wires it
-- URL: `new WasmBpmDetector("/wasm-engine/wasm/stretch_wasm.wasm")` — the repo's `wasm-engine-assets` Vite plugin
-  serves the whole `@opendaw/studio-core-wasm/dist/wasm/` folder under `/wasm-engine/wasm/`. `Workers.install` is
-  already done by `initializeOpenDAW`.
+- URL: `new WasmBpmDetector("/opendaw/engine/wasm/stretch_wasm.wasm")` — the SDK's Vite plugin `openDAW()` serves
+  the `@opendaw/studio-core-wasm/dist/wasm/` folder under `/opendaw/engine/wasm/`. `SdkAssets.install()` is already
+  done by `initializeOpenDAW`.
 - `AudioBuffer` → `AudioData`: `audioBufferToAudioData()` from `src/lib/audioUtils.ts`.
 - Metronome verification in the demo: Tape instrument + `AudioFileBox` + `AudioRegionBox` created exactly as
   `loadTracksFromFiles` does; on replace, `audioUnitBox.delete()` cascades to the track lane and region, the

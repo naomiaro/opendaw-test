@@ -4,13 +4,15 @@
 
 The SDK's audio engine is a Rust build compiled to WebAssembly, distributed in
 `@opendaw/studio-core-wasm`. It is the **only** engine — there is no built-in fallback
-processor, so an application must install and boot it before the first `EngineWorklet`,
+processor, so an application must install and boot it before the first `EngineWorklet`
+(`SdkAssets.install()` from `@opendaw/studio-sdk` installs it with the SDK's other runtime files),
 and a failed boot is an error to surface, not a degraded mode to continue in.
 
 ## Table of Contents
 
 - [One Engine, Injected](#one-engine-injected)
 - [Installing the WASM Engine](#installing-the-wasm-engine)
+  - [SdkAssets.install](#sdkassets-install)
   - [The WasmEngine Façade](#the-wasmengine-facade)
   - [Serving the WASM Binaries](#serving-the-wasm-binaries)
   - [Low-Level: EngineVariant.install](#low-level-enginevariantinstall)
@@ -47,38 +49,25 @@ describe — the injection seam only decides what processor `project.engine` run
 
 ## Installing the WASM Engine
 
-### The WasmEngine Façade
+### SdkAssets.install
 
-`@opendaw/studio-core-wasm` exposes a `WasmEngine` namespace that wires everything for you:
-
-```typescript
-export declare namespace WasmEngine {
-  const install: (urls: WasmEngineUrls) => void;
-  const ensureReady: (context: BaseAudioContext) => Promise<boolean>;
-  const isReady: () => boolean;        // modules compiled + processor registered
-}
-
-export type WasmEngineUrls = {
-  processorUrl: string;      // the prebuilt worklet module
-  offlineWorkerUrl: string;  // the prebuilt offline render worker
-  wasmUrl: string;           // base URL serving the .wasm binaries (see below)
-};
-```
-
-`install` registers the `EngineVariant` provider and the offline render worker;
-`ensureReady` compiles the WASM modules and registers the processor module on the given
-`AudioContext`. Both are idempotent.
-
-Wire it up **before the first `project.startAudioWorklet()`**, so the first
-`EngineWorklet` has an engine to boot. With a bundler such as Vite, resolve the two
-prebuilt scripts to hashed URLs and point `wasmUrl` at wherever you serve the binaries:
+The engine's files are part of the SDK's runtime files, which an app serves under one folder (`/opendaw` by
+default): the Vite plugin `openDAW()` from `@opendaw/studio-sdk/vite` serves and emits them, and other build
+tools use their wrapper or `npx opendaw-sdk copy <folder>`. `SdkAssets.install()` installs everything served
+there — the core worker, the WASM engine, the NAM module and the stock device plugins — so an app does not call
+`WasmEngine.install` itself:
 
 ```typescript
+import { SdkAssets } from "@opendaw/studio-sdk";
+import { AudioWorklets } from "@opendaw/studio-core";
 import { WasmEngine } from "@opendaw/studio-core-wasm";
-import processorUrl from "@opendaw/studio-core-wasm/wasm-processor.js?url";
-import offlineWorkerUrl from "@opendaw/studio-core-wasm/wasm-offline-worker.js?worker&url";
+import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
 
-WasmEngine.install({ processorUrl, offlineWorkerUrl, wasmUrl: "/wasm-engine" });
+await SdkAssets.install();          // or SdkAssets.install("/my/folder"), the folder given to the wrapper
+AudioWorklets.install(WorkletsUrl);
+
+const audioContext = new AudioContext({ latencyHint: 0 });
+await AudioWorklets.createFor(audioContext);
 
 // ensureReady needs the AudioContext the engine will run on. It resolves false when the
 // artifacts are unavailable (e.g. a deploy without them) or compilation fails. There is
@@ -89,24 +78,55 @@ if (!ready) {
 }
 ```
 
+Call it once per page, **before the first `project.startAudioWorklet()`**, so the first `EngineWorklet` has an
+engine to boot. A second call with the same folder waits for the first; a call with another folder throws.
+
+### The WasmEngine Façade
+
+`SdkAssets.install()` calls the `WasmEngine` namespace of `@opendaw/studio-core-wasm` with the URLs of the
+served folder (`SdkAssets.urls(base)` lists them):
+
+```typescript
+export declare namespace WasmEngine {
+  const install: (urls: WasmEngineUrls) => void;
+  const ensureReady: (context: BaseAudioContext) => Promise<boolean>;
+  const isReady: () => boolean;        // modules compiled + processor registered
+}
+
+export type WasmEngineUrls = {
+  processorUrl: string;      // the prebuilt worklet module (<base>/engine/wasm-processor.js)
+  offlineWorkerUrl: string;  // the prebuilt offline render worker (<base>/engine/wasm-offline-worker.js)
+  wasmUrl: string;           // base URL of the .wasm binaries (<base>/engine, see below)
+  jobWorkerUrl?: string;     // the device job worker (<base>/engine/wasm-job-worker.js)
+  extraDevices?: ReadonlyArray<ExtraDevice>; // device modules the host serves itself
+};
+```
+
+`install` registers the `EngineVariant` provider and the offline render worker;
+`ensureReady` compiles the WASM modules and registers the processor module on the given
+`AudioContext`. Both are idempotent.
+
 ### Serving the WASM Binaries
 
-`ensureReady` fetches the WebAssembly binaries from the `wasmUrl` base — one engine
-module plus one module per device:
+`ensureReady` fetches the engine module from the `wasmUrl` base, and the engine fetches a
+device's module when it first meets the device's box:
 
 ```
-${wasmUrl}/wasm/engine.wasm
-${wasmUrl}/wasm/plugins/device_vaporisateur.wasm
-${wasmUrl}/wasm/plugins/device_reverb.wasm
-… (one per device box type)
+${wasmUrl}/wasm/engine.wasm                       e.g. /opendaw/engine/wasm/engine.wasm
+${wasmUrl}/wasm/stretch_wasm.wasm                 the time-stretch and BPM-detection module
+${wasmUrl}/wasm/plugins/device_apparat.wasm       the devices that are not schema plugins
+                                                   (script devices, WebCLAP bridges)
+<plugins>/<id>/<module>                           a stock device plugin, e.g.
+                                                   /opendaw/plugins/opendaw.reverb/device_reverb.wasm
 ```
 
-The binaries ship inside the package at `@opendaw/studio-core-wasm/dist/wasm/`, and are
-fetched with plain `fetch` + `WebAssembly.compile` (no streaming), so no special
-`Content-Type` is required. Serve that `wasm/` subtree at your chosen `wasmUrl` base —
-copy it into your static assets at build time, or serve it straight from the package in
-development. If a binary is missing, `ensureReady` resolves to `false` and no engine can
-boot.
+The engine binaries ship inside `@opendaw/studio-core-wasm/dist/wasm/`, the stock plugins
+inside `@opendaw/stock-plugins/dist/plugins/` (with the `catalogue.json` that names each
+plugin's box type and module). The build tool wrappers copy both into the served folder.
+They are fetched with plain `fetch` + `WebAssembly.compile` (no streaming), so no special
+`Content-Type` is required. If the engine binary is missing, `ensureReady` resolves to
+`false` and no engine can boot; if a stock plugin's module is missing, the engine rejects
+that device with `No module is served for the stock plugin '<box type>'`.
 
 ### Low-Level: EngineVariant.install
 

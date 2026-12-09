@@ -3,6 +3,7 @@ import "@/lib/testing/domSetup";
 import { describe, it, expect } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { useParameterUnit } from "./useParameterUnit";
+import { NanoFields, SchemaParameters } from "@opendaw/studio-adapters";
 import { samplerFixture } from "@/lib/testing/boxGraphFixtures";
 
 describe("useParameterUnit", () => {
@@ -11,7 +12,7 @@ describe("useParameterUnit", () => {
     const renders: string[] = [];
 
     renderHook(() => {
-      const [unit, print] = useParameterUnit(project, adapter.namedParameter.octave);
+      const [unit, print] = useParameterUnit(project, SchemaParameters.knob(adapter.parameters, "octave"));
       renders.push(`${unit} ${print}`);
     });
 
@@ -20,20 +21,20 @@ describe("useParameterUnit", () => {
 
   it("writes through the returned function", () => {
     const { adapter, box, project } = samplerFixture();
-    const { result } = renderHook(() => useParameterUnit(project, adapter.namedParameter.tune));
+    const { result } = renderHook(() => useParameterUnit(project, SchemaParameters.knob(adapter.parameters, "tune")));
 
     act(() => result.current[2](1));
 
-    expect(box.tune.getValue()).toBeCloseTo(1200, 3);
+    expect(NanoFields.of(box).tune.getValue()).toBeCloseTo(1200, 3);
     expect(result.current[0]).toBe(1);
     expect(result.current[1]).toBe("1200 ct");
   });
 
   it("follows a write made elsewhere, such as a preset or an undo", () => {
     const { adapter, box, project } = samplerFixture();
-    const { result } = renderHook(() => useParameterUnit(project, adapter.namedParameter.octave));
+    const { result } = renderHook(() => useParameterUnit(project, SchemaParameters.knob(adapter.parameters, "octave")));
 
-    act(() => project.editing.modify(() => box.octave.setValue(2)));
+    act(() => project.editing.modify(() => NanoFields.of(box).octave.setValue(2)));
     expect(result.current[1]).toBe("2 oct");
 
     act(() => project.editing.undo());
@@ -42,7 +43,7 @@ describe("useParameterUnit", () => {
 
   it("ends its subscription when the component goes away", () => {
     const { adapter, project } = samplerFixture();
-    const parameter = adapter.namedParameter.octave;
+    const parameter = SchemaParameters.knob(adapter.parameters, "octave");
     // Count what the hook does with the parameter's real subscription.
     let open = 0;
     const subscribe = parameter.catchupAndSubscribe.bind(parameter);
@@ -62,37 +63,37 @@ describe("useParameterUnit", () => {
   it("follows the new parameter, and lets go of the old one, when the parameter changes", () => {
     const { adapter, box, project } = samplerFixture();
     const { result, rerender } = renderHook(
-      ({ name }: { name: "octave" | "tune" }) => useParameterUnit(project, adapter.namedParameter[name]),
+      ({ name }: { name: "octave" | "tune" }) => useParameterUnit(project, SchemaParameters.knob(adapter.parameters, name)),
       { initialProps: { name: "octave" } }
     );
 
     rerender({ name: "tune" });
     expect(result.current[1]).toBe("0 ct");
 
-    act(() => project.editing.modify(() => box.octave.setValue(3)));
+    act(() => project.editing.modify(() => NanoFields.of(box).octave.setValue(3)));
     expect(result.current[1]).toBe("0 ct");
 
-    act(() => project.editing.modify(() => box.tune.setValue(700)));
+    act(() => project.editing.modify(() => NanoFields.of(box).tune.setValue(700)));
     expect(result.current[1]).toBe("700 ct");
   });
 
   it("writes to the new parameter after the parameter changes", () => {
     const { adapter, box, project } = samplerFixture();
     const { result, rerender } = renderHook(
-      ({ name }: { name: "octave" | "tune" }) => useParameterUnit(project, adapter.namedParameter[name]),
+      ({ name }: { name: "octave" | "tune" }) => useParameterUnit(project, SchemaParameters.knob(adapter.parameters, name)),
       { initialProps: { name: "octave" } }
     );
 
     rerender({ name: "tune" });
     act(() => result.current[2](1));
 
-    expect(box.tune.getValue()).toBeCloseTo(1200, 3);
-    expect(box.octave.getValue()).toBe(0);
+    expect(NanoFields.of(box).tune.getValue()).toBeCloseTo(1200, 3);
+    expect(NanoFields.of(box).octave.getValue()).toBe(0);
   });
 
   it("keeps the same write function between renders, so a control is not rebuilt each time", () => {
     const { adapter, project } = samplerFixture();
-    const { result, rerender } = renderHook(() => useParameterUnit(project, adapter.namedParameter.tune));
+    const { result, rerender } = renderHook(() => useParameterUnit(project, SchemaParameters.knob(adapter.parameters, "tune")));
     const first = result.current[2];
 
     rerender();

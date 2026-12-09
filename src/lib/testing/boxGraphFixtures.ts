@@ -4,20 +4,14 @@
  * imports this file.
  */
 import { Option } from "@opendaw/lib-std";
-import { BoxEditing, type BoxGraph, type Int32Field, type PointerField, type StringField } from "@opendaw/lib-box";
+import { BoxEditing, type BoxGraph, type EffectDeviceSchemaBox, type InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
+import { GrooveShuffleBox, type AudioUnitBox, type BoxIO } from "@opendaw/studio-boxes";
 import {
-  ArpeggioDeviceBox, GrooveShuffleBox, NoteFilterDeviceBox, PitchDeviceBox, VelocityDeviceBox, ZeitgeistDeviceBox,
-  type AudioUnitBox, type BoxIO, type NanoDeviceBox,
-} from "@opendaw/studio-boxes";
-import {
-  ArpeggioDeviceBoxAdapter, AudioUnitFactory, BoxAdapters, InstrumentFactories, NanoDeviceBoxAdapter,
-  NoteFilterDeviceBoxAdapter, ParameterFieldAdapters, PitchDeviceBoxAdapter, ProjectSkeleton, VelocityDeviceBoxAdapter, ZeitgeistDeviceBoxAdapter,
-  type BoxAdaptersContext, type MidiEffectDeviceAdapter,
+  AudioUnitFactory, BoxAdapters, InstrumentFactories, ParameterFieldAdapters, PluginDevices, PluginInstrumentAdapter,
+  PluginMidiEffectAdapter, ProjectSkeleton, type BoxAdaptersContext,
 } from "@opendaw/studio-adapters";
-import type { EffectBox } from "@opendaw/studio-core";
-import type { DeviceId } from "@/lib/midiEffects/devices";
-import { AudioUnitType, IconSymbol, type Pointers } from "@opendaw/studio-enums";
-import { UUID } from "@opendaw/lib-std";
+import { DEVICE_BOX_TYPES, type DeviceId } from "@/lib/midiEffects/devices";
+import { AudioUnitType, IconSymbol } from "@opendaw/studio-enums";
 
 export type Graph = BoxGraph<BoxIO.TypeMap>;
 
@@ -31,7 +25,7 @@ export function transact<T>(boxGraph: Graph, work: () => T): T {
 
 export interface SamplerGraph {
   readonly boxGraph: Graph;
-  readonly samplers: NanoDeviceBox[];
+  readonly samplers: InstrumentDeviceSchemaBox[];
 }
 
 /** An empty project skeleton with `count` Nano samplers, each on its own audio unit, no sample attached */
@@ -41,7 +35,7 @@ export function graphWithSamplers(count: number): SamplerGraph {
   const samplers = transact(boxGraph, () =>
     Array.from({ length: count }, (_, index) => {
       const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
-      return InstrumentFactories.Nano.create(boxGraph, unit.input, `Sampler ${index}`, IconSymbol.NanoWave);
+      return InstrumentFactories.Nano.create(boxGraph, unit.input, `Sampler ${index}`, IconSymbol.NanoWave) as InstrumentDeviceSchemaBox;
     })
   );
   return { boxGraph, samplers };
@@ -49,9 +43,9 @@ export function graphWithSamplers(count: number): SamplerGraph {
 
 export interface SamplerFixture {
   readonly boxGraph: Graph;
-  readonly box: NanoDeviceBox;
+  readonly box: InstrumentDeviceSchemaBox;
   /** The SDK's own adapter, so parameters carry their real value and string mappings */
-  readonly adapter: NanoDeviceBoxAdapter;
+  readonly adapter: PluginInstrumentAdapter;
   /** What the binding helpers take in place of a whole Project */
   readonly project: { readonly editing: BoxEditing };
 }
@@ -66,7 +60,7 @@ export function samplerFixture(): SamplerFixture {
     parameterFieldAdapters: new ParameterFieldAdapters(),
     isMainThread: false,
   } as unknown as BoxAdaptersContext;
-  const adapter = new NanoDeviceBoxAdapter(context, box);
+  const adapter = new PluginInstrumentAdapter(context, box);
   return { boxGraph, box, adapter, project: { editing: new BoxEditing(boxGraph) } };
 }
 
@@ -80,7 +74,7 @@ function globalShuffleOf(skeleton: ProjectSkeleton): GrooveShuffleBox {
 export interface ZeitgeistGraph {
   readonly boxGraph: Graph;
   readonly unit: AudioUnitBox;
-  readonly device: ZeitgeistDeviceBox;
+  readonly device: EffectDeviceSchemaBox;
   readonly groove: GrooveShuffleBox;
 }
 
@@ -94,74 +88,46 @@ export function graphWithZeitgeist(): ZeitgeistGraph {
   return transact(boxGraph, () => {
     const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
     const groove = globalShuffleOf(skeleton);
-    const device = ZeitgeistDeviceBox.create(boxGraph, UUID.generate(), (box) => {
-      box.label.setValue("Zeitgeist");
-      box.index.setValue(0);
-      box.groove.refer(groove);
-      box.host.refer(unit.midiEffects);
-    });
+    const device = PluginDevices.createStockEffect(boxGraph, "ZeitgeistDeviceBox", unit.midiEffects, 0, "Zeitgeist", { groove });
     return { boxGraph, unit, device, groove };
   });
-}
-
-/** What every stock MIDI effect box has, typed structurally: calling `host.refer` through the `EffectBox` union wants a target typed for both pointer kinds. */
-interface MidiEffectBoxFields {
-  readonly label: StringField;
-  readonly index: Int32Field;
-  readonly host: PointerField<Pointers.MIDIEffectHost>;
 }
 
 export interface MidiEffectFixture {
   readonly boxGraph: Graph;
   readonly unit: AudioUnitBox;
-  readonly box: EffectBox;
+  readonly box: EffectDeviceSchemaBox;
   /** The SDK's own adapter, so parameters carry their real value and string mappings */
-  readonly adapter: MidiEffectDeviceAdapter;
+  readonly adapter: PluginMidiEffectAdapter;
   /** A registry on the same context for code that resolves adapters itself (`project.boxAdapters.adapterFor`); it makes its own adapter for `box`, not `adapter`, so assert on the box, never on adapter identity */
   readonly boxAdapters: BoxAdapters;
   readonly editing: BoxEditing;
 }
 
 /**
- * One instrument unit with one stock MIDI effect on its chain, created by hand the way the factories do
- * (a Zeitgeist points at the project's Global Shuffle). The adapter context is the minimum the device adapters touch
- * off the main thread: the parameter registry, plus a `BoxAdapters` for the Zeitgeist's groove adapter.
+ * One instrument unit with one stock MIDI effect on its chain, created the way the factories do
+ * (`PluginDevices.createStockEffect`, the plugin's manifest pointing a Zeitgeist at the project's Global Shuffle). The
+ * adapter context is the minimum the plugin adapters touch off the main thread: the parameter registry, plus a
+ * `BoxAdapters` for code that resolves the Zeitgeist's groove adapter.
  */
 export function midiEffectFixture(id: DeviceId): MidiEffectFixture {
   const skeleton = ProjectSkeleton.empty({ createOutputMaximizer: false, createDefaultUser: false });
   const { boxGraph } = skeleton;
   const { unit, box } = transact(boxGraph, () => {
     const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
-    const common = (label: string) => (box: MidiEffectBoxFields) => {
-      box.label.setValue(label);
-      box.index.setValue(0);
-      box.host.refer(unit.midiEffects);
-    };
-    switch (id) {
-      case "arpeggio": return { unit, box: ArpeggioDeviceBox.create(boxGraph, UUID.generate(), common("Arpeggio")) };
-      case "note-filter": return { unit, box: NoteFilterDeviceBox.create(boxGraph, UUID.generate(), common("Note Filter")) };
-      case "pitch": return { unit, box: PitchDeviceBox.create(boxGraph, UUID.generate(), common("Pitch")) };
-      case "velocity": return { unit, box: VelocityDeviceBox.create(boxGraph, UUID.generate(), common("Velocity")) };
-      case "zeitgeist": {
-        return {
-          unit,
-          box: ZeitgeistDeviceBox.create(boxGraph, UUID.generate(), (box) => {
-            common("Zeitgeist")(box);
-            box.groove.refer(globalShuffleOf(skeleton));
-          }),
-        };
-      }
-    }
+    const box = PluginDevices.createStockEffect(boxGraph, DEVICE_BOX_TYPES[id], unit.midiEffects, 0, DEVICE_LABELS[id],
+      { groove: globalShuffleOf(skeleton) });
+    return { unit, box };
   });
   const context = { boxGraph, parameterFieldAdapters: new ParameterFieldAdapters(), isMainThread: false } as unknown as {
     -readonly [K in keyof BoxAdaptersContext]: BoxAdaptersContext[K];
   };
   context.boxAdapters = new BoxAdapters(context as BoxAdaptersContext);
-  const adapter: MidiEffectDeviceAdapter =
-    box instanceof ArpeggioDeviceBox ? new ArpeggioDeviceBoxAdapter(context, box)
-    : box instanceof NoteFilterDeviceBox ? new NoteFilterDeviceBoxAdapter(context, box)
-    : box instanceof PitchDeviceBox ? new PitchDeviceBoxAdapter(context, box)
-    : box instanceof VelocityDeviceBox ? new VelocityDeviceBoxAdapter(context, box)
-    : new ZeitgeistDeviceBoxAdapter(context, box as ZeitgeistDeviceBox);
+  const adapter = new PluginMidiEffectAdapter(context, box);
   return { boxGraph, unit, box, adapter, boxAdapters: context.boxAdapters, editing: new BoxEditing(boxGraph) };
 }
+
+/** The labels the factories give a new device (`EffectFactories`). */
+const DEVICE_LABELS: Readonly<Record<DeviceId, string>> = {
+  arpeggio: "Arpeggio", "note-filter": "Filter", pitch: "Pitch", velocity: "Velocity", zeitgeist: "Zeitgeist",
+};

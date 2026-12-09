@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ArpeggioDeviceBoxAdapter } from "@opendaw/studio-adapters";
+import { arpeggioModes } from "@/lib/midiEffects/arpeggio";
 import { walkHash, walkIndex } from "./arpeggioWalk";
 
 const C_E_G = ["C", "E", "G"];
 const modeOf = (name: string): number => {
-  const mode = ArpeggioDeviceBoxAdapter.Modes.indexOf(name);
+  const mode = arpeggioModes().indexOf(name);
   if (mode < 0) throw new Error(`no mode ${name}`);
   return mode;
 };
@@ -66,8 +66,8 @@ describe("walkIndex", () => {
     expect(Array.from({ length: 32 }, (_, step) => walkIndex(mode, seed, step, count)).join(" ")).toBe(expected);
   });
 
-  it("every mode of the adapter's list stays inside the pool, and a pool of one has one position", () => {
-    ArpeggioDeviceBoxAdapter.Modes.forEach((_, mode) => {
+  it("every mode of the device's list stays inside the pool, and a pool of one has one position", () => {
+    arpeggioModes().forEach((_, mode) => {
       for (const count of [1, 2, 3, 7, 15]) {
         for (let step = 0; step < 200; step++) {
           const index = walkIndex(mode, 12345, step, count);

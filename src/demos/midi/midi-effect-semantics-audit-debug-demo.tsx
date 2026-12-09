@@ -16,8 +16,10 @@ import { createRoot } from "react-dom/client";
 import { PPQN } from "@opendaw/lib-dsp";
 import { EffectFactories, type EffectBox } from "@opendaw/studio-core";
 import { OPENDAW_SDK_VERSION } from "@opendaw/studio-sdk";
-import { VelocityDeviceBoxAdapter, ZeitgeistDeviceBoxAdapter } from "@opendaw/studio-adapters";
-import type { NoteEventBox, VelocityDeviceBox, ZeitgeistDeviceBox } from "@opendaw/studio-boxes";
+import { PluginMidiEffectAdapter } from "@opendaw/studio-adapters";
+import type { NoteEventBox } from "@opendaw/studio-boxes";
+import { computeVelocity } from "@/lib/midiEffects/velocity";
+import { zeitgeistShuffleOf } from "@/lib/midiEffects/zeitgeistGuide";
 import { GitHubCorner } from "@/components/GitHubCorner";
 import { MoisesLogo } from "@/components/MoisesLogo";
 import { BackLink } from "@/components/BackLink";
@@ -53,10 +55,12 @@ import { InfoCircledIcon, PlayIcon } from "@radix-ui/react-icons";
 const params = new URLSearchParams(window.location.search);
 let PARAM_ERROR: string | null = null;
 let RATE: RenderRate = 48000;
+// The rows read the devices' labels from the plugin catalogue, which boot installs: resolved once the project is built.
 let ROWS: SemanticsRow[] = [];
+const resolvePageRows = (): SemanticsRow[] =>
+  resolveRows({ device: params.get("device"), pattern: params.get("pattern"), rows: params.get("rows") });
 try {
   RATE = resolveRate(params.get("rate"));
-  ROWS = resolveRows({ device: params.get("device"), pattern: params.get("pattern"), rows: params.get("rows") });
 } catch (error) {
   PARAM_ERROR = error instanceof Error ? error.message : String(error);
 }
@@ -133,6 +137,7 @@ const App: React.FC = () => {
     })
       .then((result) => {
         if (!mounted) return;
+        ROWS = resolvePageRows();
         setBuilt(result);
         setStatus("Ready");
       })
@@ -200,10 +205,11 @@ const App: React.FC = () => {
         row.chain.forEach((stage, index) => {
           const box = inserted[index];
           if (stage.setting.device === "velocity") {
-            const adapter = project.boxAdapters.adapterFor(box as VelocityDeviceBox, VelocityDeviceBoxAdapter);
-            context.computeVelocity = (position, original) => adapter.computeVelocity(position as never, original);
+            const { parameters } = project.boxAdapters.adapterFor(box, PluginMidiEffectAdapter);
+            context.computeVelocity = (position, original) => computeVelocity(parameters, position, original);
           } else if (stage.setting.device === "zeitgeist") {
-            const groove = project.boxAdapters.adapterFor(box as ZeitgeistDeviceBox, ZeitgeistDeviceBoxAdapter).groove().unwrap("Zeitgeist has no groove");
+            const groove = zeitgeistShuffleOf(box, project.boxAdapters);
+            if (groove === null) throw new Error("Zeitgeist's groove is not a shuffle");
             context.warp = (position) => groove.warp(position as never);
           }
         });

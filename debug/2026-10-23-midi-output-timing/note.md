@@ -374,6 +374,26 @@ the MIDI output rows are read in the user's Chrome from here on (root CLAUDE.md)
 as a failure, not as a known defect); `MIDI_OUT_KNOWN_DEFECTS` is empty, and the test file pins the
 2026-10-23 figures as `investigate` and run B's fixed figures as `on-time`.
 
+### SDK 0.1.1 (2026-12-09) on the 48 kHz device: Runs A, B and C
+
+The release turns the stock devices into plugins; the MIDI Output instrument is not one of them, and `midi_output.rs`, its wiring
+and `MIDIReceiver` are unchanged in the range. The user's Chrome 158 through claude-in-chrome, real clicks, the tab visible, the IAC
+bus, **the Mac's output device at 48 kHz** (speakers the default output; a bare `new AudioContext().sampleRate` read 48000), so a
+48 000 Hz context, `frameDriver=hidden-safe`. (The 44.1 kHz device pass was not run for 0.1.1.)
+
+- **Run A** `1796843442568`: both PAGE cells `bus-true`, both engine cells `on-time` (live medians 9.99–10.00 ms on the 10 ms
+  delay), 0 missing / extra / stuck / velocity.
+- **Run B** (`jank=mid`) `1796843523042`: both PAGE cells `bus-true`; the transport-on engine cell `on-time` (inside-block median
+  9.96 ms); the transport-off engine cell **`investigate`**: medians 9.99 / 9.94 ms and inside-block 10.02 ms, on the delay, but
+  the live spread 3.22 ms on repeat 1 against a 2.67 ms quantum, with the pair drifting −2.82..0.58 ms in the same repeat. That
+  cell alone repeated three times (`1796843606399`, `?transport=0&repeats=3&jank=mid`): `on-time`, live medians 10.00 / 10.00 /
+  10.01 ms, live spread 2.13 ms, pair drift −3.25..2.61 ms. A one-off clock-relation excursion, as the recipe reads one, not the SDK.
+- **Run C** `1796843670299`: every PAGE cell `bus-true`, every engine cell `on-time` (live medians 9.99–10.01 ms), 0 missing /
+  extra / stuck / velocity; the 90 bpm page row's live median 2.11 ms on repeat 2 sits on a 2.63 ms pair-drift excursion (judged on
+  its one pair, `bus-true`).
+
+As on 0.0.192.
+
 ### SDK 0.0.192 (2026-11-30): Runs A, B and C again
 
 The release touches the MIDI Output device in one line: a note-on's velocity is clamped to 1…127 (was 0…255; a velocity of 0 reads

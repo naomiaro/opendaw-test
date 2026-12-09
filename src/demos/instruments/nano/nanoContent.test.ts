@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { LfoModulatorBoxAdapter } from "@opendaw/studio-adapters";
+import { LfoModulatorBoxAdapter, NanoFields, SchemaParameters } from "@opendaw/studio-adapters";
 import { samplerFixture } from "@/lib/testing/boxGraphFixtures";
 import { applyParams } from "./nanoContent";
+import { nanoParameters } from "./nanoDevice";
 import { CUSTOM_PRESET, LFO_DEFAULT_RATE_LABEL, NANO_PRESETS, type NanoParams, type NanoPreset } from "./nanoPresets";
 
 const all: ReadonlyArray<readonly [string, NanoPreset]> = [
@@ -21,32 +22,33 @@ describe("applyParams", () => {
     expect([...NUMERIC_KEYS, ...BOOLEAN_KEYS].sort()).toEqual(keys);
   });
 
-  it("covers every parameter the sampler's adapter names", () => {
-    const { adapter } = samplerFixture();
-    expect([...NUMERIC_KEYS, ...BOOLEAN_KEYS].sort()).toEqual(Object.keys(adapter.namedParameter).sort());
+  it("covers every parameter the sampler's schema names", () => {
+    const { box } = samplerFixture();
+    const schemaParameters = SchemaParameters.describe(box).map(({ field }) => field.fieldName);
+    expect([...NUMERIC_KEYS, ...BOOLEAN_KEYS].sort()).toEqual(schemaParameters.sort());
   });
 
   // Against the SDK's own parameter mappings, so a range that moves in the SDK is caught here.
   it.each(all)("writes every value of the %s preset, each inside the parameter's own range", (_id, preset) => {
     const { adapter, box, project } = samplerFixture();
 
-    project.editing.modify(() => applyParams(adapter, preset.params));
+    project.editing.modify(() => applyParams(nanoParameters(adapter), preset.params));
 
-    for (const key of NUMERIC_KEYS) expect(box[key].getValue(), key).toBeCloseTo(preset.params[key], 6);
-    for (const key of BOOLEAN_KEYS) expect(box[key].getValue(), key).toBe(preset.params[key]);
+    for (const key of NUMERIC_KEYS) expect(NanoFields.of(box)[key].getValue(), key).toBeCloseTo(preset.params[key], 6);
+    for (const key of BOOLEAN_KEYS) expect(NanoFields.of(box)[key].getValue(), key).toBe(preset.params[key]);
   });
 
   it("leaves nothing behind from the preset that was applied before", () => {
     const { adapter, box, project } = samplerFixture();
-    project.editing.modify(() => applyParams(adapter, { ...NANO_PRESETS.pad.params, panning: -0.5, polyphone: false, oneShot: true, fixedPitch: true, tail: true }));
+    project.editing.modify(() => applyParams(nanoParameters(adapter), { ...NANO_PRESETS.pad.params, panning: -0.5, polyphone: false, oneShot: true, fixedPitch: true, tail: true }));
     // every boolean the first preset set away from its default must read so before the second apply, or the
     // assertions below would hold without applyParams writing them (the fields default to the kick's values)
-    for (const key of ["oneShot", "fixedPitch", "tail"] as const) expect(box[key].getValue(), key).toBe(true);
+    for (const key of ["oneShot", "fixedPitch", "tail"] as const) expect(NanoFields.of(box)[key].getValue(), key).toBe(true);
 
-    project.editing.modify(() => applyParams(adapter, NANO_PRESETS.kick.params));
+    project.editing.modify(() => applyParams(nanoParameters(adapter), NANO_PRESETS.kick.params));
 
-    for (const key of NUMERIC_KEYS) expect(box[key].getValue(), key).toBeCloseTo(NANO_PRESETS.kick.params[key], 6);
-    for (const key of BOOLEAN_KEYS) expect(box[key].getValue(), key).toBe(NANO_PRESETS.kick.params[key]);
+    for (const key of NUMERIC_KEYS) expect(NanoFields.of(box)[key].getValue(), key).toBeCloseTo(NANO_PRESETS.kick.params[key], 6);
+    for (const key of BOOLEAN_KEYS) expect(NanoFields.of(box)[key].getValue(), key).toBe(NANO_PRESETS.kick.params[key]);
   });
 
   it.each<[string, Partial<NanoParams>, string]>([
@@ -60,14 +62,14 @@ describe("applyParams", () => {
     ["a pan past the right", { panning: 1.5 }, "Pan"],
   ])("refuses %s, names the parameter, and writes nothing", (_label, wrong, name) => {
     const { adapter, box, project } = samplerFixture();
-    project.editing.modify(() => applyParams(adapter, NANO_PRESETS.pad.params));
+    project.editing.modify(() => applyParams(nanoParameters(adapter), NANO_PRESETS.pad.params));
 
     expect(() =>
-      project.editing.modify(() => applyParams(adapter, { ...NANO_PRESETS.kick.params, ...wrong }))
+      project.editing.modify(() => applyParams(nanoParameters(adapter), { ...NANO_PRESETS.kick.params, ...wrong }))
     ).toThrow(name);
 
-    for (const key of NUMERIC_KEYS) expect(box[key].getValue(), key).toBeCloseTo(NANO_PRESETS.pad.params[key], 6);
-    expect(box.loop.getValue()).toBe(true);
+    for (const key of NUMERIC_KEYS) expect(NanoFields.of(box)[key].getValue(), key).toBeCloseTo(NANO_PRESETS.pad.params[key], 6);
+    expect(NanoFields.of(box).loop.getValue()).toBe(true);
   });
 });
 

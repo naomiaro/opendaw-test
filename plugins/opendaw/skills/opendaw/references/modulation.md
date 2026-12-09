@@ -15,7 +15,7 @@ Transactions and `Option`: see core.md.
 Rules:
 - **None of these opens a transaction.** Call them inside `project.editing.modify()`; outside one the
   first box write throws ("Modification only prohibited in transaction mode.").
-  (upstream: packages/studio/adapters/src/modulation/Modulators.ts at the 0.0.192 tag)
+  (upstream: packages/studio/adapters/src/modulation/Modulators.ts at the 0.1.1 tag)
 - **One transaction per created modulator.** Creation reads `rootBoxAdapter.modulators.adapters()` to pick
   the new modulator's index and a unique label; modulators created earlier in the same transaction are
   not in that collection yet, so batching several `create*` calls in one `modify` gives them all index 0
@@ -46,7 +46,8 @@ function wobble(project: Project, target: AutomatableParameterFieldAdapter<numbe
 }
 ```
 
-Get `target` from the device's `namedParameter` (see automation.md), resolved before the transaction.
+Get `target` from the device's parameters (a stock device: `SchemaParameters.knob(adapter.parameters, "<field>")`;
+see automation.md), resolved before the transaction.
 
 ## What depth, amount and polarity do
 
@@ -72,7 +73,7 @@ Consequences:
   before `amount`, matching the engine for both polarities. They do not smooth: the `smooth` parameter's ramp from
   the previous step (a smoothstep over that share of the step) is applied by the engine alone;
   `patternAt(step, ascending)` repeats it for drawing a curve (upstream crate: crates/engine/src/modulation.rs;
-  upstream: packages/studio/adapters/src/modulation/StepsModulatorBoxAdapter.ts at the 0.0.192 tag).
+  upstream: packages/studio/adapters/src/modulation/StepsModulatorBoxAdapter.ts at the 0.1.1 tag).
 
 ## When modulators move
 

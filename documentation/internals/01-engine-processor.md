@@ -96,7 +96,7 @@ export type EngineModules = {
 }
 ```
 
-`WasmEngine.ensureReady(context)` (`packages/studio/core-wasm/src/WasmEngine.ts`) does the two one-time steps: `context.audioWorklet.addModule(processorUrl)` and `loadEngineModules(wasmUrl)`, which fetches and compiles `${wasmUrl}/wasm/engine.wasm` plus each `/wasm/plugins/device_*.wasm`.
+`WasmEngine.ensureReady(context)` (`packages/studio/core-wasm/src/WasmEngine.ts`) does the two one-time steps: `context.audioWorklet.addModule(processorUrl)` and `loadEngineModules(wasmUrl)`, which fetches and compiles `${wasmUrl}/wasm/engine.wasm` plus the host's own device modules (`DEVICES` in `engine-modules.ts`: the script devices and the WebCLAP bridges, under `${wasmUrl}/wasm/plugins/`). A stock plugin's module is not part of the boot: the worklet asks for it when the engine first meets its box (`fetchDevice` in `WasmEngine.ts`), and the main thread fetches it from where the plugin catalogue says it is served (`PluginPackages.moduleUrl`).
 
 Two consequences worth internalizing:
 
@@ -431,15 +431,13 @@ The channel strip and aux sends fragment on the same grid for their own automate
 
 ### How to add a device
 
-1. **Add the box** under `packages/studio/forge-boxes/src/schema/` — the persistent data shape, which generates into `@opendaw/studio-boxes`.
-2. **Add the adapter** under `packages/studio/adapters/src/devices/`, exposing typed parameter accessors.
-3. **Write the device crate** under `crates/stock-devices/device-<name>/`, exporting `kind`, `state_size`, `process` (or `process_events`), and whichever of `init` / `parameter_changed` / `reset` it needs. Bind automatable fields with `bind_parameter` in `init`; do the DSP in `process`.
-4. **Register the mapping** in the `DEVICES` table in `packages/studio/core-wasm/src/engine-modules.ts`:
-   ```typescript
-   {url: "/wasm/plugins/device_revamp.wasm", boxType: "RevampDeviceBox"}
-   ```
-   This is the entire device glue. When the box graph presents a `RevampDeviceBox`, the engine looks up the type here (`Engine::device_for_type`) to find the plugin that realizes it. Load order is irrelevant — chains are read from the box, ordered by each device's `index`.
-5. **Optional: register a UI** — a separate concern, in the studio app.
+1. **Make a plugin folder** `crates/stock-devices/device-<name>/` with a `plugin.json` (the manifest: `key`, `kind`, `boxType`, `module`, `editor`, the menu facts) and a `schema.json` (the box type: field keys, types, defaults, constraints, and a `parameter` block per automatable field). The box is a schema box built from that file at runtime, and the generic adapters (`PluginAudioEffectAdapter`, `PluginMidiEffectAdapter`, `PluginInstrumentAdapter`) read its parameters from it: no forge schema and no adapter class.
+2. **Write the device crate** in the same folder, exporting `kind`, `state_size`, `process` (or `process_events`), and whichever of `init` / `parameter_changed` / `reset` it needs. Bind automatable fields with `bind_parameter` in `init`; do the DSP in `process`.
+3. **Build it** with `npm run build -w @opendaw/stock-plugins`, which writes the module into `dist/plugins/<id>/` and the manifest into `catalogue.json`. This is the entire device glue: when the box graph presents a box of that type, the engine asks the main thread for its module (`PluginPackages.moduleUrl(boxType)`), links it, and looks the type up through `Engine::device_for_type`. Load order is irrelevant — chains are read from the box, ordered by each device's `index`.
+4. **Add the factory** (`EffectFactories` or `InstrumentFactories`) so the device can be created.
+5. **Optional: an editor** — `editor/` in the folder, written against `PluginEditorContext`.
+
+The devices that are not schema plugins (the script devices, the WebCLAP bridges) keep a row in the `DEVICES` table in `packages/studio/core-wasm/src/engine-modules.ts` instead. Chapter 05 walks through a whole effect.
 
 A device box that hosts a *collection* of child instruments (Playfield) or parallel effect entries is registered as **data** rather than code: `CompositeSpec` / `EffectCompositeSpec` in the same file declare the field keys, and no engine code is composite-specific.
 

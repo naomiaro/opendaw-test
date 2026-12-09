@@ -1,6 +1,6 @@
 # Versions and upgrading
 
-This skill is verified against **`@opendaw/studio-sdk` 0.0.192**. `scripts/check-sdk.sh` compares the installed
+This skill is verified against **`@opendaw/studio-sdk` 0.1.1**. `scripts/check-sdk.sh` compares the installed
 version with that stamp.
 
 ## On a different SDK version
@@ -17,7 +17,26 @@ version with that stamp.
 
 ## Per release
 
-### 0.0.192 (the stamp)
+### 0.1.1 (the stamp; 0.1.0 the same day)
+
+Every stock device is a plugin; the maintainer's guide is `node_modules/@opendaw/studio-sdk/MIGRATION.md`. An app on
+0.0.192 must:
+- Boot with `await SdkAssets.install()` (serves `/opendaw/**`: workers, the engine wasm, the stock plugins) and then
+  `AudioWorklets.install(<processors url>)`; add the bundler plugin (`openDAW()` from `@opendaw/studio-sdk/vite`, or the
+  webpack / Next.js wrappers, or the CLI copy). A hand-served `engine.wasm` path moves to `/opendaw/engine/wasm/`.
+- Replace a stock device's box class (`ReverbDeviceBox`, `NanoDeviceBox`, …) with its schema box
+  (`EffectDeviceSchemaBox` / `InstrumentDeviceSchemaBox`), `instanceof` with `box.name === "ReverbDeviceBox"`, and
+  `box.decay` with `DeviceFields.typed(box, "decay", Float32Field)` or `PluginBoxes.fieldAt(box, "a.b.0")`. Field names
+  and types are unchanged.
+- Replace its adapter class with `PluginAudioEffectAdapter` / `PluginMidiEffectAdapter` / `PluginInstrumentAdapter`, and
+  `namedParameter.x` with `SchemaParameters.knob(adapter.parameters, "<field>")` / `.toggle`, which take the FIELD
+  name (Pitch `cents`, Arpeggio `rateIndex`), or `.knobOf(parameters, field)` where a name occurs twice.
+- Read removed statics (Arpeggio modes and rates, Velocity's `computeVelocity`, the Convolver's frame limit, Neon /
+  Cubed / Tubular helpers) from the schema's parameter labels, or port them from the plugin's editor or crate.
+- In Node tests, install the stock catalogue (`PluginCatalogue.install(json)`) before creating a stock device, and
+  register each device's schema with a Node engine before syncing a graph that holds one.
+
+### 0.0.192
 
 - Writes to deprecated box fields now throw (e.g. Vaporisateur's top-level volume / octave / tune / waveform, a
   unit's `isGroup`): write the current fields.

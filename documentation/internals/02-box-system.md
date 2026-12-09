@@ -412,7 +412,7 @@ Notice:
 - **`pointerRules` and `resource` are class-level facts.** They never vary per instance — they're stamped in by the generator from the schema.
 - **`exclusive` defaults to `false`.** An `AudioFileBox` can be referenced by many regions; many regions can share one audio file.
 
-The full catalog covers: timeline (`TrackBox`, `AudioRegionBox`, `NoteRegionBox`, `ValueRegionBox`, `ClipBox`), routing (`AudioUnitBox`, `AudioBusBox`, `TrackCollectionBox`), data (`AudioFileBox`, `NoteEventBox`, `ValueEventBox`, `ValueEventCollectionBox`), instruments + effects (every `*DeviceBox`), and project-level (`RootBox`, `TimelineBox`, `MarkerTrackBox`). A few hundred files, all generated.
+The full catalog covers: timeline (`TrackBox`, `AudioRegionBox`, `NoteRegionBox`, `ValueRegionBox`, `ClipBox`), routing (`AudioUnitBox`, `AudioBusBox`, `TrackCollectionBox`), data (`AudioFileBox`, `NoteEventBox`, `ValueEventBox`, `ValueEventCollectionBox`), the devices that are not plugins (`TapeDeviceBox`, `PlayfieldDeviceBox`, `MIDIOutputDeviceBox`, the script devices, the composites), and project-level (`RootBox`, `TimelineBox`, `MarkerTrackBox`). A few hundred files, all generated. The stock instruments and effects are not among them: each is a plugin whose box is a *schema box* (`SchemaBox`, with `EffectDeviceSchemaBox` / `InstrumentDeviceSchemaBox` for the two device shapes) built at runtime from the plugin's `schema.json`; its fields are reached by name (`DeviceFields.typed(box, "decay", Float32Field)`) and its type is told by `box.name` (`"ReverbDeviceBox"`). See [Ch. 05 — Devices and Effects](./05-devices-and-effects.md).
 
 ## Adapters
 
@@ -673,17 +673,17 @@ That's the full path: from declarative source to persisted state, observed by ev
 
 ## How to add a new box
 
-Adding a box (say, a `LFODeviceBox` for a low-frequency oscillator modulator):
+Adding a box (say, a `LFODeviceBox` for a low-frequency oscillator modulator in the modular system). A new stock instrument or effect is not added this way: it is a plugin folder with a `schema.json` and the generic plugin adapters, see [Ch. 05 — How to add a new effect](./05-devices-and-effects.md#how-to-add-a-new-effect-full-walkthrough).
 
 1. **Add pointer types if needed.** If your box exposes new pointer targets (e.g. an `LFOOutput` slot), add them to `Pointers` enum in `packages/studio/enums/`. Pointer types are global tags — don't reuse an existing one for a different semantic meaning.
-2. **Write the schema** in `packages/studio/forge-boxes/src/schema/devices/LFODeviceBox.ts`. Declare each field with its type, name, constraints, units. Declare `pointerRules` and `resource: "internal"` (the typical case).
+2. **Write the schema** under `packages/studio/forge-boxes/src/schema/devices/` (beside `modular.ts`). Declare each field with its type, name, constraints, units. Declare `pointerRules` and `resource: "internal"` (the typical case).
 3. **Run forge.** From `packages/studio/forge-boxes/`, `npm run build`. Inspect the generated `LFODeviceBox.ts` in `packages/studio/boxes/src/` and verify the field types match.
 4. **Write the adapter** in `packages/studio/adapters/src/devices/modular/LFODeviceBoxAdapter.ts`. Subscribe to the fields you care about, expose typed accessors, terminate cleanly.
 5. **Register the adapter** with `BoxAdapters` so consumers can request it via `boxAdapters.adapterFor(box, LFODeviceBoxAdapter)`.
 6. **Add a processor** if it's a runtime device (see [Ch. 01 — Engine Processor](./01-engine-processor.md), the "How to add a new processor" section).
 7. **Write tests.** `packages/lib/box/src/box.test.ts` and `editing.test.ts` are good models — they construct a `BoxGraph` in-memory and assert on mutations.
 
-The schema/forge/adapter triplet is the *only* way to add persistent state. If you find yourself trying to store project data outside a box, stop — there's almost always a better way using the box system.
+A schema — forge's, or a plugin's `schema.json` — is the *only* way to add persistent state. If you find yourself trying to store project data outside a box, stop — there's almost always a better way using the box system.
 
 ## Critical invariants
 

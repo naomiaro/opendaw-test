@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CzSysex, CzTone } from "@opendaw/studio-adapters";
+import { CzSysex, type CzTone } from "./czSysex";
 import { NEON_PRESETS } from "./neonPresets";
 
 // Continuous panel values: the codec quantizes these (levels through 0-127,
@@ -86,9 +86,9 @@ describe("NEON_PRESETS", () => {
     }
   });
 
-  it("PD Bass encodes to the pinned wire bytes (golden fixture — SDK codec tripwire)", () => {
-    // Snapshot of CzSysex.encode(NEON_PRESETS[0].tone) at SDK 0.0.164. A change here
-    // means the wire format moved: re-verify .syx interop, then update the fixture.
+  it("PD Bass encodes to the pinned wire bytes (golden fixture — the repo codec keeps the SDK's wire bytes)", () => {
+    // Snapshot of the SDK codec's CzSysex.encode(NEON_PRESETS[0].tone) at 0.0.164; the repo's codec must keep it. A failure here
+    // means the repo codec changed: re-verify .syx interop before touching the fixture.
     const GOLDEN_PD_BASS_BASE64 =
       "8EQAAHAgYAgAAAAAAAAACAAAAAAAAAAAAAAAAAIAAAAAAQAGAAAAAAAAAAIADAICAAcHDwcOCwwNAQ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAHBw8HCgwACggIAAAIAAAACAAAAAgAAAAIAAAACAAAAAAADwcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAcHDw8ACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAHBwAMCAgAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAAADwcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD3";
     const golden = Uint8Array.from(atob(GOLDEN_PD_BASS_BASE64), (c) => c.charCodeAt(0));

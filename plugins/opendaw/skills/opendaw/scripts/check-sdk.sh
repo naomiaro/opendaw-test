@@ -2,7 +2,7 @@
 # Compares the installed @opendaw/studio-sdk with the release this skill was verified against.
 # Usage: bash scripts/check-sdk.sh [project-dir]   (default: the current directory, searched upwards)
 set -u
-STAMP="0.0.192"
+STAMP="0.1.1"
 start="${1:-$PWD}"
 dir=$(cd "$start" 2>/dev/null && pwd) || { echo "NOT FOUND: no such directory: $start"; exit 0; }
 searched="$dir"

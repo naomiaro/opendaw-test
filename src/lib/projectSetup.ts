@@ -1,7 +1,7 @@
 import { assert, Progress, UUID } from "@opendaw/lib-std";
 import { Promises } from "@opendaw/lib-runtime";
 import { PPQN } from "@opendaw/lib-dsp";
-import { BpmDetector, SampleMetaData, SoundfontMetaData } from "@opendaw/studio-adapters";
+import { BpmDetector, PluginCatalogue, SampleMetaData, SoundfontMetaData } from "@opendaw/studio-adapters";
 import type { AudioData } from "@opendaw/lib-dsp";
 import { audioBufferToAudioData } from "./audioUtils";
 import {
@@ -25,11 +25,11 @@ import { showClockSlowNotice } from "./clockSlowNotice";
 import { installRuntimeNotifier } from "./runtimeNotifier";
 import { createThrottledFrames } from "./frameScheduler";
 import { testFeatures } from "../features";
-import { installWasmEngine, ensureWasmReady } from "./wasmEngine";
+import { ensureWasmReady } from "./wasmEngine";
+import { SdkAssets } from "@opendaw/studio-sdk";
 import { withDeadline } from "./deadline";
 import { clearStoredSamples } from "./storedSamples";
 
-import WorkersUrl from "@opendaw/studio-core/workers-main.js?worker&url";
 import WorkletsUrl from "@opendaw/studio-core/processors.js?url";
 
 /**
@@ -133,7 +133,6 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
 
   console.log("========================================");
   console.log("openDAW -> headless -> initializing");
-  console.log("WorkersUrl", WorkersUrl);
   console.log("WorkletsUrl", WorkletsUrl);
   console.log("crossOriginIsolated:", crossOriginIsolated);
   console.log("SharedArrayBuffer available:", typeof SharedArrayBuffer !== "undefined");
@@ -159,10 +158,14 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
 
   onStatusUpdate?.("Booting...");
 
-  // Install workers and worklets. The offline engine worker is registered by
-  // installWasmEngine() below — WasmEngine.install wires its own worker into
-  // OfflineEngineRenderer (the TS offline worker was removed with the TS engine).
-  await Workers.install(WorkersUrl);
+  // The SDK's runtime files, served under /opendaw by its Vite plugin (openDAW() in vite.config.ts):
+  // SdkAssets.install() installs the worker (Workers.install), the WASM engine's processor, offline and
+  // job workers (WasmEngine.install), nam.wasm and the stock plugins' catalogue (PluginPackages.serve).
+  // It must run BEFORE the first startAudioWorklet(): EngineWorklet reads EngineVariant.current() at
+  // construction time. The meter and recording worklets are still installed from processors.js.
+  await withDeadline(SdkAssets.install(), 30_000, "SDK runtime files");
+  // A catalogue that is unreachable is only warned about inside install(); without it every stock device fails later.
+  if (!PluginCatalogue.isInstalled()) throw new Error("The stock plugin catalogue is not installed (/opendaw/plugins/catalogue.json)");
   AudioWorklets.install(WorkletsUrl);
 
   // Test browser features
@@ -307,10 +310,6 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
     });
   }
 
-  // WASM (Rust) engine only — the TypeScript engine is being removed upstream and this
-  // repo no longer wires it. Must run BEFORE the first startAudioWorklet():
-  // EngineWorklet reads EngineVariant.current() at construction time.
-  installWasmEngine();
   onStatusUpdate?.("Compiling WASM engine...");
   // Compile + fetch of the wasm binaries has no ceiling of its own — a processor that
   // compiles but errors at worklet construction would otherwise hang every page load
@@ -327,8 +326,8 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
     // duplicate it here, just point the thrown error at it.
     throw new Error(
       "WASM engine failed to initialize (artifacts missing or compilation failed). " +
-        "There is no TypeScript fallback — check that /wasm-engine assets are served " +
-        "(wasm-engine-assets Vite plugin) and that the browser supports WebAssembly. " +
+        "There is no TypeScript fallback — check that /opendaw/engine/wasm is served " +
+        "(the SDK's openDAW() Vite plugin) and that the browser supports WebAssembly. " +
         "See the 'WASM engine unavailable' console warning for the underlying error."
     );
   }

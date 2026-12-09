@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Option, UUID } from "@opendaw/lib-std";
-import { ArpeggioDeviceBox, PitchDeviceBox } from "@opendaw/studio-boxes";
-import { AudioUnitFactory, ProjectSkeleton } from "@opendaw/studio-adapters";
+import { Option } from "@opendaw/lib-std";
+import { AudioUnitFactory, PluginDevices, ProjectSkeleton } from "@opendaw/studio-adapters";
 import { AudioUnitType } from "@opendaw/studio-enums";
 import { transact } from "@/lib/testing/boxGraphFixtures";
 import { chainBoxes } from "@/lib/midiEffects/chain";
@@ -13,15 +12,8 @@ describe("entriesFrom", () => {
     const { boxGraph } = skeleton;
     const unit = transact(boxGraph, () => {
       const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
-      ArpeggioDeviceBox.create(boxGraph, UUID.generate(), (box) => {
-        box.index.setValue(1);
-        box.host.refer(unit.midiEffects);
-        box.enabled.setValue(false);
-      });
-      PitchDeviceBox.create(boxGraph, UUID.generate(), (box) => {
-        box.index.setValue(0);
-        box.host.refer(unit.midiEffects);
-      });
+      PluginDevices.createStockEffect(boxGraph, "ArpeggioDeviceBox", unit.midiEffects, 1, "Arpeggio", {}).enabled.setValue(false);
+      PluginDevices.createStockEffect(boxGraph, "PitchDeviceBox", unit.midiEffects, 0, "Pitch", {});
       return unit;
     });
     const entries = entriesFrom(chainBoxes(unit.midiEffects));
