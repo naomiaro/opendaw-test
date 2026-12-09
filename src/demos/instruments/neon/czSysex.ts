@@ -1,7 +1,8 @@
 // The Casio CZ-101/1000 single-tone SysEx dump, read and written for the Neon demo. The SDK keeps its codec inside
 // Neon's plugin editor and no longer exports it (crates/stock-devices/device-neon/editor/CzSysex.ts in openDAW); this
 // is the repo's own implementation of the same published dump format, held to the same bytes by the golden fixture
-// in neonPresets.test.ts. Values stay in the hardware's raw domains (0-99 and so on), which is what Neon's fields store.
+// in neonPresets.test.ts. Values stay in the hardware's raw domains (0-99 and so on), which is what Neon's fields store,
+// except detune (note and fine here), which `applyCzTone` converts to cents.
 
 /** One envelope: eight rate/level stages, a 1-based sustain stage (0 for none) and a 1-based end stage. */
 export interface CzEnvelope {

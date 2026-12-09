@@ -1,11 +1,11 @@
 import { clampUnit, Random } from "@opendaw/lib-std";
 import { SchemaParameters } from "@opendaw/studio-adapters";
 
-// The Velocity device's rule for one note-on, as the device computes it (crates/stock-devices/device-velocity
+// The Velocity device's rule for one note-on, after the device's own (crates/stock-devices/device-velocity
 // `compute_velocity`, itself a port of the adapter method the SDK exported before the device became a plugin): pull
 // the velocity toward the magnet, add a random jitter reseeded from `randomSeed + position` (so it is locked to the
-// note's position), add the offset, clamp to 0..1, and blend with the original by the mix. Parameters are read at the
-// note's position, so automation counts.
+// note's position), add the offset, clamp to 0..1, and blend with the original by the mix. This helper samples the
+// parameters at the note's position (the device uses the values last delivered to it), so automation counts here.
 
 const random = Random.create();
 

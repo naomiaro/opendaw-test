@@ -1,7 +1,7 @@
 import { assert, Progress, UUID } from "@opendaw/lib-std";
 import { Promises } from "@opendaw/lib-runtime";
 import { PPQN } from "@opendaw/lib-dsp";
-import { BpmDetector, SampleMetaData, SoundfontMetaData } from "@opendaw/studio-adapters";
+import { BpmDetector, PluginCatalogue, SampleMetaData, SoundfontMetaData } from "@opendaw/studio-adapters";
 import type { AudioData } from "@opendaw/lib-dsp";
 import { audioBufferToAudioData } from "./audioUtils";
 import {
@@ -164,6 +164,8 @@ export async function initializeOpenDAW(options: ProjectSetupOptions = {}): Prom
   // It must run BEFORE the first startAudioWorklet(): EngineWorklet reads EngineVariant.current() at
   // construction time. The meter and recording worklets are still installed from processors.js.
   await withDeadline(SdkAssets.install(), 30_000, "SDK runtime files");
+  // A catalogue that is unreachable is only warned about inside install(); without it every stock device fails later.
+  if (!PluginCatalogue.isInstalled()) throw new Error("The stock plugin catalogue is not installed (/opendaw/plugins/catalogue.json)");
   AudioWorklets.install(WorkletsUrl);
 
   // Test browser features

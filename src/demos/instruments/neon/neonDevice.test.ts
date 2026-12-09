@@ -49,11 +49,15 @@ describe("applyCzTone", () => {
       expect(read(`lines.${lineIndex}.dcwKeyFollow`)).toBe(line.dcwKeyFollow);
       expect(read(`lines.${lineIndex}.dcaKeyFollow`)).toBe(line.dcaKeyFollow);
       const dca = neonEnvelopeIndex(lineIndex, "dca");
+      // Fixed layout (NeonPreset.ts in the plugin's editor: pitch, dcw, dca at line*3 + 0/1/2), so a write and a read
+      // through a wrong index cannot agree with each other and pass.
+      expect(dca).toBe(lineIndex * 3 + 2);
       line.dcaEnv.rates.forEach((rate, stage) => expect(read(neonEnvelopePath(dca, `rate${stage + 1}`))).toBe(rate));
       line.dcaEnv.levels.forEach((level, stage) => expect(read(neonEnvelopePath(dca, `level${stage + 1}`))).toBe(level));
       expect(read(neonEnvelopePath(dca, "sustain"))).toBe(line.dcaEnv.sustain);
       expect(read(neonEnvelopePath(dca, "end"))).toBe(line.dcaEnv.end);
       const dcw = neonEnvelopeIndex(lineIndex, "dcw");
+      expect(dcw).toBe(lineIndex * 3 + 1);
       expect(read(neonEnvelopePath(dcw, "rate2"))).toBe(line.dcwEnv.rates[1]);
     });
   });

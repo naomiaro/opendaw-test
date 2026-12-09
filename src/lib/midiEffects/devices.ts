@@ -159,7 +159,8 @@ export function integerPositions(parameter: AutomatableParameterFieldAdapter<num
  *  from `boxAdapters`. */
 export function deviceParameters(adapter: MidiEffectDeviceAdapter, boxAdapters: BoxAdapters): DeviceParameter[] {
   const id = deviceIdOf(adapter.box);
-  const params = "parameters" in adapter ? adapter.parameters as SchemaParameters.Parameters : SchemaParameters.None;
+  if (!("parameters" in adapter)) throw new Error(`${adapter.box.name} has no schema parameters (is its plugin installed?)`);
+  const params = adapter.parameters as SchemaParameters.Parameters;
   const knob = (name: string) => SchemaParameters.knob(params, name);
   const counted = (name: string) => ({ parameter: knob(name), positions: integerPositions(knob(name)) });
   switch (id) {

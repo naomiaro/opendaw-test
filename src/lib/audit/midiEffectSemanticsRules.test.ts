@@ -221,6 +221,10 @@ describe("velocityRule", () => {
     expect(computeVelocity(velocityDevice({ magnetStrength: 1, magnetPosition: 0.25, randomAmount: 1, mix: 0 }), 4080, 0.6)).toBeCloseTo(0.6, 6);
     expect(computeVelocity(velocityDevice({ offset: 1 }), 4080, 0.6)).toBe(1);
     expect(computeVelocity(velocityDevice({ offset: -1 }), 4080, 0.6)).toBe(0);
+    // A half magnet moves halfway (0.6 → 0.425), and the clamp comes before the mix (clamp(1.6) = 1 blended at 0.5 with
+    // 0.6 is 0.8; blending first would clamp 1.1 to 1).
+    expect(computeVelocity(velocityDevice({ magnetStrength: 0.5, magnetPosition: 0.25 }), 4080, 0.6)).toBeCloseTo(0.425, 6);
+    expect(computeVelocity(velocityDevice({ offset: 1, mix: 0.5 }), 4080, 0.6)).toBeCloseTo(0.8, 6);
     const jittered = velocityDevice({ randomAmount: 0.5 });
     const values = [3840, 4080, 4320, 4560].map((position) => computeVelocity(jittered, position, 0.6));
     expect(new Set(values).size).toBe(4);

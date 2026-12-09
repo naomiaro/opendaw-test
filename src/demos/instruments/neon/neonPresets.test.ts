@@ -86,9 +86,9 @@ describe("NEON_PRESETS", () => {
     }
   });
 
-  it("PD Bass encodes to the pinned wire bytes (golden fixture — SDK codec tripwire)", () => {
-    // Snapshot of the SDK codec's CzSysex.encode(NEON_PRESETS[0].tone) at 0.0.164; the repo's codec must keep it. A change here
-    // means the wire format moved: re-verify .syx interop, then update the fixture.
+  it("PD Bass encodes to the pinned wire bytes (golden fixture — the repo codec keeps the SDK's wire bytes)", () => {
+    // Snapshot of the SDK codec's CzSysex.encode(NEON_PRESETS[0].tone) at 0.0.164; the repo's codec must keep it. A failure here
+    // means the repo codec changed: re-verify .syx interop before touching the fixture.
     const GOLDEN_PD_BASS_BASE64 =
       "8EQAAHAgYAgAAAAAAAAACAAAAAAAAAAAAAAAAAIAAAAAAQAGAAAAAAAAAAIADAICAAcHDwcOCwwNAQ0AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAHBw8HCgwACggIAAAIAAAACAAAAAgAAAAIAAAACAAAAAAADwcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAcHDw8ACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAHBwAMCAgAAAgAAAAIAAAACAAAAAgAAAAIAAAACAAAAAAADwcAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD3";
     const golden = Uint8Array.from(atob(GOLDEN_PD_BASS_BASE64), (c) => c.charCodeAt(0));

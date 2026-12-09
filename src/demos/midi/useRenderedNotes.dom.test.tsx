@@ -242,7 +242,6 @@ describe("useRenderedNotes", () => {
   });
 });
 
-/** The hook reads a project only through `boxAdapters.adapterFor`; the stub answers with the fixture's real SDK adapter. */
 /** The device's own adapter for the device box; every other box (a Zeitgeist's groove) through the fixture's registry. */
 const projectFor = (fixture: MidiEffectFixture): Project =>
   ({
