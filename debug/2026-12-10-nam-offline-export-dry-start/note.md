@@ -1,7 +1,7 @@
 # NeuralAmp passes audio through dry at the start of an offline render
 
 **Status:** measured on SDK 0.1.1 (`@opendaw/studio-sdk@0.1.1`, checkout at `340f7218f`, no change to the files
-below on upstream main as of 2026-12-10). Not filed; draft: [`drafts/TO-REVIEW-openDAW.md`](./drafts/TO-REVIEW-openDAW.md).
+below on upstream main as of 2026-12-10). Filed 2026-12-10 as [openDAW#605](https://github.com/andremichelle/openDAW/issues/605); the posted text: [`drafts/posted-openDAW-605.md`](./drafts/posted-openDAW-605.md).
 
 ## Repro page
 
@@ -61,22 +61,24 @@ Verdict on both loads: BUG PRESENT. No window read "unclear". The control's firs
 into its pass on both loads; its strongest correlation with the reference was 0.705 (lag 8, guitar) and 0.561 (lag 16,
 synthetic). A run of the default page takes about 3 s.
 
-**The public host** (`opendaw-test.pages.dev`, the page as first merged, before the control arm existed; same machine and
-browser, one load per source): the dry stretch is longer when the NAM wasm comes over the network.
+**The public host** (`opendaw-test.pages.dev`, the page as merged with the control, same machine and browser, one load
+per source): the dry stretch is longer when the NAM wasm comes over the network.
 
-| Render | Synthetic source, 6 s | Guitar take, 17.75 s |
+| Render | Guitar take, 17.75 s | Synthetic source, 6 s |
 |---|---|---|
-| `OfflineEngineRenderer.start` | dry throughout | dry 0.0–6.0 s, then processed (both passes) |
-| `step` in one-second chunks | dry throughout | dry 0.0–10.0 s (pass 1), 0.0–9.0 s (pass 2), then processed |
+| `OfflineEngineRenderer.start` | dry 0.0–8.0 s (pass 1), 0.0–6.0 s (pass 2), then processed | dry throughout |
+| `step` in one-second chunks | dry 0.0–8.0 s (pass 1), 0.0–9.0 s (pass 2), then processed | dry throughout |
 | one `step` over the whole length | dry throughout | dry throughout |
+| control | processed throughout (first processed warm-up chunk 10–11 s) | processed throughout (3–4 s) |
 
-The synthetic load read INCONCLUSIVE there (no render reached a processed window), which is why the guitar take is
-now the default and the control arm exists.
+Both read BUG PRESENT. On the page as first merged (no control) the synthetic load read INCONCLUSIVE, no render having
+reached a processed window, and the guitar load read `start` dry 0.0–6.0 s and the one-second chunks 0.0–10.0 / 9.0 s;
+that is why the control exists and the guitar take is the default.
 
 ## Not measured
 
 - Other browsers, other machines, 44.1 kHz.
-- What sets the length of the dry stretch. It was 2.0 s from the dev server and 6–10 s from the public host; the
+- What sets the length of the dry stretch. It was 2.0 s from the dev server and 6–10 s from the public host over three loads; the
   fetch and instantiation were not timed.
 - `renderSection` and stem exports. Read from code: `renderSection` without `tail` runs `#renderFrames`, the
   one-second arm's sequence, and with `tail` runs `render`, the `start` arm's (`core/src/OfflineEngineRenderer.ts:306-308`).
