@@ -9,8 +9,8 @@ below on upstream main as of 2026-12-10). Not filed; draft: [`drafts/TO-REVIEW-o
 `src/lib/audit/namOfflineStart.ts` with tests beside it). A click on Run; offline only, silent, a few seconds for the
 default source. The verdict is on `#verdict[data-verdict]`, each render on `tr[data-arm]` with `data-shape`.
 
-- Source: a 6 s mono synthetic pluck train generated in the page (default), or `?source=guitar` for a recorded
-  guitar take, `public/audio/FastThrashGuitar.wav` (mono, 24-bit, 48 kHz, 17.75 s).
+- Source: a recorded guitar take, `public/audio/FastThrashGuitar.wav` (mono, 24-bit, 48 kHz, 17.75 s; default), or
+  `?source=synth` for a 6 s mono synthetic pluck train generated in the page.
 - `?deadlineMs=<n>` shortens every deadline; at 400 a `start` arm times out and the page reads HUNG while the other
   arms still run (checked once, the control for the failure path).
 - Model: upstream's own test model `packages/studio/core-wasm/test/assets/wavenet.nam`, fetched from GitHub at the
@@ -27,6 +27,10 @@ default source. The verdict is on `#verdict[data-verdict]`, each render on `tr[d
   375 quanta at a time); and `renderOfflineSlice` (`create`, `setPosition`, `play`, `waitForLoading`, one `step` over
   the whole length). Each arm records its row before the next starts; a failed arm reads HUNG or THREW and the rows
   read so far stay in the envelope (`verdictOfCompletedRows`).
+- Control: one renderer steps through the source in one-second chunks (from 0 again at its end) until a chunk reads
+  processed, so the module has landed in its worker, then renders the whole source again from 0. That pass must read
+  processed throughout, or the page reads INCONCLUSIVE: it shows the model runs offline once loaded, however long the
+  load takes.
 - Verdict: BUG PRESENT needs a render that is dry at its start (or throughout) AND processed windows in some render
   on the page, so the model is shown to run offline; FIXED needs every render processed from its first window.
 
@@ -45,17 +49,31 @@ earlier loads on a first version of the page). The guitar take is 17.75 s; its l
 
 | Render | Synthetic source, 6 s | Guitar take, 17.75 s |
 |---|---|---|
-| `OfflineEngineRenderer.start` | dry 0.0–2.0 s, processed after (20 / 40 windows) | dry 0.0–2.0 s, processed after (20 / 156) |
+| control: warmed renderer, from 0 again | processed throughout (0 / 60 windows) | processed throughout (0 / 176) |
+| `OfflineEngineRenderer.start` | dry 0.0–2.0 s, processed after (20 / 40) | dry 0.0–2.0 s, processed after (20 / 156) |
 | `step` in one-second chunks | dry 0.0–2.0 s, processed after (20 / 40) | dry 0.0–2.0 s, processed after (20 / 156) |
 | one `step` over the whole length | dry throughout (60 / 0) | dry throughout (176 / 0) |
 
-Verdict on both loads: BUG PRESENT. No window read "unclear".
+Verdict on both loads: BUG PRESENT. No window read "unclear". The control's warm-up turned processed 3.0 s into its
+first pass on both loads.
+
+**The public host** (`opendaw-test.pages.dev`, the page as first merged, before the control arm; same machine and
+browser, one load per source): the dry stretch is longer when the NAM wasm comes over the network.
+
+| Render | Synthetic source, 6 s | Guitar take, 17.75 s |
+|---|---|---|
+| `OfflineEngineRenderer.start` | dry throughout | dry 0.0–6.0 s, then processed (both passes) |
+| `step` in one-second chunks | dry throughout | dry 0.0–10.0 s (pass 1), 0.0–9.0 s (pass 2), then processed |
+| one `step` over the whole length | dry throughout | dry throughout |
+
+The synthetic load read INCONCLUSIVE there (no render reached a processed window), which is why the guitar take is
+now the default and the control arm exists.
 
 ## Not measured
 
 - Other browsers, other machines, 44.1 kHz.
-- Whether the 2.0 s is constant. It is two of `render`'s one-second yields here; how many yields the load needs
-  depends on the fetch and the instantiation (read from code, not timed).
+- What sets the length of the dry stretch. It was 2.0 s from the dev server and 6–10 s from the public host; the
+  fetch and instantiation were not timed.
 - `renderSection` and stem exports. Read from code: `renderSection` without `tail` runs `#renderFrames`, the
   one-second arm's sequence, and with `tail` runs `render`, the `start` arm's (`core/src/OfflineEngineRenderer.ts:306-308`).
 - A NeuralAmp inside a composite device.

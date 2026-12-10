@@ -35,7 +35,7 @@ import { Theme, Container, Heading, Text, Flex, Card, Button, Code } from "@radi
 const RATE = 48000;
 const BPM = 120;
 const params = new URLSearchParams(location.search);
-const SOURCE = params.get("source") === "guitar" ? "guitar" : "synth";
+const SOURCE = params.get("source") === "synth" ? "synth" : "guitar";
 // A mono 24-bit 48 kHz guitar take, 17.75 s.
 const GUITAR_URL = "/audio/FastThrashGuitar.wav";
 // The upstream test model, at the commit of SDK 0.1.1.
@@ -277,7 +277,57 @@ const App: React.FC = () => {
     // renderOfflineSlice: create, setPosition, play, waitForLoading, one step (deadlines and cleanup inside).
     const renderOneStep = async (): Promise<Float32Array> => (await renderOfflineSlice(project, 0, seconds, RATE)).channels[0];
 
-    const arms: Array<[string, () => Promise<Float32Array>]> = [];
+    // The control: one renderer steps through the source (from 0 again at its end) until a one-second chunk reads
+    // processed, so the NAM module has landed in its worker; then the same renderer renders the whole source again
+    // from 0. That pass must be processed throughout: the model runs offline once loaded, whatever the load takes.
+    const renderWarmed = async (): Promise<Float32Array> => {
+      const copy = project.copy();
+      let renderer: OfflineEngineRenderer | null = null;
+      try {
+        renderer = await withDeadline(OfflineEngineRenderer.create(copy, Option.None, RATE), DEADLINE_MS, "create");
+        const live = renderer;
+        return await withDeadline(
+          (async () => {
+            await live.waitForLoading();
+            live.setPosition(0);
+            await live.play();
+            await live.waitForLoading();
+            let offset = 0;
+            let warmed = false;
+            for (let chunk = 0; chunk < 600 && !warmed; chunk++) {
+              const length = Math.min(RATE, frames - offset);
+              const channels = await live.step(length);
+              const kind = summarize(readWindows(channels[0], bypassed.subarray(offset, offset + length), RATE));
+              warmed = kind.wetWindows > 0;
+              offset += length;
+              if (offset >= frames) {
+                live.setPosition(0);
+                offset = 0;
+              }
+            }
+            if (!warmed) throw new Error("the warm-up never read a processed window");
+            note(`warm-up: processed after ${offset} frames into the pass`);
+            live.setPosition(0);
+            const out = new Float32Array(frames);
+            for (let done = 0; done < frames; done += RATE) {
+              const channels = await live.step(Math.min(RATE, frames - done));
+              out.set(channels[0], done);
+            }
+            return out;
+          })(),
+          DEADLINE_MS,
+          "warmed renderer",
+        );
+      } finally {
+        if (renderer !== null) {
+          try { renderer.stop(); } catch (error) { console.error("renderer.stop() failed: " + String(error)); }
+          try { renderer.terminate(); } catch (error) { console.error("renderer.terminate() failed: " + String(error)); }
+        }
+        copy.terminate();
+      }
+    };
+
+    const arms: Array<[string, () => Promise<Float32Array>]> = [["warmed renderer (control)", renderWarmed]];
     for (const pass of [1, 2]) {
       arms.push([`start, pass ${pass}`, renderStart], [`1 s steps, pass ${pass}`, renderSteps], [`one step, pass ${pass}`, renderOneStep]);
     }
@@ -296,7 +346,11 @@ const App: React.FC = () => {
         note(`${arm} failed: ${String(error)}`);
       }
     }
-    const result = failures.length > 0 ? failureVerdict() : verdictOf(collected.map((row) => row.summary));
+    const control = collected.find((row) => row.arm === "warmed renderer (control)");
+    const result =
+      failures.length > 0 ? failureVerdict()
+        : control?.summary.shape !== "wet-throughout" ? "INCONCLUSIVE"
+          : verdictOf(collected.map((row) => row.summary));
     setVerdict(result);
     publish(result);
     setStage("done");
@@ -322,7 +376,8 @@ const App: React.FC = () => {
             A Tape plays through a NeuralAmp device with a model. Each render is compared, 100 ms window by window,
             with a render of the same project with the device bypassed. "dry" windows equal the bypassed render (the
             device passed through); "processed" windows are at least 20 dB away from it. Source: <Code>{SOURCE}</Code>{" "}
-            (<Code>?source=guitar</Code> for a recorded guitar take). Silent; offline only.
+            (<Code>?source=synth</Code> for 6 s of synthetic plucks). The control renders the source again on a renderer whose
+            model has loaded; it must read processed throughout. Silent; offline only.
           </Text>
           <Text size="2">{status}</Text>
           <div id="audit-state" data-audit-state={stage} />
