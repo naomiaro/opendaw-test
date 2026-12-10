@@ -16,6 +16,7 @@ import { renderOfflineSlice } from "@/lib/offlineScan";
 import { withDeadline } from "@/lib/deadline";
 import {
   readWindows,
+  strongestCorrelation,
   summarize,
   verdictOf,
   type RenderSummary,
@@ -35,7 +36,7 @@ import { Theme, Container, Heading, Text, Flex, Card, Button, Code } from "@radi
 const RATE = 48000;
 const BPM = 120;
 const params = new URLSearchParams(location.search);
-const SOURCE = params.get("source") === "guitar" ? "guitar" : "synth";
+const SOURCE = params.get("source") === "synth" ? "synth" : "guitar";
 // A mono 24-bit 48 kHz guitar take, 17.75 s.
 const GUITAR_URL = "/audio/FastThrashGuitar.wav";
 // The upstream test model, at the commit of SDK 0.1.1.
@@ -44,6 +45,13 @@ const MODEL_URL =
 const SYNTH_SECONDS = 6;
 // `?deadlineMs=` shortens every deadline, to check that a timeout reads HUNG.
 const DEADLINE_MS = Number(params.get("deadlineMs") ?? 60_000);
+/** How long the control's warm-up may step before the page gives up on it (INCONCLUSIVE, not HUNG). */
+const WARM_UP_BUDGET_MS = 60_000;
+const CONTROL_ARM = "warmed renderer (control)";
+
+/** A control that does not hold: the page cannot judge, which is not an SDK failure. */
+class ControlProblem extends Error {}
+
 
 /** Plucked sawtooth notes every half second, mono, peaks near -6 dBFS. */
 function synthSource(context: AudioContext): AudioBuffer {
@@ -181,7 +189,7 @@ const App: React.FC = () => {
     const failures: string[] = [];
     // withDeadline rejects with "<label> timed out after <n>s".
     const failureVerdict = (): "HUNG" | "THREW" => (failures.some((failure) => failure.includes("timed out")) ? "HUNG" : "THREW");
-    const publish = (finalVerdict: string) =>
+    const publish = (finalVerdict: string, controlProblem: string | null = null) =>
       setEnvelope(
         JSON.stringify(
           {
@@ -193,6 +201,7 @@ const App: React.FC = () => {
             verdict: finalVerdict,
             verdictOfCompletedRows: verdictOf(collected.map((row) => row.summary)),
             failures,
+            controlProblem,
             rows: collected.map((row) => ({ arm: row.arm, frames: row.frames, ...row.summary })),
           },
           null,
@@ -277,10 +286,76 @@ const App: React.FC = () => {
     // renderOfflineSlice: create, setPosition, play, waitForLoading, one step (deadlines and cleanup inside).
     const renderOneStep = async (): Promise<Float32Array> => (await renderOfflineSlice(project, 0, seconds, RATE)).channels[0];
 
+    // The control: one renderer steps through the source (from 0 again at its end) until a one-second chunk reads
+    // processed, so the NAM module has landed in its worker; then the same renderer renders the whole source again
+    // from 0. That pass must be processed throughout: the model runs offline once loaded, whatever the load takes.
+    const renderWarmed = async (): Promise<Float32Array> => {
+      const copy = project.copy();
+      let renderer: OfflineEngineRenderer | null = null;
+      try {
+        renderer = await withDeadline(OfflineEngineRenderer.create(copy, Option.None, RATE), DEADLINE_MS, "create");
+        const live = renderer;
+        await withDeadline(
+          (async () => {
+            await live.waitForLoading();
+            live.setPosition(0);
+            await live.play();
+            await live.waitForLoading();
+          })(),
+          DEADLINE_MS,
+          "warmed renderer: loading",
+        );
+        // The warm-up has a budget of its own: a model that never loads is a measurement problem, not a hang.
+        const warmUpStart = performance.now();
+        let offset = 0;
+        let warmed = false;
+        while (!warmed) {
+          if (performance.now() - warmUpStart > WARM_UP_BUDGET_MS) {
+            throw new ControlProblem(`the warm-up read no processed window in ${WARM_UP_BUDGET_MS / 1000} s`);
+          }
+          const length = Math.min(RATE, frames - offset);
+          const channels = await withDeadline(live.step(length), DEADLINE_MS, "warmed renderer: warm-up step");
+          warmed = summarize(readWindows(channels[0], bypassed.subarray(offset, offset + length), RATE)).wetWindows > 0;
+          if (warmed) {
+            note(`warm-up: first processed chunk ${(offset / RATE).toFixed(2)}-${((offset + length) / RATE).toFixed(2)} s of the pass, ` +
+              `${((performance.now() - warmUpStart) / 1000).toFixed(1)} s after the warm-up began`);
+          }
+          offset += length;
+          if (offset >= frames) {
+            live.setPosition(0);
+            offset = 0;
+          }
+        }
+        live.setPosition(0);
+        const out = new Float32Array(frames);
+        for (let done = 0; done < frames; done += RATE) {
+          const channels = await withDeadline(live.step(Math.min(RATE, frames - done)), DEADLINE_MS, "warmed renderer: pass");
+          out.set(channels[0], done);
+        }
+        // A dry signal off by some frames would also read far from the reference. Processed output does not
+        // correlate with the dry input; a shifted copy of it does.
+        const shift = strongestCorrelation(out, bypassed, 256, 2 * RATE);
+        note(`control: strongest correlation with the reference ${shift.correlation.toFixed(3)} at lag ${shift.lag}`);
+        if (Math.abs(shift.correlation) >= 0.99) {
+          throw new ControlProblem(`the control pass is the reference shifted by ${shift.lag} frames, not processed`);
+        }
+        return out;
+      } finally {
+        if (renderer !== null) {
+          try { renderer.stop(); } catch (error) { console.error("renderer.stop() failed: " + String(error)); }
+          try { renderer.terminate(); } catch (error) { console.error("renderer.terminate() failed: " + String(error)); }
+        }
+        copy.terminate();
+      }
+    };
+
     const arms: Array<[string, () => Promise<Float32Array>]> = [];
     for (const pass of [1, 2]) {
       arms.push([`start, pass ${pass}`, renderStart], [`1 s steps, pass ${pass}`, renderSteps], [`one step, pass ${pass}`, renderOneStep]);
     }
+    // Last, so its warm-up cannot shorten the dry stretch of the renders it is compared with.
+    arms.push([CONTROL_ARM, renderWarmed]);
+    let controlProblem: string | null = null;
     // Each arm settles its row before the next starts: a later failure keeps the rows already read.
     for (const [arm, render] of arms) {
       note(arm);
@@ -292,13 +367,23 @@ const App: React.FC = () => {
         note(`${arm}: ${summary.shape}, first processed window at ${summary.firstWetSec ?? "none"} s`);
       } catch (error) {
         console.error(arm + " failed: " + String(error));
-        failures.push(`${arm}: ${String(error)}`);
         note(`${arm} failed: ${String(error)}`);
+        if (error instanceof ControlProblem) controlProblem = error.message;
+        else failures.push(`${arm}: ${String(error)}`);
       }
     }
-    const result = failures.length > 0 ? failureVerdict() : verdictOf(collected.map((row) => row.summary));
+    const control = collected.find((row) => row.arm === CONTROL_ARM);
+    if (controlProblem === null && control?.summary.shape !== "wet-throughout") {
+      controlProblem = `the control pass read ${control?.summary.shape ?? "nothing"}, not processed throughout`;
+    }
+    if (controlProblem !== null) note("control: " + controlProblem);
+    // A failed render is HUNG or THREW; a control that does not hold leaves the page unable to judge.
+    const result =
+      failures.length > 0 ? failureVerdict()
+        : controlProblem !== null ? "INCONCLUSIVE"
+          : verdictOf(collected.map((row) => row.summary));
     setVerdict(result);
-    publish(result);
+    publish(result, controlProblem);
     setStage("done");
   }, []);
 
@@ -322,7 +407,8 @@ const App: React.FC = () => {
             A Tape plays through a NeuralAmp device with a model. Each render is compared, 100 ms window by window,
             with a render of the same project with the device bypassed. "dry" windows equal the bypassed render (the
             device passed through); "processed" windows are at least 20 dB away from it. Source: <Code>{SOURCE}</Code>{" "}
-            (<Code>?source=guitar</Code> for a recorded guitar take). Silent; offline only.
+            (<Code>?source=synth</Code> for 6 s of synthetic plucks). The control renders the source again on a renderer whose
+            model has loaded; it must read processed throughout. Silent; offline only.
           </Text>
           <Text size="2">{status}</Text>
           <div id="audit-state" data-audit-state={stage} />

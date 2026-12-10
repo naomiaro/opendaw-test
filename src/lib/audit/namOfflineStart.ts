@@ -104,3 +104,24 @@ export function verdictOf(summaries: RenderSummary[]): Verdict {
   if (anyDryStart && anyProcessed && !anyUnreadable) return "BUG PRESENT";
   return "INCONCLUSIVE";
 }
+
+/** The normalized correlation of `a` with `b` shifted by up to `maxLag` frames, the strongest found, over `span` frames. */
+export function strongestCorrelation(a: Float32Array, b: Float32Array, maxLag: number, span: number): { lag: number; correlation: number } {
+  let best = { lag: 0, correlation: 0 };
+  const end = Math.min(span, a.length - maxLag, b.length - maxLag);
+  for (let lag = -maxLag; lag <= maxLag; lag++) {
+    let ab = 0;
+    let aa = 0;
+    let bb = 0;
+    for (let index = maxLag; index < end; index++) {
+      const x = a[index];
+      const y = b[index - lag];
+      ab += x * y;
+      aa += x * x;
+      bb += y * y;
+    }
+    const correlation = aa > 0 && bb > 0 ? ab / Math.sqrt(aa * bb) : 0;
+    if (Math.abs(correlation) > Math.abs(best.correlation)) best = { lag, correlation };
+  }
+  return best;
+}
