@@ -401,6 +401,7 @@ const App: React.FC = () => {
                 kind: "note",
                 href: "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-10-nam-offline-export-dry-start/note.md",
               },
+              { label: "Upstream: openDAW#605", href: "https://github.com/andremichelle/openDAW/issues/605", kind: "note" },
             ]}
           />
           <Text size="2" color="gray">
