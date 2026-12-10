@@ -16,6 +16,7 @@ import { renderOfflineSlice } from "@/lib/offlineScan";
 import { withDeadline } from "@/lib/deadline";
 import {
   readWindows,
+  strongestCorrelation,
   summarize,
   verdictOf,
   type RenderSummary,
@@ -44,6 +45,13 @@ const MODEL_URL =
 const SYNTH_SECONDS = 6;
 // `?deadlineMs=` shortens every deadline, to check that a timeout reads HUNG.
 const DEADLINE_MS = Number(params.get("deadlineMs") ?? 60_000);
+/** How long the control's warm-up may step before the page gives up on it (INCONCLUSIVE, not HUNG). */
+const WARM_UP_BUDGET_MS = 60_000;
+const CONTROL_ARM = "warmed renderer (control)";
+
+/** A control that does not hold: the page cannot judge, which is not an SDK failure. */
+class ControlProblem extends Error {}
+
 
 /** Plucked sawtooth notes every half second, mono, peaks near -6 dBFS. */
 function synthSource(context: AudioContext): AudioBuffer {
@@ -181,7 +189,7 @@ const App: React.FC = () => {
     const failures: string[] = [];
     // withDeadline rejects with "<label> timed out after <n>s".
     const failureVerdict = (): "HUNG" | "THREW" => (failures.some((failure) => failure.includes("timed out")) ? "HUNG" : "THREW");
-    const publish = (finalVerdict: string) =>
+    const publish = (finalVerdict: string, controlProblem: string | null = null) =>
       setEnvelope(
         JSON.stringify(
           {
@@ -193,6 +201,7 @@ const App: React.FC = () => {
             verdict: finalVerdict,
             verdictOfCompletedRows: verdictOf(collected.map((row) => row.summary)),
             failures,
+            controlProblem,
             rows: collected.map((row) => ({ arm: row.arm, frames: row.frames, ...row.summary })),
           },
           null,
@@ -286,38 +295,51 @@ const App: React.FC = () => {
       try {
         renderer = await withDeadline(OfflineEngineRenderer.create(copy, Option.None, RATE), DEADLINE_MS, "create");
         const live = renderer;
-        return await withDeadline(
+        await withDeadline(
           (async () => {
             await live.waitForLoading();
             live.setPosition(0);
             await live.play();
             await live.waitForLoading();
-            let offset = 0;
-            let warmed = false;
-            for (let chunk = 0; chunk < 600 && !warmed; chunk++) {
-              const length = Math.min(RATE, frames - offset);
-              const channels = await live.step(length);
-              const kind = summarize(readWindows(channels[0], bypassed.subarray(offset, offset + length), RATE));
-              warmed = kind.wetWindows > 0;
-              offset += length;
-              if (offset >= frames) {
-                live.setPosition(0);
-                offset = 0;
-              }
-            }
-            if (!warmed) throw new Error("the warm-up never read a processed window");
-            note(`warm-up: processed after ${offset} frames into the pass`);
-            live.setPosition(0);
-            const out = new Float32Array(frames);
-            for (let done = 0; done < frames; done += RATE) {
-              const channels = await live.step(Math.min(RATE, frames - done));
-              out.set(channels[0], done);
-            }
-            return out;
           })(),
           DEADLINE_MS,
-          "warmed renderer",
+          "warmed renderer: loading",
         );
+        // The warm-up has a budget of its own: a model that never loads is a measurement problem, not a hang.
+        const warmUpStart = performance.now();
+        let offset = 0;
+        let warmed = false;
+        while (!warmed) {
+          if (performance.now() - warmUpStart > WARM_UP_BUDGET_MS) {
+            throw new ControlProblem(`the warm-up read no processed window in ${WARM_UP_BUDGET_MS / 1000} s`);
+          }
+          const length = Math.min(RATE, frames - offset);
+          const channels = await withDeadline(live.step(length), DEADLINE_MS, "warmed renderer: warm-up step");
+          warmed = summarize(readWindows(channels[0], bypassed.subarray(offset, offset + length), RATE)).wetWindows > 0;
+          if (warmed) {
+            note(`warm-up: first processed chunk ${(offset / RATE).toFixed(2)}-${((offset + length) / RATE).toFixed(2)} s of the pass, ` +
+              `${((performance.now() - warmUpStart) / 1000).toFixed(1)} s after the warm-up began`);
+          }
+          offset += length;
+          if (offset >= frames) {
+            live.setPosition(0);
+            offset = 0;
+          }
+        }
+        live.setPosition(0);
+        const out = new Float32Array(frames);
+        for (let done = 0; done < frames; done += RATE) {
+          const channels = await withDeadline(live.step(Math.min(RATE, frames - done)), DEADLINE_MS, "warmed renderer: pass");
+          out.set(channels[0], done);
+        }
+        // A dry signal off by some frames would also read far from the reference. Processed output does not
+        // correlate with the dry input; a shifted copy of it does.
+        const shift = strongestCorrelation(out, bypassed, 256, 2 * RATE);
+        note(`control: strongest correlation with the reference ${shift.correlation.toFixed(3)} at lag ${shift.lag}`);
+        if (Math.abs(shift.correlation) >= 0.99) {
+          throw new ControlProblem(`the control pass is the reference shifted by ${shift.lag} frames, not processed`);
+        }
+        return out;
       } finally {
         if (renderer !== null) {
           try { renderer.stop(); } catch (error) { console.error("renderer.stop() failed: " + String(error)); }
@@ -327,10 +349,13 @@ const App: React.FC = () => {
       }
     };
 
-    const arms: Array<[string, () => Promise<Float32Array>]> = [["warmed renderer (control)", renderWarmed]];
+    const arms: Array<[string, () => Promise<Float32Array>]> = [];
     for (const pass of [1, 2]) {
       arms.push([`start, pass ${pass}`, renderStart], [`1 s steps, pass ${pass}`, renderSteps], [`one step, pass ${pass}`, renderOneStep]);
     }
+    // Last, so its warm-up cannot shorten the dry stretch of the renders it is compared with.
+    arms.push([CONTROL_ARM, renderWarmed]);
+    let controlProblem: string | null = null;
     // Each arm settles its row before the next starts: a later failure keeps the rows already read.
     for (const [arm, render] of arms) {
       note(arm);
@@ -342,17 +367,23 @@ const App: React.FC = () => {
         note(`${arm}: ${summary.shape}, first processed window at ${summary.firstWetSec ?? "none"} s`);
       } catch (error) {
         console.error(arm + " failed: " + String(error));
-        failures.push(`${arm}: ${String(error)}`);
         note(`${arm} failed: ${String(error)}`);
+        if (error instanceof ControlProblem) controlProblem = error.message;
+        else failures.push(`${arm}: ${String(error)}`);
       }
     }
-    const control = collected.find((row) => row.arm === "warmed renderer (control)");
+    const control = collected.find((row) => row.arm === CONTROL_ARM);
+    if (controlProblem === null && control?.summary.shape !== "wet-throughout") {
+      controlProblem = `the control pass read ${control?.summary.shape ?? "nothing"}, not processed throughout`;
+    }
+    if (controlProblem !== null) note("control: " + controlProblem);
+    // A failed render is HUNG or THREW; a control that does not hold leaves the page unable to judge.
     const result =
       failures.length > 0 ? failureVerdict()
-        : control?.summary.shape !== "wet-throughout" ? "INCONCLUSIVE"
+        : controlProblem !== null ? "INCONCLUSIVE"
           : verdictOf(collected.map((row) => row.summary));
     setVerdict(result);
-    publish(result);
+    publish(result, controlProblem);
     setStage("done");
   }, []);
 

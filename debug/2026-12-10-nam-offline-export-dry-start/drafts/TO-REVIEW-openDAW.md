@@ -8,7 +8,7 @@ On SDK 0.1.1, a NeuralAmp device with a model passes its input through unchanged
 `OfflineEngineRenderer.start` comes out dry for its first seconds (2 s with the page served locally, 6 s from a
 public host) and processed after; a render taken in one `step` comes out dry from start to end.
 
-**Measured** (Chrome 158, macOS, 48 kHz; every render twice per page load, the same both times except the public host's one-second chunks, 10.0 then 9.0 s). One Tape plays a
+**Measured** (Chrome 158, macOS, 48 kHz; every render except the control twice per page load, the same both times except the public host's one-second chunks, 10.0 then 9.0 s). One Tape plays a
 source through a NeuralAmp with `wavenet.nam` from `packages/studio/core-wasm/test/assets/`, mix 1, master Maximizer
 removed. Each render is compared in 100 ms windows with the same project rendered with the device disabled: "dry"
 windows equal it (they read bit-identical), "processed" windows are at least 20 dB away from it.
@@ -23,7 +23,7 @@ windows equal it (they read bit-identical), "processed" windows are at least 20 
 The control shows the model runs offline once its module is in the worker; only the start of each render, before the
 load lands, passes through.
 
-Repro page: https://opendaw-test.pages.dev/nam-offline-export-debug-demo (click Run, a few seconds, silent; the verdict
+Repro page: https://opendaw-test.pages.dev/nam-offline-export-debug-demo (click Run, about 3 s, silent; the verdict
 is on `#verdict[data-verdict]`; `?source=synth` for the synthetic column). Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-10-nam-offline-export-dry-start/note.md
 
 **Cause, as read in `packages/studio/core-wasm/src/` at 0.1.1** (not instrumented):
