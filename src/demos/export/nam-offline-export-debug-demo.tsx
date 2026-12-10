@@ -29,20 +29,21 @@ import { Theme, Container, Heading, Text, Flex, Card, Button, Code } from "@radi
 // One Tape plays a source through a NeuralAmp device with a model. Each render of it is compared, 100 ms window
 // by window, with a render of the same project with the device bypassed: a window equal to the bypassed render
 // is one the device passed through, a window far from it one the model processed. Three render shapes, each
-// twice: `OfflineEngineRenderer.start` (the SDK's export), `create` + `play` + `step` in one-second chunks, and
-// `create` + `play` + one `step` over the whole length.
+// twice: `OfflineEngineRenderer.start` (the SDK's export), `#renderFrames`' sequence then `step` in one-second
+// chunks, and `renderOfflineSlice` (one `step` over the whole length).
 
 const RATE = 48000;
 const BPM = 120;
 const params = new URLSearchParams(location.search);
 const SOURCE = params.get("source") === "guitar" ? "guitar" : "synth";
-// Dev server only: the file is not in the repository.
-const GUITAR_URL = "/debug/ui_public_inputs_Fast%20Thrash%20-%20Guitar.wav";
+// A mono 24-bit 48 kHz guitar take, 17.75 s.
+const GUITAR_URL = "/audio/FastThrashGuitar.wav";
 // The upstream test model, at the commit of SDK 0.1.1.
 const MODEL_URL =
   "https://raw.githubusercontent.com/andremichelle/openDAW/340f7218f86ee3b0f48bae63dc0200e4fcc00ffd/packages/studio/core-wasm/test/assets/wavenet.nam";
 const SYNTH_SECONDS = 6;
-const DEADLINE_MS = 60_000;
+// `?deadlineMs=` shortens every deadline, to check that a timeout reads HUNG.
+const DEADLINE_MS = Number(params.get("deadlineMs") ?? 60_000);
 
 /** Plucked sawtooth notes every half second, mono, peaks near -6 dBFS. */
 function synthSource(context: AudioContext): AudioBuffer {
@@ -108,7 +109,7 @@ const App: React.FC = () => {
         const buffer = await withDeadline(loadSource(audioContext), DEADLINE_MS, "source");
         const modelResponse = await withDeadline(fetch(MODEL_URL), DEADLINE_MS, "model fetch");
         if (!modelResponse.ok) throw new Error(`model fetch: ${modelResponse.status}`);
-        const modelJson = await modelResponse.text();
+        const modelJson = await withDeadline(modelResponse.text(), DEADLINE_MS, "model body");
         if (!modelJson.startsWith("{")) throw new Error("the model is not JSON");
         durationRef.current = buffer.duration;
 
@@ -177,72 +178,10 @@ const App: React.FC = () => {
     const seconds = durationRef.current;
     const frames = Math.ceil(seconds * RATE);
     const collected: Row[] = [];
-    try {
-      note("bypassed reference: device disabled on a copy, one step");
-      const deviceUuid = device.address.uuid;
-      const bypassed = (
-        await renderOfflineSlice(project, 0, seconds, RATE, {
-          mutateCopy: (copy) =>
-            copy.editing.modify(() => {
-              const box = copy.boxGraph.findBox(deviceUuid).unwrap("the device in the copy") as EffectDeviceSchemaBox;
-              box.enabled.setValue(false);
-            }),
-        })
-      ).channels[0];
-
-      const add = (arm: string, left: Float32Array) => {
-        const summary = summarize(readWindows(left, bypassed, RATE));
-        const row = { arm, summary, frames: left.length };
-        collected.push(row);
-        setRows([...collected]);
-        note(`${arm}: ${summary.shape}, first processed window at ${summary.firstWetSec ?? "none"} s`);
-      };
-
-      for (const pass of [1, 2]) {
-        note(`start (export), pass ${pass}`);
-        const exportCopy = project.copy();
-        const exported = await withDeadline(
-          OfflineEngineRenderer.start(exportCopy, Option.None, new DefaultObservableValue(0), undefined, RATE),
-          DEADLINE_MS,
-          "OfflineEngineRenderer.start",
-        ).finally(() => exportCopy.terminate());
-        add(`start, pass ${pass}`, exported.frames[0]);
-
-        note(`one-second steps, pass ${pass}`);
-        const chunked = await withDeadline(
-          (async () => {
-            const copy = project.copy();
-            try {
-              const renderer = await OfflineEngineRenderer.create(copy, Option.None, RATE);
-              try {
-                await renderer.waitForLoading();
-                renderer.setPosition(0);
-                await renderer.play();
-                const out = new Float32Array(frames);
-                for (let done = 0; done < frames; done += RATE) {
-                  const channels = await renderer.step(Math.min(RATE, frames - done));
-                  out.set(channels[0], done);
-                }
-                return out;
-              } finally {
-                renderer.stop();
-                renderer.terminate();
-              }
-            } finally {
-              copy.terminate();
-            }
-          })(),
-          DEADLINE_MS,
-          "one-second steps",
-        );
-        add(`1 s steps, pass ${pass}`, chunked);
-
-        note(`one step, pass ${pass}`);
-        const single = (await renderOfflineSlice(project, 0, seconds, RATE)).channels[0];
-        add(`one step, pass ${pass}`, single);
-      }
-      const result = verdictOf(collected.map((row) => row.summary));
-      setVerdict(result);
+    const failures: string[] = [];
+    // withDeadline rejects with "<label> timed out after <n>s".
+    const failureVerdict = (): "HUNG" | "THREW" => (failures.some((failure) => failure.includes("timed out")) ? "HUNG" : "THREW");
+    const publish = (finalVerdict: string) =>
       setEnvelope(
         JSON.stringify(
           {
@@ -251,20 +190,116 @@ const App: React.FC = () => {
             seconds,
             rate: RATE,
             userAgent: navigator.userAgent,
-            verdict: result,
+            verdict: finalVerdict,
+            verdictOfCompletedRows: verdictOf(collected.map((row) => row.summary)),
+            failures,
             rows: collected.map((row) => ({ arm: row.arm, frames: row.frames, ...row.summary })),
           },
           null,
           2,
         ),
       );
-      setStage("done");
+
+    note("bypassed reference: device disabled on a copy, one step");
+    const deviceUuid = device.address.uuid;
+    let bypassed: Float32Array;
+    try {
+      bypassed = (
+        await renderOfflineSlice(project, 0, seconds, RATE, {
+          mutateCopy: (copy) =>
+            copy.editing.modify(() => {
+              const box = copy.boxGraph.findBox(deviceUuid).unwrap("the device in the copy") as EffectDeviceSchemaBox;
+              box.enabled.setValue(false);
+            }),
+        })
+      ).channels[0];
     } catch (error) {
-      console.error("run failed: " + String(error));
+      failures.push("reference: " + String(error));
       note("failed: " + String(error));
-      setVerdict(String(error).includes("deadline") ? "HUNG" : "THREW");
+      const result = failureVerdict();
+      setVerdict(result);
+      publish(result);
       setStage("done");
+      return;
     }
+
+    // `start` on a copy (it refuses the live project), aborted and the copy dropped when its deadline passes.
+    const renderStart = async (): Promise<Float32Array> => {
+      const copy = project.copy();
+      const abort = new AbortController();
+      try {
+        const audio = await withDeadline(
+          OfflineEngineRenderer.start(copy, Option.None, new DefaultObservableValue(0), abort.signal, RATE),
+          DEADLINE_MS,
+          "OfflineEngineRenderer.start",
+        );
+        return audio.frames[0];
+      } catch (error) {
+        abort.abort();
+        throw error;
+      } finally {
+        copy.terminate();
+      }
+    };
+
+    // The sequence `#renderFrames` runs (waitForLoading, setPosition, play, waitForLoading), then one-second steps.
+    const renderSteps = async (): Promise<Float32Array> => {
+      const copy = project.copy();
+      let renderer: OfflineEngineRenderer | null = null;
+      try {
+        renderer = await withDeadline(OfflineEngineRenderer.create(copy, Option.None, RATE), DEADLINE_MS, "create");
+        const live = renderer;
+        return await withDeadline(
+          (async () => {
+            await live.waitForLoading();
+            live.setPosition(0);
+            await live.play();
+            await live.waitForLoading();
+            const out = new Float32Array(frames);
+            for (let done = 0; done < frames; done += RATE) {
+              const channels = await live.step(Math.min(RATE, frames - done));
+              out.set(channels[0], done);
+            }
+            return out;
+          })(),
+          DEADLINE_MS,
+          "one-second steps",
+        );
+      } finally {
+        if (renderer !== null) {
+          try { renderer.stop(); } catch (error) { console.error("renderer.stop() failed: " + String(error)); }
+          try { renderer.terminate(); } catch (error) { console.error("renderer.terminate() failed: " + String(error)); }
+        }
+        copy.terminate();
+      }
+    };
+
+    // renderOfflineSlice: create, setPosition, play, waitForLoading, one step (deadlines and cleanup inside).
+    const renderOneStep = async (): Promise<Float32Array> => (await renderOfflineSlice(project, 0, seconds, RATE)).channels[0];
+
+    const arms: Array<[string, () => Promise<Float32Array>]> = [];
+    for (const pass of [1, 2]) {
+      arms.push([`start, pass ${pass}`, renderStart], [`1 s steps, pass ${pass}`, renderSteps], [`one step, pass ${pass}`, renderOneStep]);
+    }
+    // Each arm settles its row before the next starts: a later failure keeps the rows already read.
+    for (const [arm, render] of arms) {
+      note(arm);
+      try {
+        const left = await render();
+        const summary = summarize(readWindows(left, bypassed, RATE));
+        collected.push({ arm, summary, frames: left.length });
+        setRows([...collected]);
+        note(`${arm}: ${summary.shape}, first processed window at ${summary.firstWetSec ?? "none"} s`);
+      } catch (error) {
+        console.error(arm + " failed: " + String(error));
+        failures.push(`${arm}: ${String(error)}`);
+        note(`${arm} failed: ${String(error)}`);
+      }
+    }
+    const result = failures.length > 0 ? failureVerdict() : verdictOf(collected.map((row) => row.summary));
+    setVerdict(result);
+    publish(result);
+    setStage("done");
   }, []);
 
   return (
@@ -287,7 +322,7 @@ const App: React.FC = () => {
             A Tape plays through a NeuralAmp device with a model. Each render is compared, 100 ms window by window,
             with a render of the same project with the device bypassed. "dry" windows equal the bypassed render (the
             device passed through); "processed" windows are at least 20 dB away from it. Source: <Code>{SOURCE}</Code>{" "}
-            (<Code>?source=guitar</Code> on the dev server for a local file). Silent; offline only.
+            (<Code>?source=guitar</Code> for a recorded guitar take). Silent; offline only.
           </Text>
           <Text size="2">{status}</Text>
           <div id="audit-state" data-audit-state={stage} />

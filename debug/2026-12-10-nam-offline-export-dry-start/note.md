@@ -9,8 +9,10 @@ below on upstream main as of 2026-12-10). Not filed; draft: [`drafts/TO-REVIEW-o
 `src/lib/audit/namOfflineStart.ts` with tests beside it). A click on Run; offline only, silent, a few seconds for the
 default source. The verdict is on `#verdict[data-verdict]`, each render on `tr[data-arm]` with `data-shape`.
 
-- Source: a 6 s mono synthetic pluck train generated in the page (default), or `?source=guitar` on the dev server
-  for a local 17.7 s guitar take that is not in the repository.
+- Source: a 6 s mono synthetic pluck train generated in the page (default), or `?source=guitar` for a recorded
+  guitar take, `public/audio/FastThrashGuitar.wav` (mono, 24-bit, 48 kHz, 17.75 s).
+- `?deadlineMs=<n>` shortens every deadline; at 400 a `start` arm times out and the page reads HUNG while the other
+  arms still run (checked once, the control for the failure path).
 - Model: upstream's own test model `packages/studio/core-wasm/test/assets/wavenet.nam`, fetched from GitHub at the
   commit of SDK 0.1.1.
 - One Tape, one region, a NeuralAmp device (`EffectFactories.AudioNamed.NeuralAmp`) with a `NeuralAmpModelBox`
@@ -19,10 +21,12 @@ default source. The verdict is on `#verdict[data-verdict]`, each render on `tr[d
 - Each render is read in 100 ms windows against the reference. A window is "dry" when the difference is at or
   below −80 dB of the reference (in practice the windows read bit-identical), "processed" at or above −20 dB,
   "unclear" between; windows under −50 dBFS in the reference are not read.
-- Three render shapes, each twice, each with a fresh renderer:
-  `OfflineEngineRenderer.start` on a `project.copy()` (the SDK's export), `create` + `waitForLoading` + `play` +
-  `step` in one-second chunks (the shape `#renderFrames` uses, 375 quanta at a time), and `create` + `play` + `waitForLoading` +
-  one `step` over the whole length.
+- Three render shapes, each twice, each with a fresh renderer and a deadline:
+  `OfflineEngineRenderer.start` on a `project.copy()` (the SDK's export); `create`, then `#renderFrames`' sequence
+  (`waitForLoading`, `setPosition`, `play`, `waitForLoading`) and `step` in one-second chunks (`#renderFrames` takes
+  375 quanta at a time); and `renderOfflineSlice` (`create`, `setPosition`, `play`, `waitForLoading`, one `step` over
+  the whole length). Each arm records its row before the next starts; a failed arm reads HUNG or THREW and the rows
+  read so far stay in the envelope (`verdictOfCompletedRows`).
 - Verdict: BUG PRESENT needs a render that is dry at its start (or throughout) AND processed windows in some render
   on the page, so the model is shown to run offline; FIXED needs every render processed from its first window.
 
@@ -35,10 +39,11 @@ taken in one `step` comes out dry from start to end.
 
 ## Measured
 
-Chrome 158 (Playwright), macOS 15 (Darwin 24.6), page and renders at 48 kHz, 2026-12-10. Two page loads, one per
-source; every render below ran twice per load with the same result.
+Chrome 158 (Playwright), macOS 15 (Darwin 24.6), page and renders at 48 kHz, 2026-12-10, on the page as merged.
+Two page loads, one per source; every render below ran twice per load with the same result (the same figures as two
+earlier loads on a first version of the page). The guitar take is 17.75 s; its last read window starts at 17.5 s.
 
-| Render | Synthetic source, 6 s | Guitar take, 17.6 s |
+| Render | Synthetic source, 6 s | Guitar take, 17.75 s |
 |---|---|---|
 | `OfflineEngineRenderer.start` | dry 0.0–2.0 s, processed after (20 / 40 windows) | dry 0.0–2.0 s, processed after (20 / 156) |
 | `step` in one-second chunks | dry 0.0–2.0 s, processed after (20 / 40) | dry 0.0–2.0 s, processed after (20 / 156) |
@@ -51,7 +56,8 @@ Verdict on both loads: BUG PRESENT. No window read "unclear".
 - Other browsers, other machines, 44.1 kHz.
 - Whether the 2.0 s is constant. It is two of `render`'s one-second yields here; how many yields the load needs
   depends on the fetch and the instantiation (read from code, not timed).
-- `renderSection` and stem exports (they go through the same worker `step` / `render`, read from code).
+- `renderSection` and stem exports. Read from code: `renderSection` without `tail` runs `#renderFrames`, the
+  one-second arm's sequence, and with `tail` runs `render`, the `start` arm's (`core/src/OfflineEngineRenderer.ts:306-308`).
 - A NeuralAmp inside a composite device.
 - The live engine: upstream's test comment says the worklet passes through until the module is ready too
   (`test/neural-amp-device.test.ts:96-97`). Not looked at here.
@@ -71,6 +77,8 @@ Verdict on both loads: BUG PRESENT. No window read "unclear".
   cannot land: a render in one `step` is dry throughout.
 - `offline-worker.ts:480-482` — `render` (behind `start`) yields once per second of output; the load lands at one of
   those yields, which is where the output turns processed.
+- Each `step` is a message round trip to the worker, so in the one-second arm the load lands between two `step`
+  calls, never inside one.
 
 ## After a fix
 

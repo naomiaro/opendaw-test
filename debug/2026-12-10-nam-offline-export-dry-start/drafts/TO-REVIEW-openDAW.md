@@ -13,14 +13,14 @@ source through a NeuralAmp with `wavenet.nam` from `packages/studio/core-wasm/te
 removed. Each render is compared in 100 ms windows with the same project rendered with the device disabled: "dry"
 windows equal it (they read bit-identical), "processed" windows are at least 20 dB away from it.
 
-| Render | Synthetic plucks, 6 s | Guitar take, 17.6 s |
+| Render | Synthetic plucks, 6 s | Guitar take, 17.75 s |
 |---|---|---|
 | `OfflineEngineRenderer.start` on a `project.copy()` | dry 0.0–2.0 s, then processed | dry 0.0–2.0 s, then processed |
-| `create`, `waitForLoading`, `play`, `step` in one-second chunks | dry 0.0–2.0 s, then processed | dry 0.0–2.0 s, then processed |
-| `create`, `play`, `waitForLoading`, one `step` over the whole length | dry throughout | dry throughout |
+| `create`, `waitForLoading`, `setPosition`, `play`, `waitForLoading`, `step` in one-second chunks | dry 0.0–2.0 s, then processed | dry 0.0–2.0 s, then processed |
+| `create`, `setPosition`, `play`, `waitForLoading`, one `step` over the whole length | dry throughout | dry throughout |
 
 Repro page: https://opendaw-test.pages.dev/nam-offline-export-debug-demo (click Run, a few seconds, silent; the verdict
-is on `#verdict[data-verdict]`). Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-10-nam-offline-export-dry-start/note.md
+is on `#verdict[data-verdict]`; `?source=guitar` for the guitar column). Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-10-nam-offline-export-dry-start/note.md
 
 **Cause, as read in `packages/studio/core-wasm/src/` at 0.1.1** (not instrumented):
 
@@ -30,7 +30,9 @@ is on `#verdict[data-verdict]`). Note: https://github.com/naomiaro/opendaw-test/
 - In the offline worker that load is in no set the renderer waits on: `queryLoadingComplete` answers from `pending`
   (`offline-worker.ts:382`), and `step` awaits `pending` and then renders synchronously (`offline-worker.ts:434`), so
   within one `step` the load cannot land. `render` yields once per second of output (`offline-worker.ts:480-482`);
-  the output turns processed at one of those yields.
+  the output turns processed at one of those yields. A `step` is a message round trip, so between two `step` calls
+  the load can land too, which is where the one-second chunks turn processed. `renderSection` runs one of these two
+  sequences (`#renderFrames` without `tail`, `render` with it; `core/src/OfflineEngineRenderer.ts:306-308`).
 - `NamBridges.settle()` (`nam-bridge.ts:60`) waits for the load; `test/neural-amp-device.test.ts:96-98` awaits it
   before rendering, and its comment notes the pass-through until then. The offline worker does not call it.
 
