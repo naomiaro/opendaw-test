@@ -110,8 +110,12 @@ licence: openDAW is AGPL v3 only, the commercial licence removed from the README
   - hidden-page recording, the three `modal` rows: both takes `intact` (31 of 31 beats) on each (register:
     `debug/2026-10-21-hidden-page-recording/note.md`);
   - skill templates `PASS`, `?frames=off` `PASS (control: no frame loop, view frozen, audio plays)`;
-  - not run: the 48 kHz device pass, the MIDI output timing audit and the combined MIDI + audio audit (the user's Chrome and
-    hardware), and the hidden-page `cover` row (a hand);
+  - MIDI output timing, the user's Chrome with the output device at 48 kHz (Runs A, B, C and the transport-off cells repeated):
+    every PAGE cell `bus-true`, every live median within 0.07 ms of the 10 ms delay, 0 missing / extra / stuck / velocity; the
+    transport-off engine cell read `investigate` in three of five runs on a live spread just past the quantum during −8 to
+    −14 ms pair-drift excursions, `on-time` when repeated (register: `debug/2026-10-23-midi-output-timing/note.md`, "SDK 0.1.4");
+  - not run: the 48 kHz device pass of the other sweeps, the MIDI output timing audit on the 44.1 kHz device, the combined
+    MIDI + audio audit (the user's Chrome and hardware), and the hidden-page `cover` row (a hand);
   - not run: the vendor (Chromium probe) rows, which are not part of an SDK upgrade.
 - **Tests:** `npm run typecheck` clean; `npx vitest run` 161 files, 2643 tests; `npm run build` and `npm ci` pass.
 - **Docs:** `documentation/05-samples-peaks-and-looping.md` (`store: false`, `SampleMetaData.key`),

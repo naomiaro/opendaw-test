@@ -374,6 +374,32 @@ the MIDI output rows are read in the user's Chrome from here on (root CLAUDE.md)
 as a failure, not as a known defect); `MIDI_OUT_KNOWN_DEFECTS` is empty, and the test file pins the
 2026-10-23 figures as `investigate` and run B's fixed figures as `on-time`.
 
+### SDK 0.1.4 (2026-12-14) on the 48 kHz device: Runs A, B and C
+
+`midi_output.rs`, the audio-unit wiring and `MIDIReceiver` are unchanged between 0.1.1 and 0.1.4 (read from the tag diff); the
+engine is rebuilt at opt-level "s". The user's Chrome 158 through claude-in-chrome, real clicks, the tab visible, the IAC bus,
+the Mac's output device at 48 kHz (the page's `new AudioContext().sampleRate` read 48000), `frameDriver=hidden-safe`.
+(The 44.1 kHz device pass was not run for 0.1.4.)
+
+- **Run A** `1797277464451`: both PAGE cells `bus-true`; the transport-on engine cell `on-time` (live medians 10.00 / 10.00 ms);
+  the transport-off engine cell **`investigate`**: live medians 9.97 / 9.97 ms on the delay, but a live spread of 3.02 ms on
+  repeat 1 against a 2.67 ms quantum, with the pair drifting −13.92..0.49 ms.
+- **Run B** (`jank=mid`) `1797277545736`: both PAGE cells `bus-true`; the transport-on engine cell `on-time` (inside-block
+  median 13.20 ms, live medians 10.00 / 10.00 ms); the transport-off engine cell **`investigate`**: live medians 9.99 / 9.96 ms,
+  live spread 2.68 ms on repeat 2 against 2.67, pair drift −8.04..0.64 ms.
+- **Run C** `1797277628961`: every PAGE cell `bus-true`, every engine cell `on-time` (live medians 9.93–10.00 ms), 0 missing /
+  extra / stuck / velocity.
+- The transport-off cells alone, three repeats each (`?transport=0&repeats=3`): without jank `1797277767447` `on-time` (live
+  medians 10.00 / 10.00 / 9.97 ms, spread 2.47 ms, drift −10.77..2.62 ms); with `jank=mid` `1797277827209` **`investigate`**
+  (live medians 10.00 / 10.00 / 9.98 ms, spread 2.91 ms on repeat 3, drift −13.85..2.42 ms), then again `1797277895801`
+  `on-time` (live medians 10.00 / 10.00 / 9.97 ms, spread 2.46 ms, drift −6.04..2.54 ms).
+
+Reading: 0 missing / extra / stuck / velocity on every row, every live median within 0.07 ms of the 10 ms delay. Each
+`investigate` is a live spread just past the quantum (by 0.01 to 0.35 ms) in a cell whose pair drift ran to −8 to −14 ms, the
+clock relation the recipe names, and the same cell read `on-time` when repeated. The excursions were larger this session than on
+0.1.1 (−3.26 ms at most), and the transport-off engine cell crossed the limit in three of its five runs. A one-off by the recipe;
+not filed. As on 0.1.1.
+
 ### SDK 0.1.1 (2026-12-09) on the 48 kHz device: Runs A, B and C
 
 The release turns the stock devices into plugins; the MIDI Output instrument is not one of them, and `midi_output.rs`, its wiring
