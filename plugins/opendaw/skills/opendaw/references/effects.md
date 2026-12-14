@@ -149,8 +149,8 @@ Ranges are the parameter mappings (raw units), keyed by field name. (upstream: c
 | Tidal | `rate` indexes a 17-entry table (1/1 down to 1/128, labels in the schema) — a different table from Delay's |
 | Maximizer | `threshold` −24..0 dB (adapter and box schema agree), `lookahead` |
 | NeuralAmp ("Tone3000") | runs a Neural Amp Modeler capture (a NAM model file) |
-| Sink | `box.targetBus` (optional `AudioOutput` pointer) receives the full signal at the Sink's chain position; `namedParameter.pass` (DefaultDecibel, default −∞) is the level the chain continues at. A unit holding a Sink cannot be frozen: `project.audioUnitFreeze.hasSink(unitAdapter)` tells, and `freeze` shows a notice and returns (upstream: packages/studio/core/src/AudioUnitFreeze.ts at the 0.1.1 tag) |
-| WebCLAP (`Wclap`) | `adapter.urlField` (a `.wclap.tar.gz` bundle) + `clapIdField` pick the plugin; the plugin's state is `box.pluginState` (bytes), and `box.state` is a legacy base64 copy read only while `pluginState` is empty. `WclapStates.store` (studio-core) writes `pluginState` and clears `state` when the plugin pushes a save: a change the plugin made on its own is an undo step of its own, a save after its parameter edits joins their step, any other save (a load) joins the next step (upstream: packages/studio/core/src/wclap/WclapStates.ts, packages/studio/forge-boxes/src/schema/devices/audio-effects/WclapDeviceBox.ts at the 0.1.1 tag). Parameter boxes are created by the running engine worklet from the plugin's report (non-undoable; `WclapParameters.reconcile` in studio-core keeps one `WclapParameterBox` per parameter that is neither hidden nor read-only), exposed via `adapter.parameters` in the plugin's own units, mapped linear or, for a CLAP stepped parameter, `linearInteger` (upstream: packages/studio/core/src/wclap/WclapParameters.ts, packages/studio/adapters/src/devices/WclapParameterAdapters.ts at the 0.1.1 tag); an offline render never creates them. Audio passes through until the plugin is up or if it failed to load |
+| Sink | `box.targetBus` (optional `AudioOutput` pointer) receives the full signal at the Sink's chain position; `namedParameter.pass` (DefaultDecibel, default −∞) is the level the chain continues at. A unit holding a Sink cannot be frozen: `project.audioUnitFreeze.hasSink(unitAdapter)` tells, and `freeze` shows a notice and returns (upstream: packages/studio/core/src/AudioUnitFreeze.ts at the 0.1.4 tag) |
+| WebCLAP (`Wclap`) | `adapter.urlField` (a `.wclap.tar.gz` bundle) + `clapIdField` pick the plugin; the plugin's state is `box.pluginState` (bytes), and `box.state` is a legacy base64 copy read only while `pluginState` is empty. `WclapStates.store` (studio-core) writes `pluginState` and clears `state` when the plugin pushes a save: a change the plugin made on its own is an undo step of its own, a save after its parameter edits joins their step, any other save (a load) joins the next step (upstream: packages/studio/core/src/wclap/WclapStates.ts, packages/studio/forge-boxes/src/schema/devices/audio-effects/WclapDeviceBox.ts at the 0.1.4 tag). Parameter boxes are created by the running engine worklet from the plugin's report (non-undoable; `WclapParameters.reconcile` in studio-core keeps one `WclapParameterBox` per parameter that is neither hidden nor read-only), exposed via `adapter.parameters` in the plugin's own units, mapped linear or, for a CLAP stepped parameter, `linearInteger` (upstream: packages/studio/core/src/wclap/WclapParameters.ts, packages/studio/adapters/src/devices/WclapParameterAdapters.ts at the 0.1.4 tag); an offline render never creates them. Audio passes through until the plugin is up or if it failed to load |
 
 Notes:
 - Crusher in the crate: (upstream crate: crates/stock-devices/device-crusher/src/lib.rs).
@@ -158,7 +158,7 @@ Notes:
   crates/stock-devices/device-gate/schema.json, device-delay/schema.json, device-reverb/schema.json and
   packages/studio/core/src/EffectFactories.ts).
 - Autotune's `follow` (boolean) replaces its own key and scale with the project key at the block's position
-  (`timelineBox.keyTrack`, core.md) (upstream: crates/stock-devices/device-autotune/src/lib.rs at the 0.1.1 tag).
+  (`timelineBox.keyTrack`, core.md) (upstream: crates/stock-devices/device-autotune/src/lib.rs at the 0.1.4 tag).
 - A Convolver's wet at −3 dB sums on top of dry at 0 dB, so a full-scale source clips the master: leave
   headroom.
 
@@ -210,7 +210,7 @@ append?)` parses the declarations, validates the code, writes `code` with a head
 (`// @werkstatt js 1 <update>`) plus the parameter / sample / sidechain / record / buffer boxes in its OWN
 transaction, then registers the module with `audioWorklet.addModule`. Headerless code is never loaded:
 the device renders silence (a Spielwerk without a loaded Processor forwards its input instead, unless
-`// @no-pass`). (upstream: packages/studio/adapters/src/ScriptCompiler.ts at the 0.1.1 tag)
+`// @no-pass`). (upstream: packages/studio/adapters/src/ScriptCompiler.ts at the 0.1.4 tag)
 
 - Call `compile` OUTSIDE `editing.modify()`, after the transaction that created the device committed.
   `append: true` writes with `editing.append` (folds the compile into the previous undo step);
@@ -228,7 +228,7 @@ the device renders silence (a Spielwerk without a loaded Processor forwards its 
 - A Spielwerk's own runtime failures arrive the same way and silence it: a yielded note positioned before the block
   start ("… is in the past"), an invalid pitch (outside 0..127), velocity (outside 0..1) or a non-positive duration,
   more than 128 notes in one block ("Note flood") or more than 128 notes waiting in its scheduler ("Scheduler full")
-  (upstream: packages/studio/core-wasm/src/script-spielwerk.ts, script-bridge.ts at the 0.1.1 tag).
+  (upstream: packages/studio/core-wasm/src/script-spielwerk.ts, script-bridge.ts at the 0.1.4 tag).
 - A silenced device stays silent until the next successful compile.
 - Already-compiled scripts load by themselves: `project.startAudioWorklet()` calls
   `project.loadScriptDevices()`, which loads every script device's stored code. `compiler.load(context,
@@ -280,7 +280,7 @@ default value. Removed names are deleted.
   `reset()` runs on a discontinuous block (a loop wrap or a seek) and when the transport stops, after its held
   notes are released, and also when the engine makes it release its notes (a chain change, see MIDI effects).
   (upstream crate: crates/engine/src/lib.rs `stop` / `pause`; upstream: packages/studio/core-wasm/src/script-bridge.ts
-  and script-spielwerk.ts at the 0.1.1 tag)
+  and script-spielwerk.ts at the 0.1.4 tag)
 - `this.keyAt(ppqn)` → `{root, steps}` and `this.chordAt(ppqn)` → `{root, notes}` or `null` read the
   timeline's key and chord tracks; call them in `process`, not the constructor; the objects are frozen
   and shared (a chord note plays as `60 + root + note`).
@@ -344,7 +344,7 @@ offsets (floored). Live keys enter the same sequencer that plays regions, so an 
   its voices — so they end the notes on the unit's note indicator and downstream (a MIDI Output, a layer), not on
   a sounding voice. (upstream crate: crates/stock-devices/device-*/src/lib.rs `release_all`;
   crates/engine/src/plugin_instrument.rs `set_pull_chain`; crates/engine/src/lib.rs `release_leavers`,
-  `host_pull_events` at the 0.1.1 tag)
+  `host_pull_events` at the 0.1.4 tag)
 - The MIDI recorder reads the capture's notes BEFORE the MIDI effect chain: a recorded take holds what
   was played, not what the arpeggiator made of it. (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-10-20-midi-input-alignment/note.md)

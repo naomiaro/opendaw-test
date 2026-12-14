@@ -93,7 +93,10 @@ Per AudioContext / project:
   `Promise<[AudioData, SampleMetaData]>` (`progress` is a `Progress.Handler`, i.e. `Procedure<unitValue>`;
   .d.ts: @opendaw/studio-core/dist/samples/SampleProvider.d.ts). Build `AudioData` with `AudioData.create(rate, frames, channels)` and copy
   each channel into `data.frames[i]` (shared memory the engine reads). `SampleMetaData` is
-  `{ name, bpm, duration, sample_rate, origin: "openDAW" | "recording" | "import", custom? }`.
+  `{ name, bpm, duration, sample_rate, origin: "openDAW" | "recording" | "import", key?, custom? }` (`key` a musical
+  key as a string, "G Major", "D Harmonic Minor").
+  A second argument `{ store: false }` keeps fetched samples in memory only: OPFS is never read or written, for a
+  page that only plays a project (default `true`; `GlobalSoundfontLoaderManager` takes the same option).
   The class is `GlobalSampleLoaderManager`; there is no `DefaultSampleLoaderManager` export, and no
   `OpenSampleAPI.fromAudioBuffer()`: an `AudioBuffer` becomes `AudioData` by the channel copy above (.d.ts:
   @opendaw/studio-core/dist/samples/GlobalSampleLoaderManager.d.ts; no `DefaultSampleLoaderManager` or `OpenSampleAPI`

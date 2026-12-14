@@ -430,6 +430,36 @@ The same reading as without an effect: the recorder takes the capture's raw note
 MIDI effect chain, so an Arpeggio or a Pitch on the unit changes neither which notes are recorded nor
 where. (On 0.0.176 the arm read the same as its no-effect cell too, then inside the +32 ms band.)
 
+## SDK 0.1.4 (2026-12-14)
+
+`midiaudit-summary-1797272272056.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,
+Chrome 158, the IAC Driver Bus 1, a 44 100 Hz context, the Mac's output device at 44.1 kHz, display
+60.0 Hz, 2 repeats, no effect. The range does not touch the MIDI capture or the recorder (read from the diff).
+
+| scenario | 90 bpm | 120 bpm | 140 bpm |
+|---|---|---|---|
+| nominal-start | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+| janked-start | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+| janked-mid | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+| countin-start | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+| midtimeline-start | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+| loop-wrap | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 | aligned −0.00 / −0.00 |
+
+Max deviation 0.00 ms; 0 missing / no-receipt / extra / stuck / collapsed on all 36; frame gaps 164–175 ms under the
+janked rows; the SDK's latency term 23.00 ms, heard lag 23.88–25.19 ms; count-in 2 of 6 pickups per cell (#493 unchanged,
+open). As on 0.1.1.
+
+### Loop-wrap, five repeats, on 0.1.4
+
+Run `1797272735994`: cell `aligned`, medians 0.00 on all five repeats, max deviation 0.00 ms, 0 missing / extra / stuck.
+
+### Effect arm on 0.1.4
+
+`&effect=pitch` (run `1797272714069`): `aligned`, −0.00 / −0.00, 0 missing / extra. `&effect=arpeggio`: run `1797272802718`
+`aligned`, −0.00 / 0.00, 0 missing / extra. An earlier arpeggio run (`1797272696640`) read `investigate`, 48 extra notes on
+repeat 1: it started right after the harness navigated away from a loop-wrap run in progress, whose notes were still
+scheduled on the IAC bus. The run on a page loaded five seconds after read clean; not an SDK reading.
+
 ## SDK 0.1.1 (2026-12-09)
 
 `midiaudit-summary-1796842089669.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,

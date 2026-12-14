@@ -1,6 +1,6 @@
 # NeuralAmp passes audio through dry at the start of an offline render
 
-**Status:** measured on SDK 0.1.1 (`@opendaw/studio-sdk@0.1.1`, checkout at `340f7218f`, no change to the files
+**Status:** **FIXED in 0.1.2** (`0434836dd`, in the 0.1.4 this repo installed; measured 2026-12-14, "Fixed" below). Measured on SDK 0.1.1 (`@opendaw/studio-sdk@0.1.1`, checkout at `340f7218f`, no change to the files
 below on upstream main as of 2026-12-10). Filed 2026-12-10 as [openDAW#605](https://github.com/andremichelle/openDAW/issues/605); the posted text: [`drafts/posted-openDAW-605.md`](./drafts/posted-openDAW-605.md).
 
 ## Repro page
@@ -114,3 +114,14 @@ The page reads FIXED: every render processed from its first window, the one-`ste
   quantum in `step` and `render`). The load starts only once a model is delivered, so the wait has to come after the
   delivery, not just after `pending` drains: in 0.1.x a device module itself may load lazily
   (`drainDeviceRequests`), and the model arrives after it links.
+
+## Fixed
+
+Upstream `0434836dd` (published in 0.1.2, closed 2026-12-10): the offline worker hands the NAM module load to its
+resource tracker (`NamBridges` takes a `track` callback, `instantiateWasmEngine` passes the worker's), and `start` and
+`step` wait on pending loads again after the settle quanta that may deliver the model. The live worklet still passes
+through while the module loads (read from the code: `packages/studio/core-wasm/src/nam-bridge.ts`, `offline-worker.ts`).
+
+**Measured on 0.1.4**, 2026-12-14, Chrome (Playwright), the dev server, one load per source: **FIXED** on both. Every
+render, both passes of `start`, one-second `step`s and one `step`, reads processed from its first window (guitar 0 / 176 /
+0 dry / processed / unclear, synthetic 0 / 60 / 0), and the control too. Not re-measured from the public host.
