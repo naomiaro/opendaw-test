@@ -1,6 +1,6 @@
 # Versions and upgrading
 
-This skill is verified against **`@opendaw/studio-sdk` 0.1.1**. `scripts/check-sdk.sh` compares the installed
+This skill is verified against **`@opendaw/studio-sdk` 0.1.4**. `scripts/check-sdk.sh` compares the installed
 version with that stamp.
 
 ## On a different SDK version
@@ -17,7 +17,29 @@ version with that stamp.
 
 ## Per release
 
-### 0.1.1 (the stamp; 0.1.0 the same day)
+### 0.1.4 (the stamp; 0.1.2 and 0.1.3 between)
+
+Nothing an app on 0.1.1 must change. What moved:
+- A NeuralAmp device processes an offline render from its first sample: the render waits for the NAM module load
+  (#605; before, the first seconds, or all of a render taken in one `step`, came out dry).
+- An effect linked after the project opened (stock effects load on demand) is built inside an effect composite or FX
+  Bundler too; before, a surviving container kept its chain without it and passed the signal dry.
+- `GlobalSampleLoaderManager` and `GlobalSoundfontLoaderManager` take `{ store: false }`: memory only, no OPFS.
+- `SampleMetaData` has an optional `key`.
+- `Messenger.for(port, name?)`: a port that cannot decode a message throws "messageerror on <name>".
+- An object field's or pointer field's `subscribe` no longer calls its observer after `terminate()` for a change
+  queued in the same transaction; a pointer that names a box not yet staged resolves to it when the box is staged.
+- `AudioDevices.available`; without `navigator.mediaDevices`, a permission or stream request rejects with an
+  `Errors.Warning` "This browser offers no audio inputs." instead of a `TypeError`.
+- `ProjectBundle.decode` (and `SharedFolderSync`) ask through `RuntimeNotifier.approve` to install the plugins a
+  bundle carries that are missing; Cancel rejects with `Errors.AbortError`. Without a notifier the default answers
+  yes and they install silently.
+- `WasmEngine.probe(context)` returns a verdict, `"options-lost" | "unknown"`.
+- A monitored capture switched to an output device that fails to play falls back to the default output.
+- `engine.wasm` is compiled for size (about a third smaller); the release states renders are bit-identical, and an
+  export suite of 308 renders measured identical at 48 and 44.1 kHz.
+
+### 0.1.1 (0.1.0 the same day)
 
 Every stock device is a plugin; the maintainer's guide is `node_modules/@opendaw/studio-sdk/MIGRATION.md`. An app on
 0.0.192 must:

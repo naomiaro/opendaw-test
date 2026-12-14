@@ -25,7 +25,7 @@ export type Messenger = Observable<any> & Terminable & {
 }
 ```
 
-You construct one with `Messenger.for(port)`. It attaches `onmessage` / `onmessageerror` handlers and exposes the message stream as an `Observable<any>`. If the port is already wrapped (`onmessage` is set), the constructor throws — there's exactly one `Messenger` per port.
+You construct one with `Messenger.for(port, name?)`. It attaches `onmessage` / `onmessageerror` handlers (a message the port cannot decode throws `messageerror on <name>`; every SDK port is named, e.g. "engine worklet (main side)") and exposes the message stream as an `Observable<any>`. If the port is already wrapped (`onmessage` is set), the constructor throws — there's exactly one `Messenger` per port.
 
 ### Channel multiplexing
 

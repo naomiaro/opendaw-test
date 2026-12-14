@@ -160,6 +160,16 @@ const sampleManager = new GlobalSampleLoaderManager({
 });
 ```
 
+The manager stores every fetched sample in the browser's storage (OPFS) and reads it back from there on the next load.
+A page that only plays a project can keep samples in memory instead, never touching OPFS:
+
+```typescript
+const sampleManager = new GlobalSampleLoaderManager({ fetch: /* as above */ }, { store: false });
+```
+
+With `store: false` a `retain` option is ignored. `SampleMetaData` also has an optional `key`, a free string: a musical
+key such as `"G Major"`, a bare root, or a note sequence.
+
 ## Understanding Sample Loader States
 
 The sample manager goes through several states when loading:

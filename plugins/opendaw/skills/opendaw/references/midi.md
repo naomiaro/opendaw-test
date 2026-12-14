@@ -133,7 +133,7 @@ const addSynth = (project: Project) => {
   Setting the region's `duration` and the timeline `loopArea` does not help: the note sequencer takes a region's
   cycles from its own `position` / `duration` / `loopOffset` / `loopDuration` alone, and a `loopDuration` that is not
   positive yields no cycle (upstream: crates/engine/src/audio_unit/tracks/note.rs `read_note_region`,
-  crates/value/src/region.rs `locate_loops`, at the 0.1.1 tag).
+  crates/value/src/region.rs `locate_loops`, at the 0.1.4 tag).
 - `project.api.createNoteEvent({owner, position, duration, pitch, velocity?, cent?, chance?})`: `owner` is the
   region (anything with an `events` pointer to a collection); `velocity` defaults to 1.0 (0–1 float), `cent` to 0,
   a `chance` other than 100 is written as a feature box. Positions are REGION-LOCAL.
@@ -165,7 +165,7 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
   deletes every other region of the track in the range. `consolidate()` gives a MIRRORED region (one sharing its event
   collection with another) its own copy of the events and does nothing otherwise; it does not bake a loop.
   `moveContentStart(delta)` consolidates first, moves each event once, and is a no-op for `delta` 0. `resolveLoopDuration(ppqn)` gives the loop length
-  at a position. (upstream: packages/studio/adapters/src/timeline/region/NoteRegionBoxAdapter.ts at the 0.1.1 tag)
+  at a position. (upstream: packages/studio/adapters/src/timeline/region/NoteRegionBoxAdapter.ts at the 0.1.4 tag)
 - `NoteEventCollectionBoxAdapter`: `events` (`EventCollection`, `.asArray()`), `createEvent({position, duration,
   pitch, cent, velocity, chance, playCount})` — all seven REQUIRED, inside `editing.modify()`, returns the adapter;
   `overlapping(from, to, pitch)`, `selectableAt({u: ppqn, v: pitch})`, `copy()`. Create notes through
@@ -183,7 +183,7 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
 - `createEvent` writes no feature box for the defaults (`chance` 100, `playCount` 1).
   (.d.ts: @opendaw/studio-adapters/dist/timeline/event/NoteEventBoxAdapter.d.ts; upstream:
   packages/studio/adapters/src/timeline/event/NoteEventBoxAdapter.ts,
-  packages/studio/adapters/src/timeline/collection/NoteEventCollectionBoxAdapter.ts at the 0.1.1 tag)
+  packages/studio/adapters/src/timeline/collection/NoteEventCollectionBoxAdapter.ts at the 0.1.4 tag)
 - `NoteEventBox.chance`, `.playCount`, `.playCurve` are DEPRECATED fields: a write THROWS. Write through
   `NoteEventFeatures.writeChance(box, v)` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`), which
   create or remove the `NoteEventChanceBox` / `NoteEventRepeatBox`.
@@ -275,7 +275,7 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
   `Option<AutomatableParameterFieldAdapter>` (`None` for an offset or stack groove). Durations:
   `GrooveDurations.PPQNs` / `.Labels`, 19 values from 1/24 to 16 bars, the same arrays as
   `GrooveShuffleBoxAdapter.DurationPPQNs` / `.DurationStrings` (upstream:
-  packages/studio/adapters/src/grooves/GrooveDurations.ts, GrooveShuffleBoxAdapter.ts at the 0.1.1 tag).
+  packages/studio/adapters/src/grooves/GrooveDurations.ts, GrooveShuffleBoxAdapter.ts at the 0.1.4 tag).
 - A cell groove (shuffle, power, s-curve, random) bends positions INSIDE each cell, cells counted from position 0, and
   leaves cell boundaries where they are: a note that starts on a boundary does not move. On straight patterns at the
   default 1/8 cell that is every note, and the device looks broken — pick a cell twice the note spacing (upstream:
@@ -283,7 +283,7 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
 - While the transport loops, a Zeitgeist (and a Cubed pattern, through the same groove follower) plays every pass as
   if it started at the loop start: a note the groove moves across the loop end (or before the loop start) is not
   played in that pass; a groove whose cells fit the loop loses none (upstream: crates/abi/src/lib.rs `GrooveFollower`,
-  crates/stock-devices/device-cubed/src/device.rs at the 0.1.1 tag). Mind the grid: cells count from position 0, so
+  crates/stock-devices/device-cubed/src/device.rs at the 0.1.4 tag). Mind the grid: cells count from position 0, so
   a 2-bar groove on a 2-bar loop that starts at bar 1 straddles a cell and loses notes (measured on the MIDI Effects
   page: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-03-midi-effect-semantics/note.md). Keep
   cells inside the loop and aligned to its start. An offline render without a loop area is unaffected.
