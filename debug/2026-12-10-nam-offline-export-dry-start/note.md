@@ -118,8 +118,8 @@ The page reads FIXED: every render processed from its first window, the one-`ste
 ## Fixed
 
 Upstream `0434836dd` (published in 0.1.2, closed 2026-12-10): the offline worker hands the NAM module load to its
-resource tracker (`NamBridges` takes a `track` callback, `instantiateWasmEngine` passes the worker's), and `start` and
-`step` wait on pending loads again after the settle quanta that may deliver the model. The live worklet still passes
+resource tracker (`NamBridges` takes a `track` callback, `instantiateWasmEngine` passes the worker's), and the worker's
+`render` and `step` handlers (behind `start`, `renderSection`, `render` and `step`) wait on pending loads again after the settle quanta that may deliver the model. The live worklet still passes
 through while the module loads (read from the code: `packages/studio/core-wasm/src/nam-bridge.ts`, `offline-worker.ts`).
 
 **Measured on 0.1.4**, 2026-12-14, Chrome (Playwright), the dev server, one load per source: **FIXED** on both. Every

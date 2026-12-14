@@ -11,8 +11,9 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 ## One engine
 
 - The WASM (Rust) engine is the SDK's only engine, live and offline. `WasmEngine` (`@opendaw/studio-core-wasm`):
-  `install(urls)`, `ensureReady(context)`, `isReady()`, `probe(context)` (logs which step of a worklet start fails;
-  before the modules are loaded it only warns and returns), `recentUpdates()` (the last box-update ops sent to the
+  `install(urls)`, `ensureReady(context)`, `isReady()`, `probe(context)` (logs which step of a worklet start fails and resolves
+  to a `WorkletProbe.Verdict`: `"options-lost"` when the worklet receives none of its `processorOptions`, else
+  `"unknown"`; before the modules are loaded it only warns and resolves `"unknown"`), `recentUpdates()` (the last box-update ops sent to the
   engine: box types and field keys, no values, plus every sample request and its outcome — useful in a crash
   report). `urls.extraDevices` adds device modules the host ships itself, to the live and the offline engine.
   (.d.ts: @opendaw/studio-core-wasm/dist/WasmEngine.d.ts;

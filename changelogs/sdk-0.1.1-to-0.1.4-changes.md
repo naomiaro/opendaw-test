@@ -7,8 +7,8 @@ edit to the repo's code. What matters for this repo:
 
 1. **openDAW#605, filed from here, is fixed (`0434836dd`, in 0.1.2): a NeuralAmp device processes an offline render from
    its first sample.** The offline worker hands the lazy NAM module load to its resource tracker (`NamBridges` takes a
-   `track` callback, `instantiateWasmEngine` a `trackNamLoad` argument), and `start` and `step` wait for pending loads
-   again after the settle quanta that may deliver the model. The live worklet still passes through while the module
+   `track` callback, `instantiateWasmEngine` a `trackNamLoad` argument), and the worker's `render` and `step` handlers (so
+   `start`, `renderSection`, `render` and `step`) wait for pending loads again after the settle quanta that may deliver the model. The live worklet still passes through while the module
    loads (read from the code). **Measured:** `nam-offline-export-debug-demo.html` reads **FIXED** on both sources (below);
    on 0.1.1 it read BUG PRESENT (`debug/2026-12-10-nam-offline-export-dry-start/note.md`, "Fixed").
 2. **`engine.wasm` is compiled at `opt-level = "s"` (`66794c4a0`, in 0.1.2): 1 591 174 → 1 041 916 bytes.** The commit
@@ -25,22 +25,26 @@ edit to the repo's code. What matters for this repo:
    with the same "Output device error." notice, and of two quick `setMonitorOutputDevice` calls the later one wins
    (upstream tests in `BrowserMonitor.test.ts`). **Measured unchanged where the sweeps go:** the monitoring and pan-law
    pages read as on 0.1.1 (they leave the output device alone). The failure path is not provoked.
-5. **Box graph (`lib-box`): two fixes.** A field's or pointer's `subscribe` no longer calls its observer after
+5. **Box graph (`lib-box`): two fixes (read from the code).** An object field's or pointer field's `subscribe` no longer calls its observer after
    `terminate()` for a change queued in the same transaction; and a pointer that names a box not yet staged (a remote
    batch, a load) resolves to it when the box is staged (both in `ff619edae`, upstream test `unresolvable-pointers.test.ts`). The
-   repo's box-graph tests (stale box writes, constructor pointer order, undo) pass unchanged.
+   repo's box-graph tests (stale box writes, constructor pointer order, undo) pass unchanged; they exercise neither fix.
 6. **New options.** `GlobalSampleLoaderManager` and `GlobalSoundfontLoaderManager` take `{ store: false }`: samples (or
    soundfonts) fetched and kept in memory only, OPFS never read or written (`b44e20cf2`, 0.1.3; default `true`, so the
    demos and the page-load sweep are unchanged). `SampleMetaData` has an optional `key` (`204ba6016`). `Messenger.for(port,
    name?)`: a port that cannot decode a message throws "messageerror on <name>", and every SDK port is named
    (`b6a3b7075`). `Errors.isNetwork(error)` (`60b7e84d4`). `AudioDevices.available`; without `navigator.mediaDevices` a
-   permission or stream request warns "This browser offers no audio inputs." instead of throwing a `TypeError`
-   (`ecd363fcb`). `WasmEngine.probe` returns a verdict (`"options-lost"` for Chrome 144 on ChromeOS, else `"unknown"`).
+   permission or stream request rejects with an `Errors.Warning` "This browser offers no audio inputs." instead of a
+   `TypeError`
+   (`ecd363fcb`). `WasmEngine.probe` returns a verdict (`"options-lost"` when the probe worklet receives none of its `processorOptions`,
+   seen on Chrome 144 on ChromeOS; else `"unknown"`).
    `StudioPreferences` has `"region-style"` (`"classic" | "modern"`, a studio timeline look).
 7. **Plugins travel with project bundles (`7b551b314`).** `ProjectBundle.encode` writes the `.odplug` of every installed
-   plugin the project uses, and `decode` asks once (`RuntimeNotifier.approve`, "Install" / "Cancel") to install the ones
-   missing (`PluginTravel`, `CloudBackupPlugins`, `TimedCatalog`). That is the one new question on an SDK path; no demo
-   encodes or decodes a bundle, so no sweep reaches it.
+   plugin the project uses; `ProjectBundle.decode` and `SharedFolderSync` ask once (`RuntimeNotifier.approve`, "Install" /
+   "Cancel") to install the ones missing, and Cancel rejects the call with `Errors.AbortError` (`PluginTravel`,
+   `CloudBackupPlugins`, `TimedCatalog`). Read from the code: that is the one new `approve` in the range. With no notifier
+   installed the default answers yes, so the plugins install without a question. No demo encodes or decodes a bundle or
+   syncs a shared folder, so no sweep reaches it.
 8. **zod is imported as a namespace** (`import * as z from "zod"`) across the declarations; the schema types are the same
    (`7f66a3926`). Nothing in the repo reads them.
 
