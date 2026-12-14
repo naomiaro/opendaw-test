@@ -114,8 +114,11 @@ licence: openDAW is AGPL v3 only, the commercial licence removed from the README
     every PAGE cell `bus-true`, every live median within 0.07 ms of the 10 ms delay, 0 missing / extra / stuck / velocity; the
     transport-off engine cell read `investigate` in three of five runs on a live spread just past the quantum during −8 to
     −14 ms pair-drift excursions, `on-time` when repeated (register: `debug/2026-10-23-midi-output-timing/note.md`, "SDK 0.1.4");
-  - not run: the 48 kHz device pass of the other sweeps, the MIDI output timing audit on the 44.1 kHz device, the combined
-    MIDI + audio audit (the user's Chrome and hardware), and the hidden-page `cover` row (a hand);
+  - combined MIDI + audio, the user's Chrome, built-in microphone and speakers at 48 kHz: calibrated `together` and default
+    `matches-known-defect` in all three scenarios, 144 / 0 / 0 clicks each; the round trip measured 64.77 ms (69.94 on 0.1.1),
+    which each cell's band follows (register: `debug/2026-10-20-midi-audio-combined/note.md`, "SDK 0.1.4");
+  - not run: the 48 kHz device pass of the other sweeps, the MIDI output timing and combined audits on the 44.1 kHz device, and
+    the hidden-page `cover` row (a hand);
   - not run: the vendor (Chromium probe) rows, which are not part of an SDK upgrade.
 - **Tests:** `npm run typecheck` clean; `npx vitest run` 161 files, 2643 tests; `npm run build` and `npm ci` pass.
 - **Docs:** `documentation/05-samples-peaks-and-looping.md` (`store: false`, `SampleMetaData.key`),
