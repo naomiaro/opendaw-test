@@ -1,4 +1,4 @@
-Not posted. Target: andremichelle/openDAW. Title: **Audio-effect composites: no SDK call to add or remove a layer, or to set the Frequency Split band count**
+Posted 2026-12-15 as https://github.com/andremichelle/openDAW/issues/619. Title: **Audio-effect composites: no SDK call to add or remove a layer, or to set the Frequency Split band count**
 
 ---
 

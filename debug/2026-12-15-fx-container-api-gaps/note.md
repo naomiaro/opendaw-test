@@ -1,7 +1,7 @@
 # FX container API gaps: adding a layer, setting the band count, crossover order
 
-**Status:** SDK 0.1.4 (`@opendaw/studio-sdk`), source read at the release commit `dacf5d3a1`. Not filed. A draft waits for a read:
-[`drafts/TO-REVIEW-openDAW.md`](./drafts/TO-REVIEW-openDAW.md). This note is not about a defect. It records the API gaps that the FX
+**Status:** SDK 0.1.4 (`@opendaw/studio-sdk`), source read at the release commit `dacf5d3a1`. Filed as [openDAW#619](https://github.com/andremichelle/openDAW/issues/619) on 2026-12-15
+([`drafts/posted-openDAW-619-fx-container-api-gaps.md`](./drafts/posted-openDAW-619-fx-container-api-gaps.md)). This note is not about a defect. It records the API gaps that the FX
 containers demo (`fx-containers-demo.html`, `debug/2026-12-15-fx-containers/note.md`) had to work around.
 
 ## What the demo needed and the SDK has no call for
