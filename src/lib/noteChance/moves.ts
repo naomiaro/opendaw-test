@@ -26,6 +26,8 @@ export type Slot = {
     readonly kind: "plain" | "chance" | "roll" | "fill" | "pick"
     readonly rollCount?: number
     readonly pitches?: readonly number[]
+    /** A note added to a stem that never falls silent (the bass) is read by its pitch */
+    readonly pitch?: number
 }
 
 const BEAT = 960
@@ -54,9 +56,9 @@ const GHOST_NOTES: ReadonlyArray<PatternNote> = [
 const HAT_ROLLS: ReadonlyArray<{ readonly id: string; readonly count: number }> = [
     {id: "hat-b2-7", count: 3}, {id: "hat-b4-7", count: 4}, {id: "hat-b4-8", count: 6}
 ]
-const ROLL_CURVE = 0.5
-const ROLL_LENGTH = 0.5
-const ROLL_FADE = 0.5
+export const ROLL_CURVE = 0.5
+export const ROLL_LENGTH = 0.5
+export const ROLL_FADE = 0.5
 
 // The three sixteenths after the written snare on beat 4 of bar 4 (which stays written, never doubled)
 const FILL_BEAT = 3 * BAR_PPQN + 3 * BEAT
@@ -209,7 +211,10 @@ export const slotsFor = (on: ReadonlySet<MoveId>): ReadonlyArray<Slot> => {
         return {...base, kind: "plain"}
     })
     const added = (specs: ReadonlyArray<PatternNote>, kind: Slot["kind"]) =>
-        specs.forEach(spec => slots.push({id: spec.id, instrument: spec.instrument, position: spec.position, kind}))
+        specs.forEach(spec => slots.push({
+            id: spec.id, instrument: spec.instrument, position: spec.position, kind,
+            ...(spec.instrument === "bass" ? {pitch: spec.pitch} : {})
+        }))
     if (on.has("ghost")) added(GHOST_NOTES, "chance")
     if (on.has("fill")) added(FILL_NOTES, "fill")
     return slots

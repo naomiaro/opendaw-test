@@ -1,7 +1,10 @@
+import {readFileSync} from "node:fs"
 import {describe, expect, it} from "vitest"
+import {NoteEvent} from "@opendaw/lib-dsp"
+import {NoteEventFeatures} from "@opendaw/studio-adapters"
 import {readPass} from "./readPasses"
-import type {Slot} from "./moves"
-import type {Instrument} from "./pattern"
+import {ROLL_CURVE, ROLL_FADE, ROLL_LENGTH, type Slot, slotsFor} from "./moves"
+import {type Instrument, PASS_PPQN, WRITTEN} from "./pattern"
 
 const RATE = 48000
 const BPM = 100
@@ -25,6 +28,20 @@ const tone = (stem: Float32Array, at: number, midi: number, length: number) => {
     const hz = 440 * Math.pow(2, (midi - 69) / 12)
     for (let i = 0; i < length * RATE && from + i < stem.length; i++) {
         stem[from + i] += 0.5 * Math.min(1, i / (0.001 * RATE)) * Math.sin(2 * Math.PI * hz * i / RATE)
+    }
+}
+// a sine voice with the Vaporisateur's default envelope: 5 ms attack, 100 ms decay to a sustain of 0.5, and a
+// 500 ms release after the note's length, so the page's bass line is a stack of overlapping voices
+const sine = (stem: Float32Array, at: number, midi: number, length: number, velocity: number) => {
+    const from = Math.round(at * RATE)
+    const hz = 440 * Math.pow(2, (midi - 69) / 12)
+    const held = Math.round(length * RATE)
+    const envelope = (i: number): number => i < 0.005 * RATE ? i / (0.005 * RATE)
+        : Math.max(0.5, 1 - 0.5 * (i - 0.005 * RATE) / (0.1 * RATE))
+    const release = 0.5 * RATE
+    for (let i = 0; i < held + release && from + i < stem.length; i++) {
+        const level = i < held ? envelope(i) : envelope(held) * Math.max(0, 1 - (i - held) / release)
+        stem[from + i] += 0.3 * velocity * level * Math.sin(2 * Math.PI * hz * i / RATE)
     }
 }
 const noise = (stem: Float32Array, amplitude: number) => {
@@ -152,4 +169,85 @@ describe("readPass", () => {
         const read = readPass(stemsOf({snare}), RATE, 0, [slot("residue", "snare", 960), slot("hit", "snare", 2880)], BPM)
         expect(read.map(r => r.played)).toEqual([false, true])
     })
+
+    it("reads a bass pickup added over a sustained line by its pitch: present as played, absent as skipped", () => {
+        // the page's first bar: E1 (28) and B1 (35) eighths, and a pickup on its last sixteenth at B1, the pitch of
+        // the eighth two before it, whose release is still sounding
+        const line = (withPickup: boolean): Float32Array => {
+            const bass = new Float32Array(Math.round(RATE * seconds(3840 + 960)))
+            const figure = [28, 28, 35, 28, 28, 28, 35, 28, 28]
+            figure.forEach((pitch, n) => sine(bass, seconds(n * 480), pitch, seconds(480), n % 2 === 0 ? 0.9 : 0.75))
+            if (withPickup) sine(bass, seconds(3600), 35, seconds(240), 0.6)
+            return bass
+        }
+        const pickup = slot("ghost-bass", "bass", 3600, {kind: "chance", pitch: 35})
+        const eighth = slot("bass-8", "bass", 3360)
+        expect(readPass(stemsOf({bass: line(true)}), RATE, 0, [pickup, eighth], BPM).map(r => r.played)).toEqual([true, true])
+        expect(readPass(stemsOf({bass: line(false)}), RATE, 0, [pickup, eighth], BPM).map(r => r.played)).toEqual([false, true])
+    })
+
+    it("reads every roll's written count, and every other hat, on the page's own hat sample", () => {
+        const hat = new Float32Array(Math.ceil(seconds(PASS_PPQN) * RATE) + RATE)
+        const slots = slotsFor(new Set(["hatRolls"])).filter(s => s.instrument === "hat")
+        expect(slots.filter(s => s.kind === "roll").map(s => s.rollCount)).toEqual([3, 4, 6])
+        for (const note of WRITTEN.filter(n => n.instrument === "hat")) {
+            const count = slots.find(s => s.id === note.id)?.rollCount ?? 1
+            for (const part of partsOf(note.position, note.duration, count)) {
+                nano(hat, HAT_SAMPLE, part.position, part.duration, note.velocity * part.velocity)
+            }
+        }
+        const read = readPass(stemsOf({hat}), RATE, 0, slots, BPM)
+        expect(read.filter(r => r.hits !== undefined).map(r => r.hits)).toEqual([3, 4, 6])
+        expect(read.every(r => r.played)).toBe(true)
+    })
 })
+
+// The page's hat as the Nano plays it at its root key: the sample at its own rate, 1 ms attack, 50 ms release from the
+// note-off (squared, as the Nano's envelope is)
+const wavLeft = (path: string): Float32Array => {
+    const bytes = readFileSync(path)
+    let offset = 12
+    let channels = 2
+    let bits = 24
+    while (offset < bytes.length) {
+        const id = bytes.toString("ascii", offset, offset + 4)
+        const size = bytes.readUInt32LE(offset + 4)
+        if (id === "fmt ") {
+            channels = bytes.readUInt16LE(offset + 10)
+            bits = bytes.readUInt16LE(offset + 22)
+        }
+        if (id === "data") {
+            const width = bits / 8
+            const frames = size / (width * channels)
+            const left = new Float32Array(frames)
+            for (let i = 0; i < frames; i++) left[i] = bytes.readIntLE(offset + 8 + i * channels * width, width) / 2 ** (bits - 1)
+            return left
+        }
+        offset += 8 + size
+    }
+    throw new Error(`no data chunk in ${path}`)
+}
+const HAT_SAMPLE = wavLeft("public/audio/90sSamplePack/Hats/Hi Hat 27.wav")
+
+// What NoteEventBoxAdapter.parts() gives for the page's roll settings
+const partsOf = (position: number, duration: number, count: number) => count <= 1
+    ? [{position, duration, velocity: 1}]
+    : Array.from({length: count}, (_, index) => {
+        const a = Math.floor(NoteEvent.curveFunc(index / count, ROLL_CURVE) * duration)
+        const b = Math.floor(NoteEvent.curveFunc((index + 1) / count, ROLL_CURVE) * duration)
+        return {
+            position: position + a, duration: Math.max(1, Math.floor((b - a) * ROLL_LENGTH)),
+            velocity: NoteEventFeatures.velocityGain(ROLL_FADE, index, count)
+        }
+    })
+
+const nano = (stem: Float32Array, sample: Float32Array, position: number, duration: number, velocity: number) => {
+    const from = Math.round(seconds(position) * RATE)
+    const off = Math.round(seconds(duration) * RATE)
+    const attack = 0.001 * RATE
+    const release = 0.05 * RATE
+    for (let i = 0; i < sample.length && i < off + release && from + i < stem.length; i++) {
+        const level = i < off ? Math.min(1, i / attack) : Math.max(0, 1 - (i - off) / release)
+        stem[from + i] += sample[i] * velocity * level * level
+    }
+}
