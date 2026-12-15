@@ -93,3 +93,56 @@ export function readComparison(
   if (c.kind !== "measured" || control.kind !== "measured") return "not measured";
   return c.residualDb <= control.residualDb + marginDb ? "same as live" : "differs";
 }
+
+export type Reading = ReturnType<typeof readComparison>;
+
+/**
+ * The reading of a comparison made on each channel, each against the control of the same channel: "not measured" if
+ * any channel is, else "differs" if any channel does, else "same as live". Throws on a channel count mismatch.
+ */
+export function readChannels(
+  comparisons: readonly PassComparison[],
+  controls: readonly PassComparison[],
+  marginDb = 6
+): Reading {
+  if (comparisons.length === 0 || comparisons.length !== controls.length) {
+    throw new Error(`readChannels: ${comparisons.length} comparison(s) against ${controls.length} control(s)`);
+  }
+  const readings = comparisons.map((c, channel) => readComparison(c, controls[channel], marginDb));
+  if (readings.includes("not measured")) return "not measured";
+  return readings.includes("differs") ? "differs" : "same as live";
+}
+
+/**
+ * Cuts a pass to `frames` after its first sound, so two passes compare over the same stretch of music: each recording
+ * is stopped a fixed time after Play, and the Play lands on a different frame each time, so without the cut the stop's
+ * fade falls at a different place in each pass and reads as a difference at the end. A pass with no sound, or one
+ * shorter than that, is returned as it is (comparePasses reads it).
+ */
+export function trimAfterAnchor(pass: LaidOutRecording, frames: number): LaidOutRecording {
+  const anchor = anchorFrame(pass.samples);
+  if (anchor === null || anchor + frames >= pass.samples.length) return pass;
+  return { ...pass, samples: pass.samples.subarray(0, anchor + frames) };
+}
+
+/**
+ * The peak, in dBFS, of the difference between two passes from `fromMs` after the first sound to the end of the
+ * shorter one, both anchored as `comparePasses` anchors them and the candidate read `lag` frames on: how loud what
+ * differs is, where a comparison first differs. Null when either pass is silent or the start is past the end.
+ */
+export function differencePeakDbAfter(
+  reference: LaidOutRecording, candidate: LaidOutRecording, lag: number, fromMs: number, sampleRate: number
+): number | null {
+  const refAnchor = anchorFrame(reference.samples);
+  const candAnchor = anchorFrame(candidate.samples);
+  if (refAnchor === null || candAnchor === null) return null;
+  const from = Math.max(0, Math.round((fromMs * sampleRate) / 1000), -lag);
+  const to = Math.min(reference.samples.length - refAnchor, candidate.samples.length - candAnchor - lag);
+  if (from >= to) return null;
+  let peak = 0;
+  for (let i = from; i < to; i++) {
+    const d = Math.abs(candidate.samples[candAnchor + i + lag] - reference.samples[refAnchor + i]);
+    if (d > peak) peak = d;
+  }
+  return toDb(peak);
+}

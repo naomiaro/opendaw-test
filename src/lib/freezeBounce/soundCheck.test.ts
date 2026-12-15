@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LaidOutRecording } from "@/lib/audit/nodeTap";
-import { anchorFrame, comparePasses, readComparison, type PassComparison } from "./soundCheck";
+import { anchorFrame, comparePasses, readChannels, readComparison, differencePeakDbAfter, trimAfterAnchor, type PassComparison } from "./soundCheck";
 
 const RATE = 48000;
 
@@ -99,5 +99,61 @@ describe("readComparison", () => {
     const missing: PassComparison = { kind: "not-measured", reason: "silent" };
     expect(readComparison(missing, measured(-100))).toBe("not measured");
     expect(readComparison(measured(-100), missing)).toBe("not measured");
+  });
+});
+
+describe("readChannels", () => {
+  const measured = (residualDb: number): PassComparison => ({ kind: "measured", offsetFrames: 0, residualDb, firstDifferenceMs: null });
+  const missing: PassComparison = { kind: "not-measured", reason: "candidate pass is silent" };
+  it("reads each channel against its own control", () => {
+    expect(readChannels([measured(-140), measured(-100)], [measured(-140), measured(-104)])).toBe("same as live");
+    expect(readChannels([measured(-140), measured(-60)], [measured(-140), measured(-140)])).toBe("differs");
+  });
+  it("is not measured when any channel is", () => {
+    expect(readChannels([measured(-60), missing], [measured(-140), measured(-140)])).toBe("not measured");
+    expect(readChannels([measured(-140), measured(-140)], [measured(-140), missing])).toBe("not measured");
+  });
+  it("refuses a channel count mismatch", () => {
+    expect(() => readChannels([measured(-140)], [])).toThrow();
+  });
+});
+
+describe("trimAfterAnchor", () => {
+  it("keeps the given frames after the first sound", () => {
+    const samples = new Float32Array(100);
+    samples.fill(0.5, 10);
+    expect(trimAfterAnchor(pass(samples), 50).samples.length).toBe(60);
+  });
+  it("leaves a silent or short pass as it is", () => {
+    expect(trimAfterAnchor(pass(new Float32Array(100)), 50).samples.length).toBe(100);
+    const short = new Float32Array(100);
+    short.fill(0.5, 80);
+    expect(trimAfterAnchor(pass(short), 50).samples.length).toBe(100);
+  });
+  it("makes two passes stopped at different points equal over the shared stretch", () => {
+    const music = pad(8000);
+    const a = new Float32Array(9000); a.set(music.subarray(0, 7000), 100);      // stopped early
+    const b = new Float32Array(9000); b.set(music.subarray(0, 7600), 300);      // started later, stopped later
+    const raw = comparePasses(pass(a), pass(b), RATE);
+    const cut = comparePasses(trimAfterAnchor(pass(a), 6500), trimAfterAnchor(pass(b), 6500), RATE);
+    expect(raw.kind === "measured" && raw.firstDifferenceMs !== null).toBe(true);
+    expect(cut.kind === "measured" && cut.firstDifferenceMs === null).toBe(true);
+  });
+});
+
+describe("differencePeakDbAfter", () => {
+  it("reads how loud the difference is from a time after the first sound", () => {
+    const reference = new Float32Array(RATE);
+    reference.fill(0.5, 100, 1000);
+    reference.fill(0.01, 1000);
+    const candidate = new Float32Array(RATE);
+    candidate.fill(0.5, 300, 1200);  // the same music 200 frames later, cut where the 0.01 tail starts
+    expect(differencePeakDbAfter(pass(reference), pass(candidate), 0, 0, RATE)).toBeCloseTo(-40, 6);
+    expect(differencePeakDbAfter(pass(reference), pass(reference), 0, 0, RATE)).toBe(-200);
+  });
+  it("is null for a silent pass or a start past the end", () => {
+    const sound = new Float32Array(100).fill(0.5);
+    expect(differencePeakDbAfter(pass(new Float32Array(100)), pass(sound), 0, 0, RATE)).toBeNull();
+    expect(differencePeakDbAfter(pass(sound), pass(sound), 0, 10_000, RATE)).toBeNull();
   });
 });

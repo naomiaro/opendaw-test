@@ -80,3 +80,40 @@ export const cpuLine = (liveBaseline: number | null, now: number | null): string
 
 export const pageBusy = (state: {rebuilding: boolean, checking: boolean}): boolean =>
     state.rebuilding || state.checking
+
+/**
+ * One CPU figure for a window of playback from `cpuLoad` read once a second during it. Each value is the worst block of
+ * the second before its report, so the first read covers the moment the transport started and is left out; the rest
+ * give their median (rounded). Null when nothing but that first read is there: the meter did not read.
+ */
+export const cpuWindowFigure = (readings: readonly number[]): number | null => {
+    const kept = readings.slice(1).filter(Number.isFinite).sort((a, b) => a - b)
+    if (kept.length === 0) return null
+    const middle = kept.length >> 1
+    return Math.round(kept.length % 2 === 1 ? kept[middle] : (kept[middle - 1] + kept[middle]) / 2)
+}
+
+export type LaneRole = "freeze" | "bounce-source" | "bounce-tape" | "other"
+
+/** The one state word under a track's name, read from what the SDK reports for that unit. */
+export const laneStateWord = (role: LaneRole, state: {frozen: boolean, allRegionsMuted: boolean}): string => {
+    switch (role) {
+        case "freeze":
+            return state.frozen ? "frozen" : "live"
+        case "bounce-source":
+            if (state.frozen) return "frozen"
+            return state.allRegionsMuted ? "muted by bounce" : "live"
+        case "bounce-tape":
+            return "new tape"
+        case "other":
+            return state.frozen ? "frozen" : ""
+    }
+}
+
+/** What a CPU figure was measured with, read from a snapshot: "A frozen", "B bounced", both, or "both live". */
+export const conversionLabel = (sides: SideSnapshot): string => {
+    const parts: string[] = []
+    if (sides.freeze.frozen) parts.push("A frozen")
+    if (sides.bounce.tapeUnit !== null) parts.push("B bounced")
+    return parts.length === 0 ? "both live" : parts.join(" + ")
+}

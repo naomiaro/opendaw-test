@@ -180,6 +180,7 @@ export default defineConfig(() => ({
                 stopPathsDebug: resolve(__dirname, "stop-paths-debug-demo.html"),
                 skillClaimsDebug: resolve(__dirname, "skill-claims-debug-demo.html"),
                 noteChanceLoopRollsDebug: resolve(__dirname, "note-chance-loop-rolls-debug-demo.html"),
+                freezeBounce: resolve(__dirname, "freeze-bounce-demo.html"),
                 freezeBounceAuditDebug: resolve(__dirname, "freeze-bounce-audit-debug-demo.html"),
                 wasmEngine: resolve(__dirname, "wasm-engine-demo.html"),
                 modulation: resolve(__dirname, "modulation-demo.html"),

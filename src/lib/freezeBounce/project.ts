@@ -20,7 +20,7 @@ export interface TwinUnits {
     readonly bounceRegions: ReadonlyArray<NoteRegionBox>
 }
 
-type Side = "freeze" | "bounce"
+export type Side = "freeze" | "bounce"
 const SIDES: readonly Side[] = ["freeze", "bounce"]
 const NAMES: Readonly<Record<Side, string>> = {freeze: FREEZE_LABEL, bounce: BOUNCE_LABEL}
 
@@ -94,7 +94,7 @@ export const buildFreezeBounceProject = (project: Project): TwinUnits => {
 const createRegion = (project: Project, side: Side, trackBox: TrackBox): NoteRegionBox => {
     const {api, boxGraph} = project
     const collection = NoteEventCollectionBox.create(boxGraph, fixedUuid(`freeze-bounce:collection:${side}`))
-    PAD_NOTES.forEach((note, index) => NoteEventBox.create(boxGraph, noteUuid(side, index), box => {
+    PAD_NOTES.forEach((note, index) => NoteEventBox.create(boxGraph, padNoteUuid(side, index), box => {
         box.position.setValue(note.position)
         box.duration.setValue(note.duration)
         box.velocity.setValue(note.velocity)
@@ -108,4 +108,5 @@ const createRegion = (project: Project, side: Side, trackBox: TrackBox): NoteReg
     })
 }
 
-const noteUuid = (side: Side, index: number): UUID.Bytes => fixedUuid(`freeze-bounce:note:${side}:${index}`)
+/** The fixed uuid of note `index` of `PAD_NOTES` on one side's region (the demo's "Move a note" finds it by this). */
+export const padNoteUuid = (side: Side, index: number): UUID.Bytes => fixedUuid(`freeze-bounce:note:${side}:${index}`)

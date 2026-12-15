@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest"
 import {bounceTapeLabel} from "./labels"
-import {cpuLine, describeSides, pageBusy, type SideSnapshot} from "./readers"
+import {conversionLabel, cpuLine, cpuWindowFigure, describeSides, laneStateWord, pageBusy, type SideSnapshot} from "./readers"
 
 const base: SideSnapshot = {
     freeze: {unitExists: true, frozen: true},
@@ -73,5 +73,45 @@ describe("pageBusy", () => {
         expect(pageBusy({rebuilding: false, checking: false})).toBe(false)
         expect(pageBusy({rebuilding: true, checking: false})).toBe(true)
         expect(pageBusy({rebuilding: false, checking: true})).toBe(true)
+    })
+})
+
+describe("cpuWindowFigure", () => {
+    it("leaves the first report out and takes the median of the rest", () => {
+        expect(cpuWindowFigure([90, 30, 34, 31])).toBe(31)
+        expect(cpuWindowFigure([5, 30, 33])).toBe(32)
+    })
+    it("is null when only the first report arrived", () => {
+        expect(cpuWindowFigure([])).toBeNull()
+        expect(cpuWindowFigure([40])).toBeNull()
+    })
+    it("keeps a figure above 100 and a zero as they are", () => {
+        expect(cpuWindowFigure([0, 140])).toBe(140)
+        expect(cpuWindowFigure([7, 0, 0])).toBe(0)
+    })
+})
+
+describe("laneStateWord", () => {
+    it("reads the freeze unit from isFrozen", () => {
+        expect(laneStateWord("freeze", {frozen: true, allRegionsMuted: false})).toBe("frozen")
+        expect(laneStateWord("freeze", {frozen: false, allRegionsMuted: false})).toBe("live")
+    })
+    it("reads the bounce source from its regions' mute flags", () => {
+        expect(laneStateWord("bounce-source", {frozen: false, allRegionsMuted: true})).toBe("muted by bounce")
+        expect(laneStateWord("bounce-source", {frozen: false, allRegionsMuted: false})).toBe("live")
+    })
+    it("names the tape, and a frozen unit of any other role", () => {
+        expect(laneStateWord("bounce-tape", {frozen: false, allRegionsMuted: false})).toBe("new tape")
+        expect(laneStateWord("other", {frozen: true, allRegionsMuted: false})).toBe("frozen")
+        expect(laneStateWord("other", {frozen: false, allRegionsMuted: false})).toBe("")
+    })
+})
+
+describe("conversionLabel", () => {
+    it("names what is converted", () => {
+        expect(conversionLabel(base)).toBe("A frozen + B bounced")
+        expect(conversionLabel(withFreeze({unitExists: true, frozen: false}))).toBe("B bounced")
+        expect(conversionLabel(withBounce({tapeUnit: null}))).toBe("A frozen")
+        expect(conversionLabel({...withBounce({tapeUnit: null}), freeze: {unitExists: true, frozen: false}})).toBe("both live")
     })
 })
