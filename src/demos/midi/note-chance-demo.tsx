@@ -23,6 +23,8 @@ import {
   PassHistory as PassHistoryLog, PassQueue, effectiveMoves, sameWorld, type PassRecord, type WorldState,
 } from "@/lib/noteChance/passQueue";
 import { RenderAhead, renderPassesFn } from "@/lib/noteChance/renderPasses";
+import { RenderErrorState, settlePending, shownRead } from "@/lib/noteChance/pageHelpers";
+import type { PassRead } from "@/lib/noteChance/readPasses";
 import type { SchedulerStatus } from "@/lib/midiEffects/renderScheduler";
 import { NOTE_CHANCE_STYLES, NoteChanceGrid, NoteChanceLegend } from "./NoteChanceGrid";
 import { HISTORY_STYLES, PassHistory } from "./PassHistory";
@@ -92,6 +94,8 @@ function NoteChanceDemo() {
   const [readsVersion, setReadsVersion] = useState(0);
   const [records, setRecords] = useState<ReadonlyArray<PassRecord>>([]);
   const [seedText, setSeedText] = useState(String(INITIAL_SEED));
+  /** The pass a history strip jumped to, with the read the strip carried */
+  const [jumped, setJumped] = useState<{ pass: number; slots: PassRead | null } | null>(null);
 
   const queueRef = useRef(new PassQueue(INITIAL_WORLD));
   const historyRef = useRef(new PassHistoryLog());
@@ -126,17 +130,21 @@ function NoteChanceDemo() {
         });
         await waitForLoadingComplete(project);
         if (!mounted) return;
+        const renderErrors = new RenderErrorState();
         renderAhead = new RenderAhead(
           renderPassesFn(project, units, audioContext.sampleRate),
           (next) => {
             renderStatusRef.current = next;
+            renderErrors.onStatus(next);
             if (!mounted) return;
             setRenderStatus(next);
+            setRenderError(renderErrors.message);
             if (next === "idle") setReadsVersion((version) => version + 1);
           },
           (message) => {
             console.error("Note chance render failed: " + message);
-            if (mounted) setRenderError(message);
+            renderErrors.onError(message);
+            if (mounted) setRenderError(renderErrors.message);
           });
         subs.push(project.engine.isPlaying.catchupAndSubscribe((owner) => {
           const playing = owner.getValue();
@@ -167,6 +175,7 @@ function NoteChanceDemo() {
   /** Writes a world (one transaction, one undo step) and asks for the passes it plays from `fromPass` */
   const applyWorld = useCallback((state: WorldState, fromPass: number) => {
     if (!built) return;
+    setJumped(null);
     const { project, collections, renderAhead } = built;
     project.editing.modify(() => {
       applyMoves(project.boxGraph, collections, effectiveMoves(state));
@@ -188,6 +197,16 @@ function NoteChanceDemo() {
     if (write !== null && !sameWorld(write, before)) applyWorld(write, passRef.current);
     syncQueue();
   }, [applyWorld, syncQueue]);
+
+  // A change queued while playing waits for a boundary that never comes once stopped: apply it now
+  useEffect(() => {
+    if (isPlaying || !built) return;
+    const write = settlePending(queueRef.current);
+    if (write !== null) {
+      applyWorld(write, passRef.current);
+      syncQueue();
+    }
+  }, [isPlaying, built, applyWorld, syncQueue]);
 
   const desired = (): WorldState => queueRef.current.pending ?? queueRef.current.applied;
 
@@ -274,6 +293,8 @@ function NoteChanceDemo() {
     const state = queueRef.current.jump(record.pass, record.state);
     jumpTargetRef.current = playingRef.current ? record.pass : null;
     applyWorld(state, record.pass);
+    // the target pass renders again; until it lands, the strip's own read stands in (same world, same pass)
+    setJumped({ pass: record.pass, slots: record.slots });
     passRef.current = record.pass;
     setPass(record.pass);
     setSeedText(String(state.seed));
@@ -283,8 +304,9 @@ function NoteChanceDemo() {
 
   const shown = pending ?? applied;
   // readsVersion: a finished render changes what readFor returns
-  const read = useMemo(() => (built && applied.varied ? built.renderAhead.readFor(pass) : null),
-    [built, applied, pass, readsVersion]);
+  const read = useMemo(
+    () => (built && applied.varied ? shownRead(built.renderAhead.readFor(pass), jumped, pass) : null),
+    [built, applied, pass, jumped, readsVersion]);
   const rolling = applied.varied && read === null && renderError === null;
   const pageErrors = [initError, renderError].filter((message): message is string => message !== null);
 
@@ -387,9 +409,21 @@ function NoteChanceDemo() {
   NoteEventFeatures.writeChance(note, 40);       // plays on 40 % of passes
   NoteEventFeatures.writePlayCount(hat, 4);      // a ratchet: four hits in the note's length
   NoteEventFeatures.writePlayCurve(hat, 0.5);    // ...accelerating
-  NoteEventFeatures.group(fill, NoteEventFeatures.GroupMode.PlayAll);  // all or none
-  NoteEventFeatures.group(ends, NoteEventFeatures.GroupMode.PlayOne);  // one of them
   project.timelineBox.seed.setValue(4711);       // the same seed rolls the same passes
+});
+
+// A group: NoteEventFeatures.group(notes, mode) makes the group box under a RANDOM uuid, and a group's
+// roll is keyed by that uuid, so the same seed would roll differently after a reload. This page makes
+// the group box itself under a fixed uuid, then moves each note into it as group() does:
+project.editing.modify(() => {
+  const group = NoteEventGroupBox.create(boxGraph, fixedUuid("note-chance:group:fill"), box => {
+    box.mode.setValue(NoteEventFeatures.GroupMode.PlayAll);  // all or none (PlayOne: one of them)
+    box.chance.setValue(35);
+  });
+  for (const note of fillNotes) {
+    NoteEventFeatures.clearRandom(note);
+    note.group.refer(group);
+  }
 });`}
           </Code>
           <p>
