@@ -3,12 +3,12 @@
  * Node without an AudioContext. For unit tests only — nothing in the app
  * imports this file.
  */
-import { Option } from "@opendaw/lib-std";
+import { Option, UUID } from "@opendaw/lib-std";
 import { BoxEditing, type BoxGraph, type EffectDeviceSchemaBox, type InstrumentDeviceSchemaBox } from "@opendaw/lib-box";
-import { GrooveShuffleBox, type AudioUnitBox, type BoxIO } from "@opendaw/studio-boxes";
+import { GrooveShuffleBox, NoteEventCollectionBox, NoteRegionBox, TrackBox, type AudioUnitBox, type BoxIO } from "@opendaw/studio-boxes";
 import {
   AudioUnitFactory, BoxAdapters, InstrumentFactories, ParameterFieldAdapters, PluginDevices, PluginInstrumentAdapter,
-  PluginMidiEffectAdapter, ProjectSkeleton, type BoxAdaptersContext,
+  PluginMidiEffectAdapter, ProjectSkeleton, TrackType, type BoxAdaptersContext,
 } from "@opendaw/studio-adapters";
 import { DEVICE_BOX_TYPES, type DeviceId } from "@/lib/midiEffects/devices";
 import { AudioUnitType, IconSymbol } from "@opendaw/studio-enums";
@@ -131,3 +131,44 @@ export function midiEffectFixture(id: DeviceId): MidiEffectFixture {
 const DEVICE_LABELS: Readonly<Record<DeviceId, string>> = {
   arpeggio: "Arpeggio", "note-filter": "Filter", pitch: "Pitch", velocity: "Velocity", zeitgeist: "Zeitgeist",
 };
+
+export interface NoteTracksFixture<K extends string> {
+  readonly boxGraph: Graph;
+  readonly editing: BoxEditing;
+  /** Each key's region's event collection */
+  readonly collections: Readonly<Record<K, NoteEventCollectionBox>>;
+}
+
+/**
+ * One instrument unit per key, each with a Notes track holding one region of `regionPpqn` that loops it once, and the
+ * region's event collection. Built in one transaction, the way `project.api.createNoteRegion` wires a region (no
+ * instrument device: nothing here plays).
+ */
+export function noteTracksFixture<K extends string>(keys: readonly K[], regionPpqn: number): NoteTracksFixture<K> {
+  const skeleton = ProjectSkeleton.empty({ createOutputMaximizer: false, createDefaultUser: false });
+  const { boxGraph } = skeleton;
+  const collections = transact(boxGraph, () => {
+    const out = {} as Record<K, NoteEventCollectionBox>;
+    keys.forEach((key, index) => {
+      const unit = AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None);
+      const trackBox = TrackBox.create(boxGraph, UUID.generate(), (box) => {
+        box.type.setValue(TrackType.Notes);
+        box.index.setValue(0);
+        box.tracks.refer(unit.tracks);
+        box.target.refer(unit);
+      });
+      const collection = NoteEventCollectionBox.create(boxGraph, UUID.generate());
+      NoteRegionBox.create(boxGraph, UUID.generate(), (box) => {
+        box.regions.refer(trackBox.regions);
+        box.events.refer(collection.owners);
+        box.position.setValue(0);
+        box.duration.setValue(regionPpqn);
+        box.loopDuration.setValue(regionPpqn);
+        box.label.setValue(`${key} ${index}`);
+      });
+      out[key] = collection;
+    });
+    return out;
+  });
+  return { boxGraph, editing: new BoxEditing(boxGraph), collections };
+}

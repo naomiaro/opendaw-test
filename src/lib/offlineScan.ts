@@ -23,6 +23,9 @@ export interface RenderOfflineSliceOptions {
   /** Runs on the copy after the loop-disable write, before the renderer is created —
    *  changes made here reach the render only, never the live project. */
   mutateCopy?: (copy: Project) => void;
+  /** Return every channel the renderer gives (with stems: `[s1L, s1R, s2L, s2R, …]`) instead of the first two.
+   *  Defaults to false (the first two channels only). */
+  allChannels?: boolean;
 }
 
 /**
@@ -48,7 +51,7 @@ export async function renderOfflineSlice(
   sampleRate: number = 48000,
   opts: RenderOfflineSliceOptions = {}
 ): Promise<{ channels: Float32Array[]; sampleRate: number }> {
-  const { exportConfig = Option.None, keepLoopEnabled = false, startPositionPpqn, mutateCopy } = opts;
+  const { exportConfig = Option.None, keepLoopEnabled = false, startPositionPpqn, mutateCopy, allChannels = false } = opts;
 
   // WASM offline worker is the only render path (the TS engine is removed from this
   // repo). OfflineAudioContext + createEngine is NOT usable here: ensureReady
@@ -109,7 +112,7 @@ export async function renderOfflineSlice(
             `${channels[0]?.length ?? 0} frames, expected 2×${numSamples}`
         );
       }
-      return { channels: channels.slice(0, 2), sampleRate };
+      return { channels: allChannels ? channels : channels.slice(0, 2), sampleRate };
     } finally {
       // Cleanup must not mask an in-flight error or skip terminate().
       try { renderer.stop(); } catch (e) { console.error("renderer.stop() failed: " + String(e)); }
