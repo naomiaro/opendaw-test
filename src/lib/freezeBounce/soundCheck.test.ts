@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LaidOutRecording } from "@/lib/audit/nodeTap";
-import { anchorFrame, comparePasses, readChannels, readComparison, differencePeakDbAfter, trimAfterAnchor, type PassComparison } from "./soundCheck";
+import { anchorFrame, comparePasses, readChannels, readComparison, differencePeakDbAfter, soundChangeLine, trimAfterAnchor, type PassComparison } from "./soundCheck";
 
 const RATE = 48000;
 
@@ -155,5 +155,22 @@ describe("differencePeakDbAfter", () => {
     const sound = new Float32Array(100).fill(0.5);
     expect(differencePeakDbAfter(pass(new Float32Array(100)), pass(sound), 0, 0, RATE)).toBeNull();
     expect(differencePeakDbAfter(pass(sound), pass(sound), 0, 10_000, RATE)).toBeNull();
+  });
+});
+
+describe("soundChangeLine", () => {
+  const measured = (residualDb: number, firstDifferenceMs: number | null): PassComparison =>
+    ({ kind: "measured", offsetFrames: 0, residualDb, firstDifferenceMs });
+  it("reads bit-identical only when every channel is at the floor", () => {
+    expect(soundChangeLine([measured(-200, null), measured(-200, null)])).toBe("bit-identical");
+    expect(soundChangeLine([measured(-200, null), measured(-150, null)])).toBe("differs: residual -200.0 / -150.0 dB");
+  });
+  it("names the earliest first difference", () => {
+    expect(soundChangeLine([measured(-20, 2500), measured(-22, 1250)]))
+      .toBe("differs: residual -20.0 / -22.0 dB, first differs 1.25 s after the first sound");
+  });
+  it("reads not measured with the reason", () => {
+    expect(soundChangeLine([measured(-200, null), { kind: "not-measured", reason: "silent pass" }]))
+      .toBe("not measured: silent pass");
   });
 });

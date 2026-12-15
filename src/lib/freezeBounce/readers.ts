@@ -13,7 +13,7 @@ export interface SideSnapshot {
     }
 }
 
-export type ChangeId = "tempo" | "move-note" | "undo" | "delete-source" | "reload"
+export type ChangeId = "tempo" | "move-note" | "undo" | "delete-source" | "save-reopen"
 
 const BOUNCE_TAPE_LABEL = bounceTapeLabel(BOUNCE_LABEL)
 

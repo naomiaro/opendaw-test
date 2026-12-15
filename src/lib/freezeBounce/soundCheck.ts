@@ -146,3 +146,20 @@ export function differencePeakDbAfter(
   }
   return toDb(peak);
 }
+
+/**
+ * One line for a before/after comparison of the whole mix, per channel L / R: "bit-identical" only when every
+ * channel's residual is the floor, else the residuals and where the first difference falls. "not measured" with the
+ * reason when a channel could not be compared.
+ */
+export function soundChangeLine(channels: readonly PassComparison[]): string {
+  const missing = channels.find((c) => c.kind === "not-measured");
+  if (missing !== undefined && missing.kind === "not-measured") return `not measured: ${missing.reason}`;
+  const measured = channels.flatMap((c) => (c.kind === "measured" ? [c] : []));
+  if (measured.length === 0) return "not measured: no channel";
+  if (measured.every((c) => c.residualDb <= RESIDUAL_FLOOR_DB)) return "bit-identical";
+  const residuals = measured.map((c) => c.residualDb.toFixed(1)).join(" / ");
+  const firsts = measured.flatMap((c) => (c.firstDifferenceMs === null ? [] : [c.firstDifferenceMs]));
+  const from = firsts.length === 0 ? "" : `, first differs ${(Math.min(...firsts) / 1000).toFixed(2)} s after the first sound`;
+  return `differs: residual ${residuals} dB${from}`;
+}

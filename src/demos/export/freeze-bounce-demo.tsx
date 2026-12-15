@@ -31,7 +31,7 @@ import {
   conversionLabel, cpuLine, cpuWindowFigure, describeSides, pageBusy, snapshotSides, type ChangeId, type SideSnapshot,
 } from "@/lib/freezeBounce/readers";
 import { barsBeats, readLanes, timelineEnd, type LaneRow } from "@/lib/freezeBounce/lanes";
-import { comparePasses, differencePeakDbAfter, readChannels, trimAfterAnchor, type PassComparison } from "@/lib/freezeBounce/soundCheck";
+import { comparePasses, differencePeakDbAfter, readChannels, soundChangeLine, trimAfterAnchor, type PassComparison } from "@/lib/freezeBounce/soundCheck";
 import { StereoTap } from "@/lib/freezeBounce/stereoTap";
 import type { LaidOutRecording } from "@/lib/audit/nodeTap";
 import { COMMAND_STRIP_STYLES, CommandStrip } from "./CommandStrip";
@@ -343,6 +343,26 @@ function FreezeBounceDemo() {
 
   // ---- changes ----
 
+  const recordPass = useCallback(async (s: Session, name: string): Promise<[LaidOutRecording, LaidOutRecording]> => {
+    const tap = tapRef.current;
+    if (tap === null) throw new Error("no tap");
+    const { engine } = s.project;
+    const seconds = s.project.tempoMap.ppqnToSeconds(REGION_PPQN) + TAIL_SECONDS + STOP_MARGIN_SECONDS;
+    setStage(`Recording ${name} (${seconds.toFixed(1)} s)…`);
+    engine.stop(true);
+    engine.setPosition(0);
+    await sleep(300);
+    tap.start();
+    await sleep(100);
+    engine.play();
+    await sleep(seconds * 1000);
+    engine.stop(true);
+    const pass = await tap.stop();
+    console.info(`[freeze-bounce] pass ${name}: ${pass[0].samples.length} frames, missing quanta ${pass[0].missingQuanta}/${pass[1].missingQuanta}, visibility ${document.visibilityState}`);
+    return pass;
+  }, []);
+
+
   /** Fresh project, live CPU, freeze A, CPU, bounce B, CPU: the state every change starts from. */
   const rebuildBaseline = useCallback(async (): Promise<{ s: Session; before: SideSnapshot }> => {
     setStage("Building a fresh project…");
@@ -362,7 +382,7 @@ function FreezeBounceDemo() {
     return { s, before: snapshotSides(s.project, s.units) };
   }, [freshSession, measureCpu, freezeA, bounceB, bounceOptions, putCpu]);
 
-  const applyChange = useCallback((s: Session, id: Exclude<ChangeId, "reload">): void => {
+  const applyChange = useCallback((s: Session, id: Exclude<ChangeId, "save-reopen">): void => {
     const { project, units } = s;
     const { editing, api, boxGraph } = project;
     switch (id) {
@@ -396,18 +416,34 @@ function FreezeBounceDemo() {
       .map((lane) => `${lane.label}: ${lane.stateWord || "—"} (lane ${lane.index})`).join(" · ");
 
   const onChange = useCallback((id: ChangeId) => {
-    if (id === "reload") {
-      if (busyRef.current) return;
-      setChanges((rows) => [{
-        id: ++changeIdRef.current, change: "reload", explained: true, cpu: null, freezeNow: "", bounceNow: "",
-        freeze: "gone after a reload: the frozen audio lives in the engine only, the project does not store it",
-        bounce: "gone here too: this page keeps its project in memory, and the site sweeps stored samples at every page load "
-          + "(the repo's sweep, not the SDK). A saved project would keep the Tape track and its region.",
-      }, ...rows]);
-      return;
-    }
     void runBusy("rebuilding", async () => {
       const { s, before } = await rebuildBaseline();
+      if (id === "save-reopen") {
+        // the project's own save path into a second project on the same env; that project runs no engine
+        setStage("Saving the project and loading it into a second project…");
+        // `toArrayBuffer` is typed ArrayBufferLike; a project's bytes are a plain ArrayBuffer
+        const reopened = Project.load(s.project.env, s.project.toArrayBuffer() as ArrayBuffer);
+        try {
+          const after = snapshotSides(reopened, s.units);
+          const described = describeSides(before, after);
+          const lanes = readLanes(reopened, s.units);
+          const row: ChangeRow = {
+            id: ++changeIdRef.current, change: id, freeze: described.freeze, bounce: described.bounce,
+            freezeNow: after.freeze.unitExists ? nowWords(lanes, ["freeze"]) : "Synth A: not in the project",
+            bounceNow: nowWords(lanes, ["bounce-source", "bounce-tape"]) || "no Synth B tracks",
+            cpu: null, cpuNote: "not played: the reopened project runs no engine", sound: null,
+          };
+          const regions = lanes.filter((lane) => lane.role === "bounce-tape").flatMap((lane) => lane.regions)
+            .map((region) => `${region.label}:${region.kind}${region.mute ? ":muted" : ""}`).join(",");
+          console.info(`[freeze-bounce] change ${id}: freeze "${row.freeze}" [${row.freezeNow}] bounce "${row.bounce}" [${row.bounceNow}] tape regions ${regions || "none"}`);
+          setChanges((rows) => [row, ...rows]);
+        } finally {
+          reopened.terminate();
+        }
+        return;
+      }
+      // Move a note: the mix before the move, after it, and after Unfreeze (the control: the live unit plays the edit)
+      const beforePass = id === "move-note" ? await recordPass(s, "the mix before the move") : null;
       setStage(`${changeLabel(id)}…`);
       applyChange(s, id);
       await sleep(100);
@@ -416,38 +452,36 @@ function FreezeBounceDemo() {
       const lanes = readLanes(s.project, s.units);
       setStage(`Measuring the CPU after the change (${CPU_WINDOW_SECONDS} s)…`);
       const value = await measureCpu(s);
+      let sound: string | null = null;
+      if (beforePass !== null) {
+        const rate = s.project.engine.sampleRate;
+        const frames = Math.round((s.project.tempoMap.ppqnToSeconds(REGION_PPQN) + TAIL_SECONDS) * rate);
+        const compare = (candidate: readonly LaidOutRecording[]): PassComparison[] => [0, 1].map((ch) =>
+          comparePasses(trimAfterAnchor(beforePass[ch], frames), trimAfterAnchor(candidate[ch], frames), rate));
+        const frozenAfter = await recordPass(s, "the mix after the move (still frozen)");
+        const unit = unitByUuid(s.project, s.units.freeze.address.uuid);
+        if (unit === null) throw new Error("Synth A is not in the project");
+        s.project.audioUnitFreeze.unfreeze(unit);
+        await sleep(300);
+        const liveAfter = await recordPass(s, "the mix after Unfreeze (control)");
+        const frozenLine = soundChangeLine(compare(frozenAfter));
+        const controlLine = soundChangeLine(compare(liveAfter));
+        sound = `sound, frozen, against before the move: ${frozenLine} · control, unfrozen: ${controlLine}`;
+      }
       const row: ChangeRow = {
-        id: ++changeIdRef.current, change: id, explained: false,
+        id: ++changeIdRef.current, change: id,
         freeze: described.freeze, bounce: described.bounce,
         freezeNow: after.freeze.unitExists ? nowWords(lanes, ["freeze"]) : "Synth A: not in the project",
         bounceNow: nowWords(lanes, ["bounce-source", "bounce-tape"]) || "no Synth B tracks",
-        cpu: cpuLine(cpuRef.current.live, value),
+        cpu: cpuLine(cpuRef.current.live, value), cpuNote: null, sound,
       };
-      console.info(`[freeze-bounce] change ${id}: freeze "${row.freeze}" [${row.freezeNow}] bounce "${row.bounce}" [${row.bounceNow}] cpu ${String(row.cpu)}`);
+      console.info(`[freeze-bounce] change ${id}: freeze "${row.freeze}" [${row.freezeNow}] bounce "${row.bounce}" [${row.bounceNow}] cpu ${String(row.cpu)} sound ${String(row.sound)}`);
       setChanges((rows) => [row, ...rows]);
     });
-  }, [runBusy, rebuildBaseline, applyChange, measureCpu]);
+  }, [runBusy, rebuildBaseline, applyChange, measureCpu, recordPass]);
 
   // ---- sound check ----
 
-  const recordPass = useCallback(async (s: Session, name: string): Promise<[LaidOutRecording, LaidOutRecording]> => {
-    const tap = tapRef.current;
-    if (tap === null) throw new Error("no tap");
-    const { engine } = s.project;
-    const seconds = s.project.tempoMap.ppqnToSeconds(REGION_PPQN) + TAIL_SECONDS + STOP_MARGIN_SECONDS;
-    setStage(`Recording ${name} (${seconds.toFixed(1)} s)…`);
-    engine.stop(true);
-    engine.setPosition(0);
-    await sleep(300);
-    tap.start();
-    await sleep(100);
-    engine.play();
-    await sleep(seconds * 1000);
-    engine.stop(true);
-    const pass = await tap.stop();
-    console.info(`[freeze-bounce] pass ${name}: ${pass[0].samples.length} frames, missing quanta ${pass[0].missingQuanta}/${pass[1].missingQuanta}, visibility ${document.visibilityState}`);
-    return pass;
-  }, []);
 
   const onRunCheck = useCallback(() => runBusy("checking", async () => {
     setCheckRows([]);

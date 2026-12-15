@@ -9,10 +9,12 @@ export interface ChangeRow {
   /** The state words read after the change, e.g. "Synth A: frozen" */
   readonly freezeNow: string;
   readonly bounceNow: string;
-  /** Engine CPU over a few seconds of playback after the change, as `cpuLine` shows it; null for the explained row */
+  /** Engine CPU over a few seconds of playback after the change, as `cpuLine` shows it */
   readonly cpu: string | null;
-  /** True for a row that explains instead of measuring (Reload page) */
-  readonly explained: boolean;
+  /** Why a row has no CPU figure (the reopened project runs no engine); null when `cpu` is the reading */
+  readonly cpuNote: string | null;
+  /** A live-tap comparison made for this row (Move a note), one line; null when none was made */
+  readonly sound: string | null;
 }
 
 export const CHANGES: readonly { id: ChangeId; label: string }[] = [
@@ -20,7 +22,7 @@ export const CHANGES: readonly { id: ChangeId; label: string }[] = [
   { id: "move-note", label: "Move a note" },
   { id: "undo", label: "Undo" },
   { id: "delete-source", label: "Delete the source" },
-  { id: "reload", label: "Reload page" },
+  { id: "save-reopen", label: "Save and reopen" },
 ];
 
 export const changeLabel = (id: ChangeId): string => CHANGES.find((change) => change.id === id)?.label ?? id;
@@ -40,7 +42,9 @@ export function ChangesTable({ busy, ready, onChange, rows }: ChangesTableProps)
       <p className="fb-note">
         Each button first rebuilds the same starting point, Synth A frozen and Synth B bounced (a fresh project, a freeze
         render, a bounce render and a few seconds of playback per step for the CPU figures), then applies the change to
-        both tracks. The table shows what the SDK reports afterwards.
+        both tracks. The table shows what the SDK reports afterwards. Save and reopen saves the project to bytes and
+        loads them into a second project, then reads that one. Move a note also records the mix before and after the
+        move and once more after Unfreeze, to hear whether the frozen audio follows the edit.
       </p>
       <Flex gap="2" wrap="wrap" style={{ marginBottom: 14 }}>
         {CHANGES.map((change) => (
@@ -72,6 +76,7 @@ export function ChangesTable({ busy, ready, onChange, rows }: ChangesTableProps)
                 <Flex direction="column" gap="1">
                   <Text size="2">{row.freeze}</Text>
                   {row.freezeNow !== "" && <Text size="1" color="gray">{row.freezeNow}</Text>}
+                  {row.sound !== null && <Text size="1" data-sound={row.sound}>{row.sound}</Text>}
                 </Flex>
               </Table.Cell>
               <Table.Cell>
@@ -81,7 +86,7 @@ export function ChangesTable({ busy, ready, onChange, rows }: ChangesTableProps)
                 </Flex>
               </Table.Cell>
               <Table.Cell>
-                <Text size="1" className="fb-num">{row.explained ? "explained, not measured" : row.cpu ?? "no reading"}</Text>
+                <Text size="1" className="fb-num">{row.cpuNote ?? row.cpu ?? "no reading"}</Text>
               </Table.Cell>
             </Table.Row>
           ))}
