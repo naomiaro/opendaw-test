@@ -65,7 +65,7 @@ describe("applyMoves, one move at a time", () => {
         const fixture = written()
         fixture.apply(new Set(["ghost"]))
         const ghosts = fixture.notes().filter(note => NoteEventFeatures.chanceBox(note).nonEmpty())
-        expect(ghosts).toHaveLength(9) // seven snares (beat 4 of bar 4 is the fill's) and two bass pickups
+        expect(ghosts).toHaveLength(9) // seven snares (the e of beat 4 in bar 4 is fill-1's) and two bass pickups
         for (const note of ghosts) expect(NoteEventFeatures.readChance(note)).toBe(40)
         const snares = fixture.collections.snare.events.pointerHub.incoming().map(p => p.box as NoteEventBox)
             .filter(note => NoteEventFeatures.chanceBox(note).nonEmpty())
@@ -93,23 +93,38 @@ describe("applyMoves, one move at a time", () => {
         expect(repeated).toHaveLength(3)
     })
 
-    it("fill: four snare sixteenths over beat 4 of bar 4 in one Play All group at chance 35", () => {
+    it("fill: three snare sixteenths after beat 4 of bar 4 in one Play All group at chance 35", () => {
         const fixture = written()
         fixture.apply(new Set(["fill"]))
         const group = groupOf(fixture, "fill")
         expect(group.mode.getValue()).toBe(NoteEventFeatures.GroupMode.PlayAll)
         expect(group.chance.getValue()).toBe(35)
-        const velocities = [0, 1, 2, 3].map(k => {
+        expect(fixture.has("fill-0")).toBe(false)
+        const positions = [14640, 14880, 15120]
+        const velocities = [1, 2, 3].map((k, index) => {
             const note = fixture.note(`fill-${k}`)
             expect(NoteEventFeatures.groupBox(note).unwrap()).toBe(group)
             expect(NoteEventFeatures.readChance(note)).toBe(35)
-            expect(note.position.getValue()).toBe(3 * 3840 + 3 * 960 + k * SIXTEENTH)
+            expect(note.position.getValue()).toBe(positions[index])
             return note.velocity.getValue()
         })
         expect(velocities[0]).toBeCloseTo(0.5)
-        expect(velocities[3]).toBeCloseTo(0.9)
-        expect([...velocities].sort((a, b) => a - b)).toEqual(velocities)
-        expect(group.pointerHub.incoming()).toHaveLength(4)
+        expect(velocities[2]).toBeCloseTo(0.9)
+        expect(velocities[0]).toBeLessThan(velocities[1])
+        expect(velocities[1]).toBeLessThan(velocities[2])
+        expect(group.pointerHub.incoming()).toHaveLength(3)
+    })
+
+    it("no added snare shares a position with a written snare or with another added snare", () => {
+        const fixture = written()
+        fixture.apply(ALL)
+        const writtenSnares = new Set(WRITTEN.filter(n => n.instrument === "snare").map(n => n.position))
+        const added = fixture.collections.snare.events.pointerHub.incoming().map(p => p.box as NoteEventBox)
+            .filter(note => !WRITTEN.some(spec => UUID.equals(noteUuid(spec.id), note.address.uuid)))
+        expect(added).toHaveLength(10) // seven ghosts and three fill notes
+        const positions = added.map(note => note.position.getValue())
+        for (const position of positions) expect(writtenSnares.has(position)).toBe(false)
+        expect(new Set(positions).size).toBe(positions.length)
     })
 
     it("alternates: each bar end of bars 2 and 4 is a Play One group of root, fifth and octave", () => {
@@ -215,12 +230,12 @@ describe("slotsFor", () => {
         const fixture = written()
         fixture.apply(ALL)
         const slots = slotsFor(ALL)
-        const alternatesExtra = 4
+        const alternatesExtra = 4 // two extra notes per Play One group, drawn inside its pick slot
         expect(slots).toHaveLength(fixture.notes().length - alternatesExtra)
         for (const slot of slots.filter(s => s.kind !== "pick")) {
             expect(fixture.note(slot.id).position.getValue()).toBe(slot.position)
         }
         expect(slots.filter(s => s.kind === "roll").map(s => s.rollCount)).toEqual([3, 4, 6])
-        expect(slots.filter(s => s.kind === "fill")).toHaveLength(4)
+        expect(slots.filter(s => s.kind === "fill")).toHaveLength(3)
     })
 })

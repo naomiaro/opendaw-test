@@ -38,7 +38,7 @@ const written = (id: string): PatternNote => {
     return note
 }
 
-// Ghost snares on the "e" of beats 2 and 4, except beat 4 of bar 4, which the fill owns. Two bass pickups on the last
+// Ghost snares on the "e" of beats 2 and 4, except beat 4 of bar 4, where fill-1 sits. Two bass pickups on the last
 // sixteenth of bars 1 and 3, between written eighths.
 const GHOST_NOTES: ReadonlyArray<PatternNote> = [
     ...[1, 2, 3, 4].flatMap(bar => [2, 4]
@@ -58,10 +58,11 @@ const ROLL_CURVE = 0.5
 const ROLL_LENGTH = 0.5
 const ROLL_FADE = 0.5
 
-const FILL_START = 3 * BAR_PPQN + 3 * BEAT
-const FILL_NOTES: ReadonlyArray<PatternNote> = [0, 1, 2, 3].map(k => ({
-    id: `fill-${k}`, instrument: "snare", position: FILL_START + k * SIXTEENTH, duration: SIXTEENTH, pitch: 60,
-    velocity: 0.5 + k * (0.4 / 3)
+// The three sixteenths after the written snare on beat 4 of bar 4 (which stays written, never doubled)
+const FILL_BEAT = 3 * BAR_PPQN + 3 * BEAT
+const FILL_NOTES: ReadonlyArray<PatternNote> = [1, 2, 3].map(k => ({
+    id: `fill-${k}`, instrument: "snare", position: FILL_BEAT + k * SIXTEENTH, duration: SIXTEENTH, pitch: 60,
+    velocity: 0.5 + (k - 1) * 0.2
 }))
 
 const ALTERNATE_INTERVALS = [7, 12] as const
