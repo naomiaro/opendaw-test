@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { Field } from "@opendaw/lib-box";
-import { Option } from "@opendaw/lib-std";
 import type { AudioFxBundlerBox } from "@opendaw/studio-boxes";
 import { AudioFxBundlerDeviceBoxAdapter, Devices, FxBundler, type EffectDeviceBoxAdapter } from "@opendaw/studio-adapters";
 // by path: the package index reaches for AudioWorkletNode, which Node does not have
@@ -113,5 +112,3 @@ describe("mappableParameters", () => {
     expect(list.length, "the Crusher's other parameters remain").toBeGreaterThan(1);
   });
 });
-
-void Option;

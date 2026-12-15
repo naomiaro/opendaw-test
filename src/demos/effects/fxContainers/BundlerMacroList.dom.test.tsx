@@ -208,6 +208,31 @@ describe("BundlerMacroList", () => {
     expect(knob.getAttribute("aria-valuenow")).toBe("90");
   });
 
+  it.each(["pointerUp", "pointerCancel", "lostPointerCapture"] as const)(
+    "makes a knob drag one undo step, ended by %s", end => {
+      const { fx, bundler } = show();
+      const macro = macroRows(fx.project, bundler)[0].macro;
+      const before = macro.value.getValue();
+      const knob = screen.getByRole("slider", { name: "Space value" });
+
+      act(() => {
+        fireEvent.pointerDown(knob, { pointerId: 1, clientY: 200 });
+        fireEvent.pointerMove(knob, { pointerId: 1, clientY: 190 });
+        fireEvent.pointerMove(knob, { pointerId: 1, clientY: 180 });
+        fireEvent.pointerMove(knob, { pointerId: 1, clientY: 170 });
+        fireEvent[end](knob, { pointerId: 1 });
+      });
+      const dragged = macro.value.getValue();
+      expect(dragged).toBeCloseTo(before + 30 / 160, 5);
+
+      act(() => { fx.editing.undo(); });
+      expect(macro.value.getValue()).toBe(before);
+
+      // the drag is over: a move after the end writes nothing
+      act(() => { fireEvent.pointerMove(knob, { pointerId: 1, clientY: 100 }); });
+      expect(macro.value.getValue()).toBe(before);
+    });
+
   describe("blur after the edit is over", () => {
     it("does not write cancelled text when a blur follows Escape (name and Min)", async () => {
       const user = userEvent.setup();

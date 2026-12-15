@@ -36,13 +36,19 @@ const fieldStyle: React.CSSProperties = {
   border: "1px solid var(--mc-line-bright)", borderRadius: 4, padding: "2px 4px",
 };
 
-/** A rotary control: drag vertically, or arrow / page / Home / End keys. Writes the macro's value as a transaction. */
+/** A rotary control: drag vertically (one undo step per drag), or arrow / page / Home / End keys (one per key). */
 const MacroKnob: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox }> = ({ project, macro }) => {
   const value = macro.value.getValue();
   const drag = useRef<{ y: number; from: number } | null>(null);
-  const write = (next: number) => {
+  // a drag's moves share one undo step: unmarked writes, marked when the drag ends; a key press is a step of its own
+  const write = (next: number, mark = true) => {
     const clamped = clamp(next, 0, 1);
-    if (clamped !== macro.value.getValue()) project.editing.modify(() => macro.value.setValue(clamped));
+    if (clamped !== macro.value.getValue()) project.editing.modify(() => macro.value.setValue(clamped), mark);
+  };
+  const endDrag = () => {
+    if (drag.current === null) return;
+    drag.current = null;
+    project.editing.mark();
   };
   const angle = -135 + value * 270;
   const label = `${macro.label.getValue()} value`;
@@ -57,9 +63,11 @@ const MacroKnob: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox 
       }}
       onPointerMove={event => {
         if (drag.current === null) return;
-        write(drag.current.from + (drag.current.y - event.clientY) / DRAG_PIXELS_FOR_FULL_RANGE);
+        write(drag.current.from + (drag.current.y - event.clientY) / DRAG_PIXELS_FOR_FULL_RANGE, false);
       }}
-      onPointerUp={() => { drag.current = null; }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onKeyDown={event => {
         const delta = ({ ArrowUp: KNOB_STEP, ArrowRight: KNOB_STEP, ArrowDown: -KNOB_STEP, ArrowLeft: -KNOB_STEP,
           PageUp: KNOB_PAGE, PageDown: -KNOB_PAGE } as Record<string, number>)[event.key];

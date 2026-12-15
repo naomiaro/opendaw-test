@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { Option } from "@opendaw/lib-std";
 import type { AudioEffectCompositeBox, AudioEffectCompositeCellBox } from "@opendaw/studio-boxes";
-import { AudioEffectCompositeBoxAdapter, FrequencySplitBoxAdapter } from "@opendaw/studio-adapters";
+import { FrequencySplitBoxAdapter } from "@opendaw/studio-adapters";
 // by path: the package index reaches for AudioWorkletNode, which Node does not have
 import { EffectFactories } from "../../node_modules/@opendaw/studio-core/dist/EffectFactories.js";
 import { audioEffectHostFixture, transact } from "@/lib/testing/boxGraphFixtures";
@@ -119,5 +118,3 @@ describe("clampCrossoverUnit", () => {
     expect(clampCrossoverUnit(adapter, 0, 0.99)).toBeCloseTo(0.94, 5);
   });
 });
-
-void Option; void AudioEffectCompositeBoxAdapter;
