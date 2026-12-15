@@ -1,4 +1,5 @@
 import {describe, expect, it} from "vitest"
+import {bounceTapeLabel} from "./labels"
 import {cpuLine, describeSides, pageBusy, type SideSnapshot} from "./readers"
 
 const base: SideSnapshot = {
@@ -42,6 +43,12 @@ describe("describeSides", () => {
     it("reads a deleted source with no tape", () => {
         const gone = withBounce({sourceExists: false, sourceMuted: false, sourceIndex: -1, tapeUnit: null})
         expect(describeSides(base, gone).bounce).toBe("source deleted, no bounced audio")
+    })
+})
+
+describe("bounceTapeLabel", () => {
+    it("is the SDK's name for a bounce's Tape unit", () => {
+        expect(bounceTapeLabel("Synth B")).toBe("Synth B Bounce")
     })
 })
 

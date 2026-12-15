@@ -11,6 +11,7 @@ import {fixedUuid} from "@/lib/fixedUuid"
 import {audioEffectsFieldOf} from "@/lib/adapterUtils"
 import {removeMasterMaximizer} from "@/lib/audit/midiEffectChain"
 import {floatField, intField} from "@/lib/deviceFields"
+import {BOUNCE_LABEL, FREEZE_LABEL} from "./labels"
 import {BPM, PAD_NOTES, REGION_PPQN} from "./pattern"
 
 export interface TwinUnits {
@@ -21,7 +22,8 @@ export interface TwinUnits {
 
 type Side = "freeze" | "bounce"
 const SIDES: readonly Side[] = ["freeze", "bounce"]
-const NAMES: Readonly<Record<Side, string>> = {freeze: "Synth A", bounce: "Synth B"}
+const NAMES: Readonly<Record<Side, string>> = {freeze: FREEZE_LABEL, bounce: BOUNCE_LABEL}
+
 
 /**
  * Two identical units: a Vaporisateur pad (two detuned oscillators, five unison voices each, a four-pole filter, a long

@@ -1,6 +1,7 @@
 import type {Project} from "@opendaw/studio-core"
 import {UUID} from "@opendaw/lib-std"
 import type {TwinUnits} from "./project"
+import {BOUNCE_LABEL, bounceTapeLabel} from "./labels"
 
 export interface SideSnapshot {
     readonly freeze: {readonly unitExists: boolean, readonly frozen: boolean}
@@ -14,7 +15,7 @@ export interface SideSnapshot {
 
 export type ChangeId = "tempo" | "move-note" | "undo" | "delete-source" | "reload"
 
-const BOUNCE_TAPE_LABEL = "Synth B Bounce"
+const BOUNCE_TAPE_LABEL = bounceTapeLabel(BOUNCE_LABEL)
 
 /** Reads both sides through the adapter layer and `audioUnitFreeze`. A deleted unit reads as absent, never frozen. */
 export const snapshotSides = (project: Project, units: TwinUnits): SideSnapshot => {

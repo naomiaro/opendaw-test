@@ -3,10 +3,12 @@ import {
   judgeBounceEdit, judgeLanes, judgeRestored, judgeSameFrames, judgeWarmStart, WARM_FRAMES, type GraphSnapshot,
 } from "./freezeBounce";
 
+import { BOUNCE_LABEL, FREEZE_LABEL, bounceTapeLabel } from "../freezeBounce/labels";
+
 const before: GraphSnapshot = {
   units: [
-    { uuid: "a", label: "Synth A", index: 0 },
-    { uuid: "b", label: "Synth B", index: 1 },
+    { uuid: "a", label: FREEZE_LABEL, index: 0 },
+    { uuid: "b", label: BOUNCE_LABEL, index: 1 },
     { uuid: "m", label: "Output", index: 2 },
   ],
   regions: [
@@ -17,9 +19,9 @@ const before: GraphSnapshot = {
 
 const bounced: GraphSnapshot = {
   units: [
-    { uuid: "a", label: "Synth A", index: 0 },
-    { uuid: "b", label: "Synth B", index: 1 },
-    { uuid: "t", label: "Synth B Bounce", index: 2 },
+    { uuid: "a", label: FREEZE_LABEL, index: 0 },
+    { uuid: "b", label: BOUNCE_LABEL, index: 1 },
+    { uuid: "t", label: bounceTapeLabel(BOUNCE_LABEL), index: 2 },
     { uuid: "m", label: "Output", index: 3 },
   ],
   regions: [
@@ -36,16 +38,16 @@ describe("judgeBounceEdit", () => {
   it("reads as-source for one new unit at the source's index + 1, one region at the job start, the source muted", () => {
     const judgement = judgeBounceEdit(before, bounced);
     expect(judgement.verdict).toBe("as-source");
-    expect(judgement.detail).toContain("Synth B Bounce");
+    expect(judgement.detail).toContain(bounceTapeLabel(BOUNCE_LABEL));
   });
 
   it("reads differs when the new unit is not placed right after the source", () => {
     const misplaced: GraphSnapshot = {
       ...bounced,
       units: [
-        { uuid: "t", label: "Synth B Bounce", index: 0 },
-        { uuid: "a", label: "Synth A", index: 1 },
-        { uuid: "b", label: "Synth B", index: 2 },
+        { uuid: "t", label: bounceTapeLabel(BOUNCE_LABEL), index: 0 },
+        { uuid: "a", label: FREEZE_LABEL, index: 1 },
+        { uuid: "b", label: BOUNCE_LABEL, index: 2 },
         { uuid: "m", label: "Output", index: 3 },
       ],
     };
@@ -97,7 +99,7 @@ describe("judgeRestored", () => {
   it("reads differs when the bounce unit survives the undo", () => {
     const judgement = judgeRestored(before, { units: bounced.units, regions: before.regions });
     expect(judgement.verdict).toBe("differs");
-    expect(judgement.detail).toContain("Synth B Bounce");
+    expect(judgement.detail).toContain(bounceTapeLabel(BOUNCE_LABEL));
   });
 });
 
