@@ -94,3 +94,58 @@ source, a region off the job start, a touched track, a missing unmute after undo
 index, a cold head). A comparison reads `error` only when BOTH sides are silent (what a dead harness reads too); a
 silent side against a sounding one is a difference. The first 48 kHz run read the control row `error` because the
 judge then required the reference side to sound; that run is superseded by the two above.
+
+## The demo page (live), 2026-12-15
+
+`freeze-bounce-demo.html` (`?rate=44100`; no `?rate` takes the device rate). SDK 0.1.4, Playwright's Chrome 159 on
+the MacBook (12 hardware threads); the Mac's output device rate was not read. Every figure below is from the page as
+committed, both page rates, one run each.
+
+### Sound check (live tap on the engine output, no box edit)
+
+Fresh project, loop off; the full mix recorded live from bar 1 to 2 s past the region's end, twice live (the
+control), then after Freeze of Synth A, then after Bounce of Synth B. Each pass anchored on its first sound;
+offsets in frames, residuals in dBFS, per channel L / R. Passes had 0 missing quanta.
+
+| Comparison | rate | offset | residual, region | residual, region + 2 s | first difference | difference peak from there |
+|---|---|---|---|---|---|---|
+| live vs live (control) | 48k | 0 / 0 | −200 / −200 | −200 / −200 | — | — |
+| live vs Synth A frozen | 48k | 0 / 0 | −200 / −200 | −61.0 / −59.8 | 10.15 s, 1.58 s after the region | −83.0 |
+| frozen vs + Synth B bounced | 48k | 0 / 0 | −200 / −200 | −51.4 / −49.8 | 9.90 s, 1.33 s after the region | −72.0 |
+| live vs live (control) | 44.1k | 0 / 0 | −200 / −200 | −200 / −200 | — | — |
+| live vs Synth A frozen | 44.1k | 0 / 0 | −200 / −200 | −60.7 / −75.7 | 10.15 s, 1.58 s after the region | −82.5 |
+| frozen vs + Synth B bounced | 44.1k | 0 / 0 | −200 / −200 | −51.1 / −57.6 | 9.90 s, 1.33 s after the region | −72.0 |
+
+Read: inside the region both conversions are bit-identical to the live unit. Both differ only in the reverb tail,
+and by what the SDK cuts by design: the bounce's file ends where the tail falls under −72 dB (`SilenceThreshold`;
+the missing part peaks at −72.0 dBFS at both rates), the frozen render ends where the offline render trims trailing
+silence (the missing part peaks at −83 dBFS). Not filed: both cuts are the documented behaviour.
+
+### CPU (the engine's `cpuLoad`, DSP-load measurement on, median of reads 2–4 over 4 s from bar 1)
+
+| Run | rate | both live | first conversion | both converted |
+|---|---|---|---|---|
+| command strip, Bounce first | 48k | 15 % | B bounced 7 % | A frozen + B bounced 1 % |
+| change baselines (four rebuilds) | 48k | 10–11 % | A frozen 7–8 % | A frozen + B bounced 1–2 % |
+| change baselines (four rebuilds) | 44.1k | 10 % | A frozen 7 % | A frozen + B bounced 1–2 % |
+
+Bounce saves about as much as Freeze: the muted source region produces no notes, and the source unit adds next to
+nothing on silence (measured; the spec read it from source as "keeps running").
+
+### Changes (each from a fresh "A frozen, B bounced" baseline)
+
+| Change | Freeze side | Bounce side | CPU after (48k / 44.1k) |
+|---|---|---|---|
+| Tempo 112 → 128 | unfroze, live again | no change | 8 % / 7 % |
+| Move a note (index 3, +12 on both) | no change: still frozen, so the frozen audio keeps the old note | no change | 2 % / 1 % |
+| Undo | no change (the freeze is not an edit) | bounce undone, source unmuted | 7 % / 7 % |
+| Delete the source | unit deleted, frozen entry gone with it | source deleted, the bounced Tape stays (lane 0) | 1 % / 1 % |
+| Reload | an explanatory row on the page (not run): a freeze lives in the engine only, a bounce is in the project | | — |
+
+Browser checks: the bounce Tape's label equals `bounceTapeLabel(BOUNCE_LABEL)` ("Synth B Bounce", lane role
+`bounce-tape`, at the source's index + 1; units after the bounce read `Synth A@0, Synth B@1, Synth B Bounce@2,
+Output@3`), and a deleted unit leaves `rootBoxAdapter.audioUnits.adapters()` (the lanes show only the Tape).
+
+A fresh engine on the page reads an absurd `cpuLoad` for about a second when the old engine's clock lease is
+released first: `debug/2026-12-15-dsp-load-clock-restart/note.md`. The page starts the new engine before it releases
+the old one.
