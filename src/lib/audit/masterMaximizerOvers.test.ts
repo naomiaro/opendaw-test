@@ -50,13 +50,13 @@ describe("judge", () => {
     ...overrides,
   });
 
-  it("reads BUG PRESENT on the whole signature", () => {
-    expect(judge({ offline: arm(), live: arm() }).verdict).toBe("BUG PRESENT");
+  it("reads OVERS-AS-CREATED on the whole signature", () => {
+    expect(judge({ offline: arm(), live: arm() }).verdict).toBe("OVERS-AS-CREATED");
   });
 
-  it("reads FIXED when the master as created keeps under 0 dBFS", () => {
+  it("reads NO-OVERS when the master as created keeps under 0 dBFS", () => {
     const held = { "as-created-hot": level(toDb(0.9999)) };
-    expect(judge({ offline: arm(held), live: arm(held) }).verdict).toBe("FIXED");
+    expect(judge({ offline: arm(held), live: arm(held) }).verdict).toBe("NO-OVERS");
   });
 
   it("reads INCONCLUSIVE when a control fails or a row was not read", () => {
@@ -67,7 +67,7 @@ describe("judge", () => {
     expect(judgement.failedControls).toContain("live lookahead-hot: nothing read");
   });
 
-  it("does not read BUG PRESENT when look-ahead on also passes overs", () => {
+  it("does not read OVERS-AS-CREATED when look-ahead on also passes overs", () => {
     expect(judge({ offline: arm({ "lookahead-hot": level(2) }), live: arm() }).verdict).toBe("INCONCLUSIVE");
   });
 });

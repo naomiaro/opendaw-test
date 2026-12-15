@@ -368,7 +368,7 @@ const App: React.FC = () => {
                 data-live-as-created-hot-db={live("as-created-hot")?.overallDb.toFixed(2)}
                 data-offline-lookahead-hot-db={offline("lookahead-hot")?.overallDb.toFixed(2)}
                 data-live-lookahead-hot-db={live("lookahead-hot")?.overallDb.toFixed(2)}
-                color={verdict === "FIXED" ? "green" : verdict === "BUG PRESENT" ? "red" : "gray"}
+                color={verdict === "OVERS-AS-CREATED" ? "amber" : "gray"}
                 size="2"
               >
                 {verdict}
@@ -422,9 +422,9 @@ const App: React.FC = () => {
                 </Text>
               )}
               <Text size="1" color="gray">
-                <Badge color="red">BUG PRESENT</Badge> names the behaviour under test: past the master Maximizer as created, the burst onsets
+                <Badge color="amber">OVERS-AS-CREATED</Badge> says what was read, not a defect (look-ahead off is the mode as created): past the master Maximizer as created, the burst onsets
                 read over 0 dBFS in both arms while the sustain stays under it, and with look-ahead on no peak is over 0 dBFS.{" "}
-                <Badge color="green">FIXED</Badge>: the master as created keeps every peak at or under 0 dBFS. Either needs the controls: the
+                <Badge color="gray">NO-OVERS</Badge>: the master as created keeps every peak at or under 0 dBFS (the SDK's default changed). Either needs the controls: the
                 removed rows read +6 and −6 dBFS and the −6 dBFS row through the Maximizer reads −6 (within 0.25 dB).
               </Text>
               <Flex direction="column" gap="1" id="stages">

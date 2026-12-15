@@ -22,9 +22,10 @@ of the engine worklet (what goes to the destination) by a recorder worklet of th
 Per row: the overall sample peak, the peak in the first 10 ms of each burst, the peak in the sustain after its first
 50 ms, and how long the first burst stays over 0 dBFS from its onset.
 
-The verdict word BUG PRESENT names the behaviour under test (overs past the master as created at the onsets in both
-arms, the sustain held under 0 dBFS, no over with look-ahead on), not a filed defect; FIXED would mean the master as
-created keeps every peak at or under 0 dBFS. Either needs the controls: the two removed rows read +6 and −6 dBFS, the
+The outcome words say what was read, not a defect. OVERS-AS-CREATED: overs past the master as created (look-ahead
+off) at the onsets in both arms, the sustain held under 0 dBFS, no over with look-ahead on. NO-OVERS: the master as
+created keeps every peak at or under 0 dBFS (the SDK's default or the look-ahead-off mode changed). INCONCLUSIVE, HUNG
+and THREW as on the other pages. Either outcome needs the controls: the two removed rows read +6 and −6 dBFS, the
 −6 dBFS row through the Maximizer reads −6 (each within 0.25 dB), and every row was read at all.
 
 SDK source read at the checkout pinned to `@opendaw/studio-sdk@0.1.4` (`dacf5d3a1`).
@@ -40,7 +41,7 @@ source's level exactly.
 
 Chrome 159 (Playwright), macOS, the default output (MacBook Pro Speakers) at 48 kHz during both runs (not the 44.1 kHz
 the root CLAUDE.md asks between sessions; the page's figures are taken before the destination, in floats, so the device
-rate does not enter them). Page rate = context rate in each run. One run per rate, both verdict BUG PRESENT, offline
+rate does not enter them). Page rate = context rate in each run. One run per rate, both read OVERS-AS-CREATED (the page then wrote BUG PRESENT, renamed since, same judge), offline
 and live identical to the fourth decimal.
 
 | row | arm | 48 kHz overall / onsets / sustain (dBFS) | over 0 dBFS, first burst | 44.1 kHz overall / onsets / sustain | over, first burst |
@@ -85,9 +86,12 @@ A first attempt here reset the max 0.5 s after the switch, inside the analyser's
   `DeviceFields.typed(box, "lookahead", BooleanField).setValue(false)`
   (`packages/studio/adapters/src/project/ProjectSkeleton.ts:68-74`). It has been off since the master compressor was
   replaced by the Maximizer (`21716c1d3`, "replace master compressor with maximizer", `box.lookahead.setValue(false)`).
-- The crate's header says what each mode does: "With look-ahead on, the signal is delayed by the look-ahead window (so
+- The crate's header opens by calling the device "a brick-wall limiter with automatic makeup gain"
+  (`crates/stock-devices/device-maximizer/src/lib.rs:1`), and then says what each mode does: "With look-ahead on, the signal is delayed by the look-ahead window (so
   reduction lands before the transient) and the output is hard-clamped; with it off, the gain is applied directly"
-  (`crates/stock-devices/device-maximizer/src/lib.rs:4-5`).
+  (`crates/stock-devices/device-maximizer/src/lib.rs:4-5`). Line 1 reads as a ceiling; lines 4-5 limit the clamp
+  to look-ahead on. The not-a-defect reading rests on lines 4-5 and on the master's mode being set explicitly; the
+  user decides with both in view.
 - Per sample, the envelope jumps to the held peak at once (`lib.rs:212-217`), but the reduction in dB passes through
   three moving averages (`lib.rs:220-222`), each a third of the 5 ms look-ahead long (`lib.rs:37`, `45`, `158-161`), so
   the reduction reaches its full depth about 5 ms after a peak. With look-ahead on, the signal is read 5 ms late from
@@ -104,7 +108,7 @@ A first attempt here reset the max 0.5 s after the switch, inside the analyser's
 
 ## After a change upstream
 
-If the SDK created the master with look-ahead on, or clamped in the look-ahead-off mode, the page reads FIXED (the
+If the SDK created the master with look-ahead on, or clamped in the look-ahead-off mode, the page reads NO-OVERS (the
 as-created hot row at or under 0 dBFS in both arms).
 
 ## Upstream search (2026-12-15)

@@ -131,7 +131,13 @@ checked.
   5 ms of latency) or keeps its levels down. The FX containers demo keeps its levels as they are.
 - **Evidence:** `master-maximizer-overs-debug-demo.html` (offline and live, both page rates, controls with the
   Maximizer removed reading the source level exactly), note `debug/2026-12-15-master-maximizer-overs/note.md`.
+- **Not a defect:** the look-ahead-off mode does what its crate says. The header's first line calls the device "a
+  brick-wall limiter with automatic makeup gain" (`lib.rs:1`); its lines 4-5 then say "With look-ahead on, the signal
+  is delayed by the look-ahead window (so reduction lands before the transient) and the output is hard-clamped; with
+  it off, the gain is applied directly". The master is created in the second mode on purpose.
 - **Decision not to file (2026-12-15):** the crate's own header says the look-ahead-off mode applies the gain
   directly and that only look-ahead clamps; the master's mode is set explicitly in `ProjectSkeleton`, a choice of
   zero latency on the master over a hard ceiling. Reopen if upstream documents the master as a 0 dBFS ceiling, or
-  if a release changes the default and the page reads FIXED.
+  if a release changes the default and the page reads NO-OVERS.
+- **Last checked:** 2026-12-15, SDK 0.1.4, source read at the `@opendaw/studio-sdk@0.1.4` tag (`dacf5d3a1`);
+  `master-maximizer-overs-debug-demo.html` reads OVERS-AS-CREATED at both page rates.

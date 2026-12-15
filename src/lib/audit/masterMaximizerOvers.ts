@@ -113,7 +113,7 @@ export const ROWS: readonly RowSpec[] = [
 export type Arm = "offline" | "live";
 export type Reads = Readonly<Record<Arm, Readonly<Record<string, PeakRead | null>>>>;
 
-export type Verdict = "BUG PRESENT" | "FIXED" | "INCONCLUSIVE";
+export type Verdict = "OVERS-AS-CREATED" | "NO-OVERS" | "INCONCLUSIVE";
 
 export interface Judgement {
   verdict: Verdict;
@@ -125,10 +125,11 @@ export interface Judgement {
 const near = (value: number, target: number) => Math.abs(value - target) <= CONTROL_TOLERANCE_DB;
 
 /**
- * BUG PRESENT here names the behaviour under test, not a filed defect: the master Maximizer as the SDK creates it
- * lets peaks over 0 dBFS through at onsets while it holds the sustained stretch under 0 dBFS, and the same Maximizer
- * with look-ahead on keeps every peak at or under 0 dBFS, in both arms. FIXED: the master as created keeps every peak
- * at or under 0 dBFS in both arms. Either needs every control to hold: the removed rows and the cold row read their
+ * The outcome words say what was read, not a defect (the overs are the look-ahead-off mode's design). OVERS-AS-CREATED:
+ * the master Maximizer as the SDK creates it (look-ahead off) lets peaks over 0 dBFS through at onsets while it holds
+ * the sustained stretch under 0 dBFS, and the same Maximizer with look-ahead on keeps every peak at or under 0 dBFS, in
+ * both arms. NO-OVERS: the master as created keeps every peak at or under 0 dBFS in both arms (the SDK's default
+ * changed). Either needs every control to hold: the removed rows and the cold row read their
  * source's level (the instrument sees the level, overs included), and every row was read at all.
  */
 export function judge(reads: Reads): Judgement {
@@ -153,10 +154,10 @@ export function judge(reads: Reads): Judgement {
   const steadyHeld = h.offline.steadyDb <= 0 && h.live.steadyDb <= 0;
   const aheadHeld = a.offline.overallDb <= 0 && a.live.overallDb <= 0;
   if (overs && steadyHeld && aheadHeld) {
-    return { verdict: "BUG PRESENT", failedControls: [], reason: "overs at the onsets past the master Maximizer as created, none with look-ahead on, the sustain held under 0 dBFS" };
+    return { verdict: "OVERS-AS-CREATED", failedControls: [], reason: "overs at the onsets past the master Maximizer as created, none with look-ahead on, the sustain held under 0 dBFS" };
   }
   if (h.offline.overallDb <= 0 && h.live.overallDb <= 0) {
-    return { verdict: "FIXED", failedControls: [], reason: "the master Maximizer as created keeps every peak at or under 0 dBFS" };
+    return { verdict: "NO-OVERS", failedControls: [], reason: "the master Maximizer as created keeps every peak at or under 0 dBFS" };
   }
   return { verdict: "INCONCLUSIVE", failedControls: [], reason: `partial signature: overs ${overs}, sustain held ${steadyHeld}, look-ahead held ${aheadHeld}` };
 }
