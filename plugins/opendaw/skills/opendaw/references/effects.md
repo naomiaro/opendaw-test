@@ -221,11 +221,13 @@ Five audio devices hold other effects: the FX Bundler (`EffectFactories.AudioFxB
   box deletes the devices on its chain (their host pointer is mandatory).
 - **Crossover order is a UI rule.** `crossover1..3` are independent fields (`adapter.crossover[i]`, unit value = the
   position on a log 20 Hz–20 kHz axis); nothing keeps them ordered. Out of order, an empty split still sums to its
-  input (measured within 1e-6 on an offline render). Keep them ordered with a gap in your UI if you draw them.
+  input (measured within 1e-6 on an offline render, row `crossover-out-of-order` of this repo's
+  `fx-containers-audit-debug-demo.html`). Keep them ordered with a gap in your UI if you draw them.
   `adapter.spectrum` is the address of the split's input spectrum for `liveStreamReceiver.subscribeFloats`.
 - **An empty Frequency Split is transparent, not bit-identical**: its output differs from the input by one or two
   float ulps (measured −150 / −144 dBFS on a 0.4 sweep), as any subtractive crossover in 32-bit float. An empty Stereo
-  Split, FX Composite or bundler is bit-identical; an empty Mid/Side within 3e-8.
+  Split, FX Composite or bundler is bit-identical; an empty Mid/Side within 3e-8 (measured in this repo's
+  `fx-containers-audit-debug-demo.html`, the `empty-*` rows).
 - **Macros.** `FxBundler.createMacro(bundlerBox)` makes a macro (`label`, `value` 0..1); `FxBundler.map(macro,
   field)` makes an `FxBundlerMappingBox` whose `min` / `max` are OFFSETS in the target's normalized range, not
   values: the engine plays `clamp(knobUnit + min + (max − min) · macro, 0, 1)` (upstream crate:
@@ -235,7 +237,7 @@ Five audio devices hold other effects: the FX Bundler (`EffectFactories.AudioFxB
   engine only; a UI that shows it computes it from the same formula. Both the mapping's `macro` and `target`
   pointers are mandatory, so deleting the macro or the mapped device deletes the mapping.
 - An effect inserted into a cell while the transport plays is heard (measured live: a level change within 0.01 dB of
-  the arithmetic).
+  the arithmetic, in this repo's `fx-late-insert-debug-demo.html`).
 
 ## Scriptable devices
 
