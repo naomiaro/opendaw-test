@@ -110,6 +110,14 @@ describe("clampCrossoverUnit", () => {
     expect(clampCrossoverUnit(adapter, 1, 0.1)).toBeCloseTo(0.36, 5);
     expect(clampCrossoverUnit(adapter, 0, 0.4)).toBeCloseTo(0.4, 5);
   });
+
+  it("ignores a crossover that no band uses", () => {
+    const { boxGraph, adapter } = splitFixture();
+    transact(boxGraph, () => { adapter.crossover[1].setUnitValue(0.2); setBandCount(adapter, 2); });
+    expect(adapter.entries.adapters()).toHaveLength(2);
+    expect(adapter.crossover[1].getUnitValue()).toBeCloseTo(0.2, 5);
+    expect(clampCrossoverUnit(adapter, 0, 0.99)).toBeCloseTo(0.94, 5);
+  });
 });
 
 void Option; void AudioEffectCompositeBoxAdapter;
