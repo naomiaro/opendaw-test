@@ -187,6 +187,23 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
 - `NoteEventBox.chance`, `.playCount`, `.playCurve` are DEPRECATED fields: a write THROWS. Write through
   `NoteEventFeatures.writeChance(box, v)` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`), which
   create or remove the `NoteEventChanceBox` / `NoteEventRepeatBox`.
+- A chance roll is keyed by the timeline seed (`timelineBox.seed`, int 0–999999, default 0), the note box's UUID and
+  the note's GLOBAL timeline position (`hash_unit(seed, position, key, salt)`, crates/engine-env/src/host_random.rs;
+  the key is the folded box UUID, crates/bindings/src/note_events.rs). An ungrouped note rolls at its own start; a
+  group (`NoteEventGroupBox`: `chance`, `mode` Play All / Play One) rolls once at the pass start on the GROUP box's
+  UUID, and Play One picks its winner there too (`plays` in crates/engine-env/src/note_sequencer.rs). A repeated note
+  (`playCount` > 1) rolls once for all its parts. Consequences:
+  - Under a transport loop area every pass reaches the same positions, so every pass rolls the same. For a pattern
+    that varies per pass, loop the collection INSIDE a long region (`loopDuration` one pass, `duration` many): each
+    pass sits at a new global position. Measured: `debug/2026-12-15-note-chance-loop-area-rolls/note.md` in this
+    repo (loop area identical twice; long region differs; an offline render of passes 5–12 alone equal to the same
+    passes inside a render of 1–12, so a render ahead reads what live playback plays).
+  - The same seed plays the same variation only while the box UUIDs stay. `createEvent`, `NoteEventFeatures.group`
+    and `copyTo` make RANDOM UUIDs, so a project rebuilt in code rolls differently on every load. For a reproducible
+    seed, create the note boxes (`NoteEventBox.create(graph, uuid, …)` plus `events.refer`) and the group box
+    (`NoteEventGroupBox.create`, then per member `NoteEventFeatures.clearRandom(note)` and `note.group.refer(group)`,
+    as `group()` does) under fixed UUIDs. The chance and repeat feature boxes do not enter the roll.
+  - A project loaded from storage keeps its UUIDs, so by the keying above it replays its seed (read, not measured).
 - Delete a note with `adapter.box.delete()`: its feature boxes are mandatory dependents a bare `unstageBox` orphans.
 - Velocity 0 is silent on Nano (its voice gain is `gain × velocity`; upstream crate:
   crates/stock-devices/device-nano/src/voice.rs).

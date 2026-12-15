@@ -52,6 +52,16 @@ const PAGES = [
     prose:
       "Write an effect in JavaScript: a Processor whose generator receives note events and yields notes to the synth. Start from a pre-built echo, chord, humanize or strum script, compile it, and turn the knobs it declares.",
   },
+  {
+    index: "05",
+    chip: "var(--mc-rose)",
+    name: "Note Chance",
+    direction: "LET THE DICE PLAY",
+    limit: "Draws what was played after an offline render of the next passes, so a change shows a moment after it lands",
+    href: "/note-chance-demo.html",
+    prose:
+      "One drums-and-bass loop in two worlds: Written plays every note, Varied lets note chance, hat rolls, a fill group and a Play One bass ending roll on each pass from a seed, and the grid shows what the engine played.",
+  },
 ] as const;
 
 function MidiOverview() {

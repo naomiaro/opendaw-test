@@ -160,7 +160,7 @@ const GROUPS: Group[] = [
         href: "/midi-demos.html",
         title: "MIDI",
         blurb:
-          "New to MIDI? Learn to read a piano roll and why middle C has two names, then record notes, hear them through Arpeggio, Note Filter, Pitch, Velocity and Zeitgeist, see exactly what the engine emitted, and write your own effect in JavaScript with Spielwerk.",
+          "New to MIDI? Learn to read a piano roll and why middle C has two names, then record notes, hear them through Arpeggio, Note Filter, Pitch, Velocity and Zeitgeist, see exactly what the engine emitted, write your own effect in JavaScript with Spielwerk, and let note chance vary a loop on every pass.",
       },
     ],
   },

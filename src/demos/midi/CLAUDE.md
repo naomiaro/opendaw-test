@@ -359,6 +359,40 @@ rule's prediction. The overview page is `midi-overview.tsx` (`midi-demos.html`; 
   region-local and clamped at 0 (the `EmittedBars.sample` call keeps the raw value for its wrap
   reset).
 
+### Note Chance page
+`note-chance-demo.html` (`src/demos/midi/note-chance-demo.tsx`, grid `NoteChanceGrid.tsx`, history `PassHistory.tsx`;
+pure modules `src/lib/noteChance/`: `pattern.ts` the written loop, `moves.ts` the four moves and `slotsFor`,
+`passQueue.ts` the pass-boundary queue and history, `readPasses.ts` the stem reader, `renderPasses.ts` the render
+ahead, `pageHelpers.ts`). One drums-and-bass loop (three Nanos, a sine Vaporisateur), 4 bars at 100 bpm; Written plays
+every note, Varied lets chance, hat rolls, a Play All fill group and a Play One bass ending roll per pass from the
+timeline seed.
+- **Why a 32-pass region, not a loop area.** A roll is keyed by seed, the note box's UUID and the GLOBAL position
+  (midi.md, Read and edit notes), so under a transport loop area every pass rolls the same. The page loops its one-pass
+  collection inside one region 32 passes long, with a loop area over all of it; the 33rd pass is the first again.
+  Measured on `note-chance-loop-rolls-debug-demo.html` (`debug/2026-12-15-note-chance-loop-area-rolls/note.md`; two
+  drafts there await the user's read, not filed).
+- **Fixed UUIDs.** Every note box and group box the page makes takes its UUID from `fixedUuid(name)`
+  (`src/lib/noteChance/fixedUuid.ts`), so a seed plays the same passes after a reload (measured: the first rendered
+  pass's 94 cells read identical before and after a reload). The samples' `AudioFileBox`es keep random UUIDs (the
+  page-load OPFS sweep). The SDK's `group()`, `createEvent` and `copyTo` would make random ones.
+- **The grid is READ, not predicted.** `RenderAhead` renders the next 8 passes offline (one stem per instrument, the
+  master Maximizer dropped on the copy) and `readPass` reads each slot from its stem. A soloed or muted unit reaches
+  the render too: solo one for a live tap and its reads change with it (re-request a render after the change).
+- **The reader, three ways** (`readPasses.ts`): a plain or chance slot is any onset clearing the floor; a roll counts
+  level jumps (4 ms RMS rising 1.7 times), not detector onsets, because Hi Hat 27 rises again about 30 ms into itself
+  and the detector's refractory then hid a real hit (the onset reader read the written 3 / 4 / 6 as 5 / 4 / 5; a
+  render with the hat swapped for a click showed the engine plays 3 / 4 / 6 at `parts()`' positions); a bass pickup is
+  read by its own PITCH, because a sustained low sine gives the onset detector a rise every half period (every ghost
+  pickup read played, skipped or not) and the Vaporisateur's 0.5 s release keeps a same-pitch note sounding under it.
+  Checked against a ghost-on / ghost-off render pair: 32 of 32 pickups read as played or skipped correctly (seeds 4711
+  and 123, 8 passes each). Both are pinned by tests on realistic stems (the page's own hat sample at `parts()`'
+  positions; a line of overlapping sines with the Vaporisateur's default envelope).
+- **Measured live** (2026-12-15, the user's Chrome, built-in speakers at 48 kHz; the engine output teed with the
+  `live-audio-probe` rig, one unit soloed at a time): snare cells drawn for passes 3–7 matched the heard hits slot for
+  slot; Varied switched mid-pass 2 was heard complete from pass 3 and not before (pass 2 played the 8 written snares
+  only); consecutive Varied passes differ; hat rolls heard 3 / 4 / 6 as drawn; the bass ending picks heard at the
+  drawn pitch; a change pending at Stop lands at once; a history jump shows the strip's read from the first frame.
+
 ### Combined MIDI + Audio Audit (unlisted)
 `midi-audio-combined-audit-debug-demo.html?scenario=<nominal-start|countin-start|janked-mid|all>&bpm=<n>[&repeats=<n>][&state=<default|calibrated|both>][&bus=][&input=][&output=][&audible=1]`
 sends each note of the MIDI sweep's pattern on the IAC bus AND plays a 6 kHz click out of the
