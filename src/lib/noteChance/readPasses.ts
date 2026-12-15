@@ -37,7 +37,12 @@ const noiseFloor = (stem: Float32Array, sampleRate: number): number => {
     }
     if (levels.length === 0) return 0
     levels.sort((a, b) => a - b)
-    return levels[Math.floor(0.1 * (levels.length - 1))]
+    const floor = levels[Math.floor(0.1 * (levels.length - 1))]
+    // A stem with no gaps (a sine sounding nearly always) has its sustain as its 10th percentile: no hit could clear
+    // 20 dB over it, so only the absolute floor gates it
+    let peak = 0
+    for (let i = 0; i < stem.length; i++) peak = Math.max(peak, Math.abs(stem[i]))
+    return floor * CLEARS_FLOOR >= peak ? 0 : floor
 }
 
 const peakAfter = (stem: Float32Array, from: number, frames: number): number => {

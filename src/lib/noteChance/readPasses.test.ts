@@ -86,9 +86,9 @@ describe("readPass", () => {
         expect(read).toEqual([{id: "p", played: false}])
     })
 
-    it("reads a stem of noise only as nothing played", () => {
+    it("reads a stem of faint noise only as nothing played", () => {
         const stems = stemsOf()
-        for (const instrument of ["kick", "snare", "hat", "bass"] as const) noise(stems[instrument], 0.01)
+        for (const instrument of ["kick", "snare", "hat", "bass"] as const) noise(stems[instrument], 0.0005)
         const slots = [
             slot("k", "kick", 0), slot("s", "snare", 960), slot("g", "snare", 1200, {kind: "chance"}),
             slot("r", "hat", 480, {kind: "roll", rollCount: 4}), slot("p", "bass", 1920, {kind: "pick", pitches: [28, 35, 40]})
@@ -98,6 +98,35 @@ describe("readPass", () => {
         expect(read[3].hits).toBe(0)
     })
 
+    it("reads noise between hits as not played when the stem has gaps", () => {
+        const snare = silent()
+        noise(snare, 0.01)
+        click(snare, seconds(960))
+        const read = readPass(stemsOf({snare}), RATE, 0, [slot("a", "snare", 960), slot("b", "snare", 2880)], BPM)
+        expect(read.map(r => r.played)).toEqual([true, false])
+    })
+
+    it("reads every sounded eighth of a bass line that sounds almost all the time", () => {
+        const bass = new Float32Array(Math.round(RATE * 16 * seconds(480)))
+        const eighth = seconds(480)
+        const skipped = 5
+        for (let n = 0; n < 16; n++) {
+            if (n === skipped) continue
+            const at = n * eighth
+            const hz = 164.8
+            const from = Math.round(at * RATE)
+            const length = Math.round((eighth - 0.001) * RATE)
+            for (let i = 0; i < length; i++) {
+                const attack = Math.min(1, i / (0.001 * RATE))
+                const release = Math.min(1, (length - i) / (0.003 * RATE))
+                bass[from + i] += 0.5 * attack * release * Math.sin(2 * Math.PI * hz * i / RATE)
+            }
+        }
+        const slots = Array.from({length: 16}, (_, n) => slot(`b${n}`, "bass", n * 480, {kind: "pick", pitches: [28, 35, 40]}))
+        const read = readPass(stemsOf({bass}), RATE, 0, slots, BPM)
+        expect(read.map(r => r.played)).toEqual([...Array(5).fill(true), false, ...Array(10).fill(true)])
+    })
+
     it("reads a hit 3 ms late in its own slot, and a hit 3 ms into the next slot's window in the next", () => {
         const snare = silent()
         click(snare, seconds(960) + 0.003)
@@ -105,9 +134,12 @@ describe("readPass", () => {
         expect(read.map(r => r.played)).toEqual([true, false])
     })
 
-    it("does not read the tail of an earlier hit as a hit in the next slot", () => {
+    it("does not read the long tail of an earlier hit as a hit in the next slot", () => {
         const snare = silent()
-        click(snare, seconds(960) - 0.002, 0.9)
+        const from = Math.round((seconds(960) - 0.002) * RATE)
+        for (let i = 0; i < 0.3 * RATE; i++) {
+            snare[from + i] = 0.9 * Math.exp(-i / (0.12 * RATE)) * Math.sin(2 * Math.PI * 200 * i / RATE)
+        }
         const read = readPass(stemsOf({snare}), RATE, 0, [slot("a", "snare", 960), slot("b", "snare", 960 + 240)], BPM)
         expect(read.map(r => r.played)).toEqual([true, false])
     })
