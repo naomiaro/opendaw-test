@@ -69,6 +69,16 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   `debug/2026-12-15-fx-containers/note.md`. Two unlisted pages: `fx-containers-audit-debug-demo.html` (the standing
   offline check, root CLAUDE.md) and `fx-late-insert-debug-demo.html` (an effect inserted into a cell while playing
   is heard; run once).
+- The audit's expectations are the five device manuals' claims, so it has no register to accept and no table
+  script; each claim is a row, judged against the same render without the container, a positive control
+  (`control-differs`) must read `differs`, and every audit render removes the master Maximizer (the demo keeps it).
+  A row that differs is a candidate for `/sdk-issue`. The demo does not wait for a fix: a recipe a filed finding
+  touches gets a short visible note naming the issue; only a defect that defeats a recipe's point (an insert after
+  load never heard) moves that recipe's editing back to build-at-load.
+- Scope: the audio containers only (no MIDI FX Bundler), no nested bundlers, no drag-and-drop between cells, no
+  presets. The macro list draws no effective-value tick (the effective value is engine-side; a tick would be an
+  estimate) and its Min / Max take typed values and arrow keys, not a pointer drag. The side panel labels a nested
+  parameter by its group when its name does not already say it ("High Pass · Enabled", `src/lib/parameterLabel.ts`).
 
 ### Apparat demo
 - `src/demos/effects/apparat-demo.tsx`, scripts in `src/lib/apparatScripts.ts`, deep dive in
