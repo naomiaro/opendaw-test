@@ -28,6 +28,15 @@ const hasNaN = (samples: Float32Array): boolean => {
   return false;
 };
 
+/**
+ * Compares two recorded passes of the same material. Each pass is anchored on its first sample above -60 dB and both
+ * are cut to the shorter remaining length, so a pass that starts at a different frame is not read as a difference:
+ * each recording starts at an arbitrary frame after Play, so the gap between the anchors is start jitter, not
+ * placement. `offsetFrames` is only the `bestLag` lag (+-256 frames) found after anchoring. A pass with lost quanta
+ * or undelivered samples, a silent pass, a pass under 2048 frames after anchoring, or a correlation score under 0.9
+ * reads `not-measured`. `firstDifferenceMs` is the start of the first 10 ms window whose RMS difference is above
+ * -60 dB of the whole reference RMS (a fixed rule: this function has no control to take a floor from), else null.
+ */
 export function comparePasses(reference: LaidOutRecording, candidate: LaidOutRecording, sampleRate: number): PassComparison {
   for (const [name, pass] of [["reference", reference], ["candidate", candidate]] as const) {
     if (pass.missingQuanta > 0) return notMeasured(`${name} pass lost ${pass.missingQuanta} quanta`);
@@ -73,7 +82,7 @@ export function comparePasses(reference: LaidOutRecording, candidate: LaidOutRec
       break;
     }
   }
-  return { kind: "measured", offsetFrames: candAnchor - refAnchor + lag, residualDb, firstDifferenceMs };
+  return { kind: "measured", offsetFrames: lag, residualDb, firstDifferenceMs };
 }
 
 export function readComparison(

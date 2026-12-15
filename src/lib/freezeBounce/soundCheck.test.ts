@@ -45,10 +45,10 @@ describe("anchorFrame", () => {
 describe("comparePasses", () => {
   const reference = pad(RATE);
 
-  it("reads a pad shifted by 37 frames as offset 37 with a null residual", () => {
+  it("reads a pad delayed by 37 frames as offset 0 (the anchor absorbs the delay) with a null residual", () => {
     const result = comparePasses(pass(reference), pass(shifted(reference, 37)), RATE);
     if (result.kind !== "measured") throw new Error(result.reason);
-    expect(result.offsetFrames).toBe(37);
+    expect(result.offsetFrames).toBe(0);
     expect(result.residualDb).toBeLessThan(-120);
     expect(result.firstDifferenceMs).toBeNull();
   });
