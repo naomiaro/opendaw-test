@@ -218,9 +218,10 @@ function NoteChanceDemo() {
     const frame = AnimationFrame.add(() => {
       const position = project.engine.position.getValue();
       const current = passAt(position);
+      const intoPass = position - REGION_START_PPQN - current * PASS_PPQN;
       const playhead = playheadRef.current;
       if (playhead !== null) {
-        const within = (position - REGION_START_PPQN - current * PASS_PPQN) / PASS_PPQN;
+        const within = intoPass / PASS_PPQN;
         playhead.style.left = `${(Math.min(1, Math.max(0, within)) * 100).toFixed(3)}%`;
       }
       const target = jumpTargetRef.current;
@@ -240,7 +241,7 @@ function NoteChanceDemo() {
           historyRef.current.push({ pass: previous, state: queue.applied, slots: renderAhead.readFor(previous) });
           setRecords(historyRef.current.records);
         }
-        const next = queue.onPass(current);
+        const next = queue.onPass(current, intoPass);
         if (next !== null) {
           applyWorld(next, current);
           syncQueue();

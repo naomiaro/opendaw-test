@@ -1,5 +1,9 @@
 import type {MoveId} from "./moves"
+import {SIXTEENTH} from "./pattern"
 import type {PassRead} from "./readPasses"
+
+// No move sits in the first sixteenth of a pass, so a write is safe only while the frame is still inside it
+export const ON_TIME_PPQN = SIXTEENTH - 60
 
 export interface WorldState {
     readonly varied: boolean
@@ -34,10 +38,12 @@ export class PassQueue {
         return null
     }
 
-    onPass(pass: number): WorldState | null {
+    // A frame that sees a new pass later than ON_TIME_PPQN into it (a hidden tab, a stall) leaves the change pending
+    // for the next boundary: the pass was heard in the old world and must be drawn as that world.
+    onPass(pass: number, ppqnIntoPass: number = 0): WorldState | null {
         const changed = this.#lastPass !== null && this.#lastPass !== pass
         this.#lastPass = pass
-        if (!changed || this.#pending === null) {return null}
+        if (!changed || this.#pending === null || ppqnIntoPass >= ON_TIME_PPQN) {return null}
         const state = this.#pending
         this.#applied = state
         this.#pending = null

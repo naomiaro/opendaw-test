@@ -4,8 +4,7 @@ SDK 0.1.4 (source read at the `@opendaw/studio-sdk@0.1.4` tag, `dacf5d3a1`). Mea
 drafts wait for the user's read: [`drafts/TO-REVIEW-openDAW-loop-area-rolls.md`](./drafts/TO-REVIEW-openDAW-loop-area-rolls.md)
 (a question: is it intended?) and [`drafts/TO-REVIEW-openDAW-subscribe-notes.md`](./drafts/TO-REVIEW-openDAW-subscribe-notes.md).
 
-Started for the note chance demo (design `docs/superpowers/specs/2026-12-15-note-chance-two-worlds-design.md`,
-"Measured before building", M1 and M2): the demo's long-region construction rests on the first row.
+Started for the note chance demo (`src/demos/midi/CLAUDE.md`, "Note Chance page"; the first two rows measured before building): the demo's long-region construction rests on the first row.
 
 ## Page
 

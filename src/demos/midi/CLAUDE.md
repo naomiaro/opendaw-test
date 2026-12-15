@@ -375,6 +375,12 @@ timeline seed.
   (`src/lib/noteChance/fixedUuid.ts`), so a seed plays the same passes after a reload (measured: the first rendered
   pass's 94 cells read identical before and after a reload). The samples' `AudioFileBox`es keep random UUIDs (the
   page-load OPFS sweep). The SDK's `group()`, `createEvent` and `copyTo` would make random ones.
+- **Boundary writes.** A change made while playing is queued (its control shows "next pass") and written in one
+  `editing.modify` when the frame loop sees the next pass (`PassQueue.onPass`), like launching a clip. No move and no
+  random note sits in the first sixteenth of a pass (the kick on beat 1 is always written), so a write a few tens of ms
+  in is heard complete. A frame that sees the new pass later than `ON_TIME_PPQN` (a hidden tab, a stall) leaves the
+  change pending for the following boundary, so a pass is never heard in one world and drawn as the other. A change
+  pending at Stop is written at once.
 - **The grid is READ, not predicted.** `RenderAhead` renders the next 8 passes offline (one stem per instrument, the
   master Maximizer dropped on the copy) and `readPass` reads each slot from its stem. A soloed or muted unit reaches
   the render too: solo one for a live tap and its reads change with it (re-request a render after the change).

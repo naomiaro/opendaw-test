@@ -1,5 +1,4 @@
-import {Option} from "@opendaw/lib-std"
-import {UUID} from "@opendaw/lib-std"
+import {Option, UUID} from "@opendaw/lib-std"
 import type {ExportConfiguration, ExportStemConfiguration} from "@opendaw/studio-adapters"
 import type {AudioUnitBox} from "@opendaw/studio-boxes"
 import type {Project} from "@opendaw/studio-core"
@@ -56,10 +55,11 @@ export const renderPasses = async (
     const startPpqn = fromPass * PASS_PPQN
     const endPpqn = toPass * PASS_PPQN
     const {tempoMap} = project
-    const {channels} = await renderOfflineSlice(
+    // Split in the same expression: the right channels are referenced by nothing after it and can be collected
+    const split = splitStems((await renderOfflineSlice(
         project, tempoMap.ppqnToSeconds(startPpqn), tempoMap.ppqnToSeconds(endPpqn), sampleRate,
-        {exportConfig, startPositionPpqn: startPpqn, mutateCopy: removeMaster(removeMasterMaximizer), allChannels: true})
-    const split = splitStems(channels, INSTRUMENTS)
+        {exportConfig, startPositionPpqn: startPpqn, mutateCopy: removeMaster(removeMasterMaximizer), allChannels: true}
+    )).channels, INSTRUMENTS)
     const slots = slotsFor(on)
     const reads: Array<{ pass: number; read: PassRead }> = []
     for (let pass = fromPass; pass < toPass; pass++) {

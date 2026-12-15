@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest"
-import {effectiveMoves, PassHistory, PassQueue, sameWorld, type PassRecord, type WorldState} from "./passQueue"
+import {effectiveMoves, ON_TIME_PPQN, PassHistory, PassQueue, sameWorld, type PassRecord, type WorldState} from "./passQueue"
 
 const world = (over: Partial<WorldState> = {}): WorldState => ({varied: false, moves: new Set(), seed: 1, ...over})
 const record = (pass: number, varied: boolean): PassRecord => ({pass, state: world({varied}), slots: null})
@@ -69,6 +69,47 @@ describe("PassQueue", () => {
         r.onPass(5)
         r.request(next, true)
         expect(r.onPass(2)).toBe(next)
+    })
+    it("a boundary seen late keeps the change pending for the next on-time boundary", () => {
+        const q = new PassQueue(world())
+        q.onPass(2)
+        q.request(next, true)
+        expect(q.onPass(3, ON_TIME_PPQN)).toBeNull()
+        expect(q.pending).toBe(next)
+        expect(q.applied).toEqual(world())
+        expect(q.onPass(3, ON_TIME_PPQN + 500)).toBeNull()
+        expect(q.onPass(4, ON_TIME_PPQN - 1)).toBe(next)
+        expect(q.applied).toBe(next)
+    })
+    it("an on-time boundary applies", () => {
+        const q = new PassQueue(world())
+        q.onPass(2)
+        q.request(next, true)
+        expect(q.onPass(3, ON_TIME_PPQN - 1)).toBe(next)
+    })
+    it("a late wrap and a late backwards seek count as new passes and wait", () => {
+        const q = new PassQueue(world())
+        q.onPass(31)
+        q.request(next, true)
+        expect(q.onPass(0, 1000)).toBeNull()
+        expect(q.onPass(1, 0)).toBe(next)
+        const r = new PassQueue(world())
+        r.onPass(5)
+        r.request(next, true)
+        expect(r.onPass(2, 1000)).toBeNull()
+        expect(r.onPass(3, 10)).toBe(next)
+    })
+    it("the pass seen late is recorded in the world it was heard in", () => {
+        const q = new PassQueue(world())
+        const h = new PassHistory()
+        q.onPass(2)
+        q.request(next, true)
+        expect(q.onPass(3, 1000)).toBeNull()
+        h.push({pass: 3, state: q.applied, slots: null})
+        expect(h.records).toEqual([])
+        expect(q.onPass(4, 0)).toBe(next)
+        h.push({pass: 4, state: q.applied, slots: null})
+        expect(h.records.map(r => r.pass)).toEqual([4])
     })
     it("jump applies at once and clears pending", () => {
         const q = new PassQueue(world())
