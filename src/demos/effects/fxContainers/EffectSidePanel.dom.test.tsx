@@ -83,6 +83,24 @@ describe("EffectSidePanel", () => {
     expect(rows[1].mappings[0].parameter.name).toBe("Wet");
   });
 
+  it("labels a nested parameter with its group, so Revamp's high-pass switch is one control", async () => {
+    const user = userEvent.setup();
+    const fx = fixtureWith("mid-side");
+    const revamp = [...fx.boxGraph.boxes()].find(box => box.name === "RevampDeviceBox") as unknown as EffectBox;
+    render(panel(fx, revamp, null));
+
+    const highPass = screen.getByRole("switch", { name: "High Pass · Enabled" });
+    const lowPass = screen.getByRole("switch", { name: "Low Pass · Enabled" });
+    expect(screen.queryAllByRole("switch", { name: "Enabled" })).toHaveLength(0);
+    // the recipe turned the high pass on and left the low pass off: the label names the field it writes
+    expect(highPass.getAttribute("aria-checked")).toBe("true");
+    expect(lowPass.getAttribute("aria-checked")).toBe("false");
+    await user.click(highPass);
+    expect(highPass.getAttribute("aria-checked")).toBe("false");
+    // a name that already names its group keeps it
+    expect(screen.getByRole("slider", { name: "High-Pass Freq" })).not.toBeNull();
+  });
+
   it("falls back to the empty state and reports it when an undo deletes the device it shows", () => {
     const { fx, bundler } = setup();
     const inserted = fx.editing.modify(() => insertEffectAt(fx.project, bundler.audioEffects, EffectFactories.AudioNamed.Delay))

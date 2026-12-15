@@ -37,12 +37,12 @@ const BPM = 120;
 const TRY: Record<SectionId, string> = {
   "bundler": "Turn the Space macro: the Delay's feedback and the Reverb's wet rise while the Crusher's mix falls (its "
     + "range is reversed). Dry blends the untouched guitar back in, beside the chain.",
-  "composite": "Layer 1 is empty (the clean drums), layer 2 a hard Compressor. Raise layer 2's gain to push the "
-    + "squashed copy under the clean one; solo or mute a layer to hear each alone.",
+  "composite": "Entry 1 is empty (the clean drums), Entry 2 a hard Compressor. Raise Entry 2's gain to push the "
+    + "squashed copy under the clean one; solo or mute an entry to hear each alone.",
   "frequency-split": "Only the Mid band is crushed (a Crusher at 6 bits). Drag the crossover lines, try 2 / 3 / 4 bands, and "
     + "solo a band to hear what it holds.",
   "mid-side": "The Side layer is raised 3 dB, so the piano sounds wider than it was recorded, and carries a low cut "
-    + "(Revamp's high pass at 150 Hz) so the width stays out of the bass. Side gain down narrows the image; mute Side "
+    + "(the Revamp's High Pass · Enabled switch, on, at 150 Hz) so the width stays out of the bass. Side gain down narrows the image; mute Side "
     + "for mono, solo Mid or Side to hear each part.",
   "stereo-split": "Left and Right each hold a Delay with a different time, so the echoes bounce between the speakers. "
     + "Change either Delay's time, or pan a channel's layer.",

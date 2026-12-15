@@ -14,6 +14,7 @@ import { ParamSlider } from "@/components/ParamSlider";
 import { ParamSwitch } from "@/components/ParamSwitch";
 import { useEditVersion } from "@/hooks/useEditVersion";
 import { macroRows } from "@/lib/fxBundlerMacros";
+import { parameterLabel } from "@/lib/parameterLabel";
 
 export type SidePanelProject = Pick<Project, "editing" | "boxGraph" | "boxAdapters" | "parameterFieldAdapters">;
 
@@ -82,13 +83,14 @@ export const EffectSidePanel: React.FC<EffectSidePanelProps> = ({ project, box, 
         const parameter = description.type === "number"
           ? SchemaParameters.knobOf(device.parameters, description.field)
           : SchemaParameters.toggleOf(device.parameters, description.field);
+        const label = parameterLabel(description);
         return (
-          <Flex key={description.field.address.toString()} align="end" gap="2" data-parameter={description.name}>
+          <Flex key={description.field.address.toString()} align="end" gap="2" data-parameter={label}>
             {description.type === "number"
-              ? <ParamSlider project={project} parameter={parameter} label={description.name} />
-              : <ParamSwitch project={project} parameter={parameter} label={description.name} />}
+              ? <ParamSlider project={project} parameter={parameter} label={label} />
+              : <ParamSwitch project={project} parameter={parameter} label={label} />}
             {mappable && bundler !== null && (
-              <MapToMacro project={project} bundler={bundler} parameter={parameter as Parameter} name={description.name} />
+              <MapToMacro project={project} bundler={bundler} parameter={parameter as Parameter} name={label} />
             )}
           </Flex>
         );
