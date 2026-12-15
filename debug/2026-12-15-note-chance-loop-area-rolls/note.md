@@ -1,8 +1,10 @@
 # Note chance under a transport loop area: does every pass roll alike? And does `subscribeNotes` fire?
 
-SDK 0.1.4 (source read at the `@opendaw/studio-sdk@0.1.4` tag, `dacf5d3a1`). Measured 2026-12-15. **Not filed.** Two
-drafts wait for the user's read: [`drafts/TO-REVIEW-openDAW-loop-area-rolls.md`](./drafts/TO-REVIEW-openDAW-loop-area-rolls.md)
-(a question: is it intended?) and [`drafts/TO-REVIEW-openDAW-subscribe-notes.md`](./drafts/TO-REVIEW-openDAW-subscribe-notes.md).
+SDK 0.1.4 (source read at the `@opendaw/studio-sdk@0.1.4` tag, `dacf5d3a1`). Measured 2026-12-15. **Filed 2026-12-15:** the loop area as
+[openDAW#615](https://github.com/andremichelle/openDAW/issues/615) (a question: is it intended?;
+[`drafts/posted-openDAW-615-loop-area-rolls.md`](./drafts/posted-openDAW-615-loop-area-rolls.md)) and `subscribeNotes` as
+[openDAW#616](https://github.com/andremichelle/openDAW/issues/616)
+([`drafts/posted-openDAW-616-subscribe-notes.md`](./drafts/posted-openDAW-616-subscribe-notes.md)).
 
 Started for the note chance demo (`src/demos/midi/CLAUDE.md`, "Note Chance page"; the first two rows measured before building): the demo's long-region construction rests on the first row.
 

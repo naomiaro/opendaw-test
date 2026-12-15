@@ -1,4 +1,4 @@
-Not posted. Target: andremichelle/openDAW.
+Posted 2026-12-15: https://github.com/andremichelle/openDAW/issues/616
 Title: `EngineFacade.subscribeNotes` never calls its observer
 
 ---
