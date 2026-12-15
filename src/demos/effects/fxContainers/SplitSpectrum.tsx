@@ -124,7 +124,6 @@ export const SplitSpectrum: React.FC<SplitSpectrumProps> = ({ project, adapter, 
   const canvas = useRef<HTMLCanvasElement>(null);
   const bins = useRef<Float32Array | null>(null);
   const bandCount = adapter.crossoverCount + 1;
-  const address = adapter.spectrum;
 
   useEffect(() => {
     const element = canvas.current;
@@ -135,7 +134,7 @@ export const SplitSpectrum: React.FC<SplitSpectrumProps> = ({ project, adapter, 
       context.clearRect(0, 0, width, height);
       if (bins.current !== null) paintSpectrum(context, width, height, bins.current, sampleRate);
     });
-    const subscription: Terminable = spectrum.subscribeFloats(address, values => {
+    const subscription: Terminable = spectrum.subscribeFloats(adapter.spectrum, values => {
       bins.current = values;
       painter.requestUpdate();
     });
@@ -143,7 +142,7 @@ export const SplitSpectrum: React.FC<SplitSpectrumProps> = ({ project, adapter, 
       subscription.terminate();
       painter.terminate();
     };
-  }, [spectrum, address, sampleRate]);
+  }, [spectrum, adapter, sampleRate]);
 
   return (
     <Box>

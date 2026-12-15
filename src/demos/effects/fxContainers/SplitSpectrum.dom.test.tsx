@@ -101,4 +101,13 @@ describe("SplitSpectrum", () => {
     unmount();
     expect(listeners).toHaveLength(0);
   });
+
+  it("keeps one stream subscription across edits", () => {
+    const { container, subscribed, listeners } = show();
+    expect(subscribed).toHaveLength(1);
+    fireEvent.keyDown(lines(container)[0], { key: "ArrowRight" });
+    fireEvent.keyDown(lines(container)[0], { key: "ArrowRight" });
+    expect(subscribed).toHaveLength(1);
+    expect(listeners).toHaveLength(1);
+  });
 });
