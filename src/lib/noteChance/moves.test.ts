@@ -40,6 +40,10 @@ const identities = (fixture: ReturnType<typeof written>): string[] => fixture.bo
     .map(box => UUID.toString(box.address.uuid))
     .sort()
 
+/** Every note's features, keyed by the note's uuid */
+const featureSnapshot = (fixture: ReturnType<typeof written>) => Object.fromEntries(fixture.notes()
+    .map(note => [UUID.toString(note.address.uuid), featuresOf(note)]))
+
 const groupOf = (fixture: ReturnType<typeof written>, id: string): NoteEventGroupBox =>
     fixture.boxGraph.findBox<NoteEventGroupBox>(groupUuid(id)).unwrap(`no group ${id}`)
 
@@ -158,16 +162,18 @@ describe("applyMoves, as a whole", () => {
         expect(fixture.notes()).toHaveLength(WRITTEN.length)
     })
 
-    it.each(MOVES.map(move => [move.id] as const))("%s toggled off and on comes back under the same uuids", id => {
+    it.each(MOVES.map(move => [move.id] as const))("%s toggled off and on comes back under the same uuids and features", id => {
         const fixture = written()
         fixture.apply(new Set([id]))
         const first = identities(fixture)
+        const firstFeatures = featureSnapshot(fixture)
+        // the move is on: some note carries a feature (for hatRolls the identities alone never change)
+        expect(Object.values(firstFeatures).some(f => f.chanceBox || f.repeatBox || f.group !== null)).toBe(true)
         fixture.apply(NONE)
         expect(identities(fixture)).toHaveLength(WRITTEN.length)
         fixture.apply(new Set([id]))
-        const second = identities(fixture)
-        expect(second.length).toBeGreaterThan(id === "hatRolls" ? WRITTEN.length - 1 : WRITTEN.length)
-        expect(second).toEqual(first)
+        expect(identities(fixture)).toEqual(first)
+        expect(featureSnapshot(fixture)).toEqual(firstFeatures)
     })
 
     it("two fresh graphs built the same way hold the same note and group uuids (a reload)", () => {

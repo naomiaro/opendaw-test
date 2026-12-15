@@ -110,7 +110,11 @@ const writeIfChanged = (current: number, target: number, write: () => void): voi
     if (current !== Math.fround(target)) write()
 }
 
-/** A group under a fixed uuid over `members`, as `NoteEventFeatures.group` builds one (that one takes a random uuid) */
+/**
+ * A group under a fixed uuid over `members`: creates it with chance and mode, then per member `clearRandom` and
+ * `group.refer`, as `NoteEventFeatures.group` does (that one takes a random uuid). Unlike `group()` it does not delete a
+ * member's previous group: no member here is ever in another group.
+ */
 const ensureGroup = (graph: BoxGraph, id: string, members: ReadonlyArray<NoteEventBox>,
                      mode: NoteEventFeatures.GroupMode, chance: number): void => {
     const group = graph.findBox<NoteEventGroupBox>(groupUuid(id)).match({
