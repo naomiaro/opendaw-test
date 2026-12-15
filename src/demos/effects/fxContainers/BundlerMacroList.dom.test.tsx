@@ -54,6 +54,24 @@ describe("BundlerMacroList", () => {
     expect(mappingRangeInUnits(entry.parameter, entry.mapping).max).toBeCloseTo(-6, 1);
   });
 
+  it("shows a percent parameter's ends as printed (30 %, not 0.3) and reads a typed percent back", async () => {
+    const user = userEvent.setup();
+    const { fx, bundler, container } = show();
+    const entry = mappingOf(fx, bundler, "Delay Feedback");
+    const row = rowFor(container, "Delay Feedback");
+    const min = within(row).getByLabelText("Delay Feedback Min") as HTMLInputElement;
+    const max = within(row).getByLabelText("Delay Feedback Max") as HTMLInputElement;
+
+    expect(Number(min.value)).toBeCloseTo(30, 0);
+    expect(Number(max.value)).toBeCloseTo(80, 0);
+    expect(within(row).getByText("%")).toBeDefined();
+
+    await user.clear(min);
+    await user.type(min, "50{Enter}");
+    expect(mappingRangeInUnits(entry.parameter, entry.mapping).min).toBeCloseTo(0.5, 3);
+    expect(Number(min.value)).toBeCloseTo(50, 0);
+  });
+
   it("marks a range reversed when a typed Min goes above the Max,", async () => {
     const user = userEvent.setup();
     const { container } = show();

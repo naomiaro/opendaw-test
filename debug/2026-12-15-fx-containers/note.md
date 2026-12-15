@@ -173,6 +173,6 @@ Maximizer stays in, as on the page. Values in dB of the engine output.
   Split read identical on A/B (−10.51 vs −10.50 dB) and its bundler mix mapping moved nothing; the recipes set crush
   0.5 / 8 bits (bundler) and 0.6 / 6 bits (Mid band). Otherside is close to mono (Side about 35 dB under Mid at 10 s),
   so a Side change was hardly measurable; Mid/Side uses PianoSynth30 (a wide source) with Side at +3 dB.
-- **Observed, not investigated:** the engine output's sample peak passes 0 dBFS on the Frequency Split (+1.5 to
-  +2.0 dBFS, a crushed band on a source mastered to 0 dBFS) and on the Stereo Split (+0.45 dBFS), with the master
-  Maximizer in place.
+- **Observed, unexplained, under investigation:** the tap (output 0 of the engine worklet, after the master
+  Maximizer) read sample peaks above 0 dBFS on the Frequency Split (+1.5 to +2.0 dBFS) and on the Stereo Split
+  (+0.45 dBFS), with the master Maximizer in place. No cause is established.

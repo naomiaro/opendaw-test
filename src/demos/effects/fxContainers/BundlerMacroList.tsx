@@ -1,14 +1,15 @@
 /**
  * The FX Bundler's macro list, after the manual: per macro its name (double-click renames), a large knob for its
- * value and a row per mapped parameter with Target, Min, Max and x. Min and Max are shown in the parameter's own unit
- * (`mappingRangeInUnits`) and written back as offsets (`writeMappingEnd`). They take a typed value, committed on
+ * value and a row per mapped parameter with Target, Min, Max and x. Min and Max are the parameter's values at each end
+ * (`mappingRangeInUnits`), printed and parsed as the parameter prints itself (its string mapping: a feedback of 0.3
+ * reads "30" beside "%"), and written back as offsets (`writeMappingEnd`). They take a typed value, committed on
  * Enter or blur, or arrow-key steps of 1 % of the parameter's range; there is no pointer drag. A range whose Min
  * offset is above its Max offset is marked reversed. Deleting a macro takes its mappings with it (the mapping's
  * pointer to the macro is mandatory).
  */
 import React, { useRef, useState } from "react";
 import { Box, Button, Flex, Text } from "@radix-ui/themes";
-import { clamp } from "@opendaw/lib-std";
+import { clamp, StringMapping } from "@opendaw/lib-std";
 import type { AudioFxBundlerBox, FxBundlerMacroBox } from "@opendaw/studio-boxes";
 import { FxBundler, type AutomatableParameterFieldAdapter } from "@opendaw/studio-adapters";
 import type { Project } from "@opendaw/studio-core";
@@ -105,7 +106,10 @@ const MacroName: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox 
   );
 };
 
-/** One end of a mapping, in the parameter's own unit. A switch's end is shown, not typed: it is On or Off. */
+/**
+ * One end of a mapping, printed and parsed through the parameter's string mapping (what its own display uses), stored
+ * as the field value. A switch's end is shown, not typed: it is On or Off.
+ */
 const MappingEnd: React.FC<{
   project: MacroListProject; mapping: Mapping["mapping"]; parameter: AutomatableParameterFieldAdapter; end: "min" | "max";
   label: string;
@@ -122,11 +126,21 @@ const MappingEnd: React.FC<{
     return <Text size="1" style={{ fontFamily: "var(--mc-mono)" }} data-mapping-end={end}>{value ? "On" : "Off"}</Text>;
   }
   const mapping01 = parameter.valueMapping as { x(v: number): number; y(u: number): number };
-  const shown = String(Number(value.toFixed(2)));
+  // shown and typed as the parameter prints itself (a percent parameter's 0.3 is "30" with "%")
+  const strings = parameter.stringMapping as StringMapping<number>;
+  const printed = strings.x(value);
+  const shown = printed.value;
+  const parse = (text: string): number | null => {
+    const result = strings.y(StringMapping.withDisplayUnit(text, printed.unit));
+    if (result.type === "unitValue") return mapping01.y(clamp(result.value, 0, 1));
+    if (result.type === "explicit") return result.value;
+    return null;
+  };
   const commit = () => {
     if (finished.current) return;
     finished.current = true;
-    if (draft !== null && draft.trim() !== "") write(Number(draft));
+    const next = draft !== null && draft.trim() !== "" ? parse(draft) : null;
+    if (next !== null) write(next);
     setDraft(null);
   };
   const cancel = () => { finished.current = true; setDraft(null); };

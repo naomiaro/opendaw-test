@@ -53,14 +53,16 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   macro" inside a bundler; pass a stable `onGone`, the page clears its selection on it), `BundlerMacroList`,
   `SplitSpectrum` (spectrum, crossover lines, 2 / 3 / 4 bands). Helpers: `src/lib/fxContainers.ts`
   (`addCompositeLayer`, `removeCompositeLayer`, `setBandCount`, `clampCrossoverUnit` with a 0.06 unit gap,
-  `insertEffectAt`), `src/lib/fxBundlerMacros.ts` (macro rows, Min/Max in the parameter's unit as offsets).
+  `insertEffectAt`), `src/lib/fxBundlerMacros.ts` (macro rows, Min/Max as offsets). The macro list prints and parses
+  each end through the parameter's `stringMapping`, as the parameter prints itself (a feedback of 0.3 shows "30 %").
   Node and jsdom tests beside each; fixture `src/lib/testing/fxContainerFixture.ts`.
 - Tuned by output signal (engine-output tap, Playwright Chrome, 48 kHz, 2026-12-15; figures in the debug note below):
   the Crusher's defaults (crush 0, 16 bits) are clean, so a recipe that leaves them changes nothing; Otherside is
   close to mono (Side about 35 dB under Mid), so Mid/Side uses PianoSynth30. A mono `AnalyserNode` cannot see a
   Side change: measure Mid/Side and Stereo Split with a channel splitter (M = (L+R)/2, S = (L−R)/2).
-- The output peaks above 0 dBFS on the Frequency Split (crushed mid on a mastered source) and the Stereo Split with
-  the master Maximizer in place (measured +2.0 / +0.45 dBFS sample peak on the engine output).
+- Observed, unexplained, under investigation: the engine output's sample peak read above 0 dBFS on the Frequency
+  Split and Stereo Split tabs (+2.0 / +0.45 dBFS) with the master Maximizer in place. No cause is established; the
+  recipes keep their levels until it is.
 - What the SDK lacks for these (no call adds a composite cell or sets a band count, crossover order is not
   enforced, the macro's effective value is engine-side) and the manuals' claims measured offline:
   `debug/2026-12-15-fx-containers/note.md`. Two unlisted pages: `fx-containers-audit-debug-demo.html` (the standing
