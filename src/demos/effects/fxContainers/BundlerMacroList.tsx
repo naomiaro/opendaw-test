@@ -78,15 +78,20 @@ const MacroKnob: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox 
 
 const MacroName: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox }> = ({ project, macro }) => {
   const [draft, setDraft] = useState<string | null>(null);
+  // set once the edit is over: a blur the browser fires on the unmounting input must not commit again or revive a cancel
+  const finished = useRef(true);
   const name = macro.label.getValue();
+  const cancel = () => { finished.current = true; setDraft(null); };
   const commit = () => {
+    if (finished.current) return;
+    finished.current = true;
     if (draft !== null && draft.trim() !== "" && draft !== name) {
       project.editing.modify(() => macro.label.setValue(draft));
     }
     setDraft(null);
   };
   return draft === null ? (
-    <Text size="3" weight="medium" title="Double-click to rename" data-macro-name="" onDoubleClick={() => setDraft(name)}>
+    <Text size="3" weight="medium" title="Double-click to rename" data-macro-name="" onDoubleClick={() => { finished.current = false; setDraft(name); }}>
       {name}
     </Text>
   ) : (
@@ -95,7 +100,7 @@ const MacroName: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox 
       onBlur={commit}
       onKeyDown={event => {
         if (event.key === "Enter") commit();
-        else if (event.key === "Escape") setDraft(null);
+        else if (event.key === "Escape") cancel();
       }} />
   );
 };
@@ -106,6 +111,7 @@ const MappingEnd: React.FC<{
   label: string;
 }> = ({ project, mapping, parameter, end, label }) => {
   const [draft, setDraft] = useState<string | null>(null);
+  const finished = useRef(true);
   const range = mappingRangeInUnits(parameter as AutomatableParameterFieldAdapter<number>, mapping);
   const value: number | boolean = range[end];
   const write = (next: number) => {
@@ -118,22 +124,25 @@ const MappingEnd: React.FC<{
   const mapping01 = parameter.valueMapping as { x(v: number): number; y(u: number): number };
   const shown = String(Number(value.toFixed(2)));
   const commit = () => {
+    if (finished.current) return;
+    finished.current = true;
     if (draft !== null && draft.trim() !== "") write(Number(draft));
     setDraft(null);
   };
+  const cancel = () => { finished.current = true; setDraft(null); };
   const step = (direction: 1 | -1) =>
     write(mapping01.y(clamp(mapping01.x(value) + direction * RANGE_STEP, 0, 1)));
   return (
     <input
       aria-label={label} data-mapping-end={end} inputMode="decimal" value={draft ?? shown}
       style={{ ...fieldStyle, width: 72, textAlign: "right" }}
-      onChange={event => setDraft(event.target.value)} onBlur={commit}
+      onChange={event => { finished.current = false; setDraft(event.target.value); }} onBlur={commit}
       onKeyDown={event => {
         if (event.key === "Enter") commit();
-        else if (event.key === "Escape") setDraft(null);
+        else if (event.key === "Escape") cancel();
         else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
           event.preventDefault();
-          setDraft(null);
+          cancel();
           step(event.key === "ArrowUp" ? 1 : -1);
         }
       }} />

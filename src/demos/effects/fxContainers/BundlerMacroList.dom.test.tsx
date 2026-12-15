@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import "@/lib/testing/domSetup";
 import { describe, expect, it } from "vitest";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Theme } from "@radix-ui/themes";
 import type { AudioFxBundlerBox } from "@opendaw/studio-boxes";
@@ -188,5 +188,50 @@ describe("BundlerMacroList", () => {
     expect(before).not.toBe(1);
     expect(macro.value.getValue()).toBeCloseTo(0.9, 5);
     expect(knob.getAttribute("aria-valuenow")).toBe("90");
+  });
+
+  describe("blur after the edit is over", () => {
+    it("does not write cancelled text when a blur follows Escape (name and Min)", async () => {
+      const user = userEvent.setup();
+      const { fx, bundler, container } = show();
+      await user.dblClick(screen.getByText("Space"));
+      const name = screen.getByLabelText("Macro name");
+      await user.type(name, "X");
+      fireEvent.keyDown(name, { key: "Escape" });
+      fireEvent.blur(name);
+      expect(macroRows(fx.project, bundler)[0].macro.label.getValue()).toBe("Space");
+
+      const entry = mappingOf(fx, bundler, "Reverb Wet");
+      const input = within(rowFor(container, "Reverb Wet")).getByLabelText("Reverb Wet Min");
+      await user.clear(input);
+      await user.type(input, "-45");
+      fireEvent.keyDown(input, { key: "Escape" });
+      fireEvent.blur(input);
+      expect(mappingRangeInUnits(entry.parameter, entry.mapping).min).toBeCloseTo(-30, 1);
+    });
+
+    it("commits once when a blur follows Enter: one undo step per edit", async () => {
+      const user = userEvent.setup();
+      const { fx, bundler, container } = show();
+      const entry = mappingOf(fx, bundler, "Reverb Wet");
+      const input = within(rowFor(container, "Reverb Wet")).getByLabelText("Reverb Wet Min");
+      await user.clear(input);
+      await user.type(input, "-45");
+      fireEvent.keyDown(input, { key: "Enter" });
+      fireEvent.blur(input);
+      expect(mappingRangeInUnits(entry.parameter, entry.mapping).min).toBeCloseTo(-45, 1);
+
+      act(() => { fx.editing.undo(); });
+      expect(mappingRangeInUnits(entry.parameter, entry.mapping).min).toBeCloseTo(-30, 1);
+
+      await user.dblClick(screen.getByText("Space"));
+      const name = screen.getByLabelText("Macro name");
+      await user.clear(name);
+      await user.type(name, "Air");
+      fireEvent.keyDown(name, { key: "Enter" });
+      fireEvent.blur(name);
+      act(() => { fx.editing.undo(); });
+      expect(macroRows(fx.project, bundler)[0].macro.label.getValue()).toBe("Space");
+    });
   });
 });
