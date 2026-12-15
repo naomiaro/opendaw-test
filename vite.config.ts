@@ -170,6 +170,7 @@ export default defineConfig(() => ({
                 streamSourceChannelsDebug: resolve(__dirname, "stream-source-channels-debug-demo.html"),
                 automationSuspendedAfterStopDebug: resolve(__dirname, "automation-suspended-after-stop-debug-demo.html"),
                 nanoPlayModesDebug: resolve(__dirname, "nano-play-modes-debug-demo.html"),
+                fxContainersAuditDebug: resolve(__dirname, "fx-containers-audit-debug-demo.html"),
                 stretchPlacementDebug: resolve(__dirname, "stretch-placement-debug-demo.html"),
                 fadeInCutRegionDebug: resolve(__dirname, "fade-in-cut-region-debug-demo.html"),
                 skillTemplatesDebug: resolve(__dirname, "skill-templates-debug-demo.html"),
