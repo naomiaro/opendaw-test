@@ -24,6 +24,7 @@ const HOP_SEC = 0.002
 const ONSET_RATIO = 0.1
 const REFRACTORY_SEC = 0.02
 const CLEARS_FLOOR = 10 // 20 dB
+const ABSOLUTE_FLOOR = 0.001 // -60 dBFS: offline stems are digitally silent between notes, so the noise floor is often 0
 
 // 10th percentile of the stem's 10 ms RMS windows: the level between hits (zero for digital silence)
 const noiseFloor = (stem: Float32Array, sampleRate: number): number => {
@@ -59,7 +60,7 @@ const onsetsIn = (stem: Float32Array, sampleRate: number, floor: number, from: n
         .filter(frame => frame >= from && frame < to)
         .filter(frame => {
             const peak = peakAfter(stem, frame, peakFrames)
-            return peak > 0 && peak >= floor * CLEARS_FLOOR
+            return peak >= Math.max(floor * CLEARS_FLOOR, ABSOLUTE_FLOOR)
         })
 }
 

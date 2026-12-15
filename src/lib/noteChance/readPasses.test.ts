@@ -111,4 +111,13 @@ describe("readPass", () => {
         const read = readPass(stemsOf({snare}), RATE, 0, [slot("a", "snare", 960), slot("b", "snare", 960 + 240)], BPM)
         expect(read.map(r => r.played)).toEqual([true, false])
     })
+
+    it("gates on an absolute floor when the stem is digitally silent", () => {
+        const snare = silent()
+        const at = Math.round(seconds(960) * RATE)
+        for (let i = 0; i < 200; i++) snare[at + i] = 1e-5 * Math.sin(Math.PI * i / 200)
+        click(snare, seconds(2880))
+        const read = readPass(stemsOf({snare}), RATE, 0, [slot("residue", "snare", 960), slot("hit", "snare", 2880)], BPM)
+        expect(read.map(r => r.played)).toEqual([false, true])
+    })
 })
