@@ -99,7 +99,7 @@ judge then required the reference side to sound; that run is superseded by the t
 
 `freeze-bounce-demo.html` (`?rate=44100`; no `?rate` takes the device rate). SDK 0.1.4, Playwright's Chrome 159 on
 the MacBook (12 hardware threads); the Mac's output device rate was not read. Every figure below is from the page as
-committed, both page rates, one run each.
+committed, both page rates, one run each (the Move a note and Save and reopen rows re-measured after the review fix).
 
 ### Sound check (live tap on the engine output, no box edit)
 
@@ -137,10 +137,10 @@ nothing on silence (measured; the spec read it from source as "keeps running").
 | Change | Freeze side | Bounce side | CPU after (48k / 44.1k) |
 |---|---|---|---|
 | Tempo 112 → 128 | unfroze, live again | no change | 8 % / 7 % |
-| Move a note (index 3, +12 on both) | no change: still frozen, so the frozen audio keeps the old note | no change | 2 % / 1 % |
+| Move a note (index 3, +12 on both) | no change: still frozen; the mix recorded after the move is bit-identical to the one before it (both rates), and after Unfreeze it differs (residual −58.2 / −57.3 dB at 48k, −58.1 / −60.0 at 44.1k, first difference 0.13 s after the first sound): the frozen audio keeps the old note | no change | 1 % / 1 % (frozen, before the Unfreeze control) |
 | Undo | no change (the freeze is not an edit) | bounce undone, source unmuted | 7 % / 7 % |
 | Delete the source | unit deleted, frozen entry gone with it | source deleted, the bounced Tape stays (lane 0) | 1 % / 1 % |
-| Reload | an explanatory row on the page (not run): a freeze lives in the engine only, a bounce is in the project | | — |
+| Save and reopen (`project.toArrayBuffer()` into `Project.load` on the same env, a project with no engine) | unfroze, live again: Synth A reads live in the reopened project (the freeze is not saved) | no change: the source stays muted, the Tape "Synth B Bounce" and its audio region are there (lane 2) | not played |
 
 Browser checks: the bounce Tape's label equals `bounceTapeLabel(BOUNCE_LABEL)` ("Synth B Bounce", lane role
 `bounce-tape`, at the source's index + 1; units after the bounce read `Synth A@0, Synth B@1, Synth B Bounce@2,
