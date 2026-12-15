@@ -72,7 +72,7 @@ bpm (1600 PPQN a second).
   from a region on the timeline were played.
 - Firefox, Safari.
 
-## Mechanism (read from the code at the tag)
+## Mechanism (read from the code at the tag; the measurement is consistent with it)
 
 - The roll: `crates/engine-env/src/host_random.rs:36` `hash_unit(seed, position, key, salt)` mixes the seed, the key,
   `floor(position)` and the salt. Nothing else enters it.
@@ -82,9 +82,11 @@ bpm (1600 PPQN a second).
   chance`; a group decides on `random.value(pass, group.key, 0)` at the pass start.
 - The key: `crates/bindings/src/note_events.rs:70` `event.key = fold_uuid(&note_uuid)` (the group's key from the
   group box's UUID, `:76`).
-- So a roll is a pure function of (seed, note box UUID, global position). A transport loop area brings the playhead
-  back to the same global positions, so every pass rolls as the first; a region whose collection loops inside it
-  places each pass at a new global position, so each pass rolls anew. The engine's own tests pin the independence
+- The measurement is consistent with the roll being keyed by the seed, the note box's UUID and the timeline
+  position (`host_random.rs:36`, `note_sequencer.rs:304` and `:349-358`, `note_events.rs:70`): under a loop area the
+  playhead returns to the same global positions and every pass rolled as the first; a region whose collection loops
+  inside it places each pass at a new global position, and each pass rolled anew. The page does not isolate the
+  position from other inputs; the reading above is what fits it. The engine's own tests pin the independence
   from block size and start position (`crates/engine-env/tests/note_sequencer.rs:147`
   `chance_ignores_block_size_and_playback_start`, `:552` `layers_pulling_identical_windows_resolve_chance_identically`),
   which the `window` row confirms on this repo's offline render path.
@@ -111,9 +113,7 @@ bpm (1600 PPQN a second).
 ## For this repo (internal)
 
 - The note chance demo keeps its long-region construction (spec Constraint 1): a 32-pass region looping its 4-bar
-  collection under a loop area spanning all of it. M2 holds: an offline render of a later window matches live
-  playback's rolls by construction (same function of position), so the demo can render ahead.
+  collection under a loop area spanning all of it. M2 holds offline: a render of a later window matched the same
+  passes inside a whole render, consistent with live playback rolling alike, so the demo can render ahead.
 - Fixed identities are needed (spec Constraint 6): the pattern changes on every page load here because the note
   UUIDs are fresh.
-- Not ideas for the issue, kept here only: the roll could fold a loop-pass counter into the hash when the transport
-  wraps, or a seed track could change the seed per pass (the plan's "seed track", line 53). Neither goes in a draft.

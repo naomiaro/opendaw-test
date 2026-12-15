@@ -29,12 +29,13 @@ passes inside a render of 1–12, slot for slot.
 Page: https://opendaw-test.pages.dev/note-chance-loop-rolls-debug-demo (a real click on Run; `?rate=44100`).
 Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-note-chance-loop-area-rolls/note.md
 
-**What the code does** (read at the `@opendaw/studio-sdk@0.1.4` tag): `hash_unit` (`crates/engine-env/src/host_random.rs:36`)
+**The code, read at the `@opendaw/studio-sdk@0.1.4` tag:** `hash_unit` (`crates/engine-env/src/host_random.rs:36`)
 mixes the seed, the key, `floor(position)` and a salt. `process_collection` passes `delta + note.position`, the
 note's global position for this occurrence (`crates/engine-env/src/note_sequencer.rs:304`), and `plays` decides an
 ungrouped note on `random.value(start, note.key, 0)` and a group on `random.value(pass, group.key, 0)` at the pass
-start (`:349-358`). The key comes from the note box's UUID (`crates/bindings/src/note_events.rs:70`). So a roll is a
-function of seed, note and global position only; a loop area returns the playhead to the same positions.
+start (`:349-358`). The key comes from the note box's UUID (`crates/bindings/src/note_events.rs:70`). The measurement is
+consistent with the roll being keyed by timeline position this way: a loop area returns the playhead to the same
+positions, and the passes rolled alike.
 
 `plans/note-editor-tabs.md` states the rule: "The same project, seed and position always give the same result,
 independent of block size and playback start. Changing the seed gives a new variation." It does not mention the
