@@ -372,7 +372,7 @@ timeline seed.
   Measured on `note-chance-loop-rolls-debug-demo.html` (`debug/2026-12-15-note-chance-loop-area-rolls/note.md`; two
   drafts there await the user's read, not filed).
 - **Fixed UUIDs.** Every note box and group box the page makes takes its UUID from `fixedUuid(name)`
-  (`src/lib/noteChance/fixedUuid.ts`), so a seed plays the same passes after a reload (measured in the live checks of
+  (`src/lib/fixedUuid.ts`), so a seed plays the same passes after a reload (measured in the live checks of
   2026-12-15, listed below: the first rendered pass's 94 cells read identical before and after a reload). The samples' `AudioFileBox`es keep random UUIDs (the
   page-load OPFS sweep). The SDK's `group()`, `createEvent` and `copyTo` would make random ones.
 - **Boundary writes.** A change made while playing is queued (its control shows "next pass") and written in one

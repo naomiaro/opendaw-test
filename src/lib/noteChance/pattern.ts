@@ -1,5 +1,5 @@
 import {UUID} from "@opendaw/lib-std"
-import {fixedUuid} from "./fixedUuid"
+import {fixedUuid} from "@/lib/fixedUuid"
 
 export const BPM = 100
 export const PASS_BARS = 4
