@@ -174,6 +174,7 @@ export default defineConfig(() => ({
                 skillTemplatesDebug: resolve(__dirname, "skill-templates-debug-demo.html"),
                 stopPathsDebug: resolve(__dirname, "stop-paths-debug-demo.html"),
                 skillClaimsDebug: resolve(__dirname, "skill-claims-debug-demo.html"),
+                noteChanceLoopRollsDebug: resolve(__dirname, "note-chance-loop-rolls-debug-demo.html"),
                 wasmEngine: resolve(__dirname, "wasm-engine-demo.html"),
                 modulation: resolve(__dirname, "modulation-demo.html"),
                 convolver: resolve(__dirname, "convolver-demo.html"),

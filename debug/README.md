@@ -6,6 +6,11 @@ Documented bugs and open questions from working with the OpenDAW SDK. Each inves
 
 Drafts that are written and not posted. Find them at any time with `ls debug/*/drafts/TO-REVIEW-*`.
 
+From the note chance loop-roll page, 2026-12-15:
+
+- [Note chance: every pass under a transport loop area rolls the same, is that intended?](./2026-12-15-note-chance-loop-area-rolls/drafts/TO-REVIEW-openDAW-loop-area-rolls.md): a question, measured on 0.1.4; upstream's plan states position-keyed rolls but not the loop area.
+- [`EngineFacade.subscribeNotes` never calls its observer](./2026-12-15-note-chance-loop-area-rolls/drafts/TO-REVIEW-openDAW-subscribe-notes.md): measured on 0.1.4, 0 callbacks in three runs while notes played.
+
 
 From the export regression harness, 2026-11-06 (the two openDAW drafts were filed as openDAW#533 and #534 on 2026-11-08):
 
@@ -49,6 +54,7 @@ From the export regression harness, 2026-11-06 (the two openDAW drafts were file
 
 | Started | Investigation | What | Status | Repro page | Drafts |
 |---|---|---|---|---|---|
+| 2026-12-15 | [note-chance-loop-area-rolls](./2026-12-15-note-chance-loop-area-rolls/note.md) | Under a transport loop area, do chance notes roll anew each pass? Does `engine.subscribeNotes` fire? | **Measured (0.1.4), two drafts waiting for a read:** under a loop area every pass rolls identically (three runs, both page rates); a region looping its collection rolls anew each pass; an offline render of passes 5–12 matches the same passes in a render of 1–12; `subscribeNotes` gave 0 callbacks while notes played (output peak 0.708) | [`note-chance-loop-rolls-debug-demo.html`](../note-chance-loop-rolls-debug-demo.html) (`?rate=44100`) | [loop-area-rolls](./2026-12-15-note-chance-loop-area-rolls/drafts/TO-REVIEW-openDAW-loop-area-rolls.md), [subscribe-notes](./2026-12-15-note-chance-loop-area-rolls/drafts/TO-REVIEW-openDAW-subscribe-notes.md) (not posted) |
 | 2026-12-10 | [nam-offline-export-dry-start](./2026-12-10-nam-offline-export-dry-start/note.md) | Does a NeuralAmp device process from the start of an offline render? | **FIXED in 0.1.2 (`0434836dd`), measured on 0.1.4 2026-12-14: every render processed from 0 s.** Before, **measured, defect (0.1.1), filed as openDAW#605:** `start` and one-second `step`s are dry for the first 2.0 s locally (6–9 s from the public host), one `step` is dry throughout; a warmed renderer is processed throughout; the NAM module load is in nothing the offline worker waits on | [`nam-offline-export-debug-demo.html`](../nam-offline-export-debug-demo.html) (`?source=synth`) | [openDAW#605](https://github.com/andremichelle/openDAW/issues/605) |
 | 2026-12-08 | [skill-claims](./2026-12-08-skill-claims/note.md) | Thirteen opendaw-skill claims read from the 0.0.192 source (loop take count, refused start, `storeArmed`, clip launch on a suspended context, TimeStretch without transients, base frequency, Steps `emitted`, adapter vs field subscription, unread automation mode, modulation before Play, recompile and `append`, Apparat reset on a chain change, refused MIDI permission) | **Measured, all hold** (Chrome, 44.1 kHz, every row self-classifying with a control). Side findings: `Errors.AbortError` has `name` "Error"; TimeStretch with transients at rate 1 rendered a sine bit-identical to NoStretch | [`skill-claims-debug-demo.html`](../skill-claims-debug-demo.html) (`?row=<id>\|all`) | — |
 | 2026-12-08 | [stop-paths](./2026-12-08-stop-paths/note.md) | Does `engine.stop(true)` right after (or instead of) `stopRecording()` lose a take, as the recording guide said? | **Measured, not a defect:** every stop keeps the take (loaded, ~1.56 s, peak 0.500 of a 0.5 tone, two runs); only the playhead differs. The guide's rule is corrected | [`stop-paths-debug-demo.html`](../stop-paths-debug-demo.html) (`?stop=pause\|then-reset\|reset\|all`) | — |

@@ -38,6 +38,8 @@ export interface NanoProjectOptions {
   /** Awaited right after `initializeOpenDAW`, before the file box and the instrument exist: work that must find the
    *  project as init left it (the placement page's `?importMs=` import). A throw ends the build. */
   afterInit?: (project: Project) => Promise<void>;
+  /** Passed to `initializeOpenDAW`: called with the engine worklet node once it is connected (a live output tap). */
+  engineTap?: (engineNode: AudioNode) => void;
 }
 
 export interface NanoProject {
@@ -53,7 +55,7 @@ export interface NanoProject {
  *  region. */
 export async function buildNanoProject(options: NanoProjectOptions): Promise<NanoProject> {
   const { localAudioBuffers, bpm, rate, sample, onStatus } = options;
-  const { project, audioContext } = await initializeOpenDAW({ localAudioBuffers, bpm, audioContextSampleRate: rate, onStatusUpdate: onStatus });
+  const { project, audioContext } = await initializeOpenDAW({ localAudioBuffers, bpm, audioContextSampleRate: rate, onStatusUpdate: onStatus, engineTap: options.engineTap });
   if (options.afterInit !== undefined) await options.afterInit(project);
   const buffer = audioContext.createBuffer(2, sample.length, rate);
   buffer.getChannelData(0).set(sample);
