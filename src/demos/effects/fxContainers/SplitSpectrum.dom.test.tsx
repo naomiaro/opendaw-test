@@ -64,6 +64,25 @@ describe("SplitSpectrum", () => {
     expect(lines(container)[0].style.left).toBe(`${adapter.crossover[0].getUnitValue() * 100}%`);
   });
 
+  it.each(["pointerCancel", "lostPointerCapture"] as const)("a drag ended by %s is one undo step, closed", (ending) => {
+    const { container, adapter, fx } = show();
+    const [first] = lines(container);
+    const original = adapter.crossover[0].getUnitValue();
+    fireEvent.pointerDown(first, { pointerId: 1, clientX: 100 + 300 });
+    fireEvent.pointerMove(first, { pointerId: 1, clientX: 100 + 350 });
+    fireEvent.pointerMove(first, { pointerId: 1, clientX: 100 + 400 });
+    fireEvent[ending](first, { pointerId: 1 });
+    const dragged = adapter.crossover[0].getUnitValue();
+    expect(dragged).not.toBeCloseTo(original, 3);
+    fireEvent.keyDown(first, { key: "ArrowRight" });
+    const nudged = adapter.crossover[0].getUnitValue();
+    expect(nudged).not.toBeCloseTo(dragged, 3);
+    act(() => { fx.editing.undo(); });
+    expect(adapter.crossover[0].getUnitValue(), "the nudge is a step of its own").toBeCloseTo(dragged, 5);
+    act(() => { fx.editing.undo(); });
+    expect(adapter.crossover[0].getUnitValue(), "the whole drag is one step").toBeCloseTo(original, 5);
+  });
+
   it("moves a crossover 0.01 per arrow key, through the clamp", () => {
     const { container, adapter } = show();
     const [first] = lines(container);

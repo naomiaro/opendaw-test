@@ -81,6 +81,11 @@ const CrossoverLine: React.FC<{
     const clamped = clampCrossoverUnit(adapter, index, next);
     if (clamped !== parameter.getUnitValue()) project.editing.modify(() => parameter.setUnitValue(clamped), mark);
   };
+  const endDrag = () => {
+    if (!dragging.current) return;
+    dragging.current = false;
+    project.editing.mark();
+  };
   return (
     <div
       role="slider" tabIndex={0} data-crossover={index}
@@ -100,11 +105,9 @@ const CrossoverLine: React.FC<{
         if (!dragging.current || rect === undefined || rect.width === 0) return;
         write((event.clientX - rect.left) / rect.width, false);
       }}
-      onPointerUp={() => {
-        if (!dragging.current) return;
-        dragging.current = false;
-        project.editing.mark();
-      }}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onLostPointerCapture={endDrag}
       onKeyDown={event => {
         const step = event.key === "ArrowRight" || event.key === "ArrowUp" ? KEY_STEP
           : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -KEY_STEP : 0;

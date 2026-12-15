@@ -11,7 +11,7 @@
 //   phase 2  a second layer added WHILE PLAYING, holding a Stereo Tool with invert-l and invert-r on
 // The predictions come from the dry, wet and layer gains read off the composite, so they stand on this build's defaults.
 // The master Maximizer stays; at 0.25 the signal is far under its threshold. #audit-state ends in `done`
-// and carries data-late-insert="heard" | "not-heard" and data-figures (JSON).
+// and carries data-late-insert="heard" | "not-heard" | "inconclusive" and data-figures (JSON).
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { asInstanceOf, UUID } from "@opendaw/lib-std";
@@ -27,6 +27,7 @@ import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { sourceUuid } from "@/lib/audit/exportRegressionProject";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
 import { boolField, floatField } from "@/lib/deviceFields";
+import { classifyLateInsert } from "@/lib/audit/lateInsertVerdict";
 import { addCompositeLayer, insertEffectAt } from "@/lib/fxContainers";
 import "@radix-ui/themes/styles.css";
 import { Button, Container, Flex, Heading, Text, Theme } from "@radix-ui/themes";
@@ -183,7 +184,7 @@ const App: React.FC = () => {
     const heard1 = Math.abs(rows.phase1Delta - predicted1) <= TOLERANCE_DB;
     const heard2 = Math.abs(rows.phase2Delta - predicted2) <= TOLERANCE_DB;
     setFigures(JSON.stringify({ ...rows, controlOk, heard1, heard2, rate: RATE, sdk: OPENDAW_SDK_VERSION }));
-    setVerdict(controlOk && heard1 && heard2 ? "heard" : "not-heard");
+    setVerdict(classifyLateInsert(base, controlOk, heard1, heard2));
     setAuditState("done");
   }, []);
 

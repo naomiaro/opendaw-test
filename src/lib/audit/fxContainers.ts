@@ -382,12 +382,13 @@ function judgeControl(reference: Float32Array[], renders: readonly Float32Array[
 }
 
 /** No claim: what came out of a split whose second crossover sits below its first */
-function reportCrossover(reference: Float32Array[], renders: readonly Float32Array[][]): FxVerdict {
+function reportCrossover(reference: Float32Array[], renders: readonly Float32Array[][], rate: number): FxVerdict {
+  if (silentReference(reference, rate) !== null) throw new Error("the report's reference is silent: the instrument sees nothing");
   const render = renders[0];
   const maxAbs = maxAbsDiff(reference, render);
   const peak = render.reduce((most, channel) => channel.reduce((max, value) => Math.max(max, Math.abs(value)), most), 0);
-  const values = { maxAbs: finiteOrNull(maxAbs), peak: finiteOrNull(peak) };
-  if (render.some(channel => channel.some(value => !Number.isFinite(value)))) return { status: "reported", figure: "nan", values };
+  if (!Number.isFinite(maxAbs) || !Number.isFinite(peak)) throw new Error("the report's figure is not finite: the render holds NaN or infinity");
+  const values = { maxAbs, peak };
   if (peak < TRANSPARENT_ABS) return { status: "reported", figure: "silence", values };
   if (maxAbs <= TRANSPARENT_ABS) return { status: "reported", figure: "sum-equals-input", values };
   return { status: "reported", figure: `max |Δ| ${maxAbs.toExponential(2)} (${fixed(dbOf(maxAbs))} dBFS)`, values };

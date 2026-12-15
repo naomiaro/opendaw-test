@@ -464,7 +464,10 @@ describe("the judges", () => {
     expect(report(reference.map(c => new Float32Array(c.length)))).toMatchObject({ status: "reported", figure: "silence" });
     const nan = reference.map(c => c.slice());
     nan[0][7] = Number.NaN;
-    expect(report(nan)).toMatchObject({ status: "reported", figure: "nan" });
+    expect(() => report(nan), "a NaN figure is an instrument failure, not a report").toThrow(/not finite/);
+    const silentRef = reference.map(c => new Float32Array(c.length));
+    expect(() => judge("crossover-out-of-order", silentRef, [silentRef]), "a silent reference reads nothing").toThrow(/silent/);
+    expect(() => judge("crossover-out-of-order", silentRef, [reference]), "a silent reference throws whatever came out").toThrow(/silent/);
     const other = report(scaled(reference, 0.5));
     expect(other.status).toBe("reported");
     expect(other.values.maxAbs).toBeCloseTo(0.2, 3);

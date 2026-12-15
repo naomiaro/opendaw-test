@@ -4,7 +4,7 @@
 creates has its look-ahead switched off on purpose, and with look-ahead off the Maximizer's crate applies its gain
 without the hard clamp and without the delay that lets the gain arrive before a peak. Overs at onsets are what that
 mode does. Recorded in `docs/known-sdk-limitations.md` ("The master Maximizer as created is not a brick wall"). This
-explains the "+1.5 to +2.0 dBFS" read on the FX containers demo (`debug/2026-12-15-fx-containers/note.md`).
+explains the overs read on the FX containers demo (`debug/2026-12-15-fx-containers/note.md`); the "+1.5 to +2.0 dBFS" figure first written there was a narrower, unrecorded window, superseded by the figures below.
 
 ## Repro page
 

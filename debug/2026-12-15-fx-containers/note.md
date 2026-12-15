@@ -122,6 +122,10 @@ expectations are the manuals' claims, not a register of a previous run, so there
 
 ## Late insert into a composite cell, live (`fx-late-insert-debug-demo.html`)
 
+The page's `data-late-insert` reads `heard`, `not-heard` (a sounding base whose deltas miss the prediction: the defect)
+or `inconclusive` (the base level is not finite or under -60 dBFS: a dead tap or a silent source, which says nothing
+about the insert). Classification: `classifyLateInsert` in `src/lib/audit/lateInsertVerdict.ts`.
+
 Claim: an effect inserted into an FX Composite cell after the project opened is heard. Rig: one Tape looping a 997 Hz
 sine at 0.25 on both channels (1 s source, 997 whole cycles), an FX Composite with one empty layer on the unit at
 load, the master Maximizer left in (0.25 is far under its threshold; the base reads -15.05 dB mean-square, exactly a
@@ -174,8 +178,8 @@ Maximizer stays in, as on the page. Values in dB of the engine output.
   0.5 / 8 bits (bundler) and 0.6 / 6 bits (Mid band). Otherside is close to mono (Side about 35 dB under Mid at 10 s),
   so a Side change was hardly measurable; Mid/Side uses PianoSynth30 (a wide source) with Side at +3 dB.
 - **Overs past the master Maximizer, explained:** the tap (output 0 of the engine worklet, after the master
-  Maximizer) read sample peaks above 0 dBFS on the Frequency Split (+1.5 to +2.0 dBFS) and on the Stereo Split
-  (+0.45 dBFS). Not a defect: the master Maximizer the SDK creates has look-ahead off, a mode that eases its gain in
+  Maximizer) read sample peaks above 0 dBFS on the Frequency Split (+4.5 to +5.0 dBFS, re-measured in
+  `debug/2026-12-15-master-maximizer-overs/note.md`) and on the Stereo Split (+0.45 dBFS, not re-measured). Not a defect: the master Maximizer the SDK creates has look-ahead off, a mode that eases its gain in
   over about 5 ms and does not clamp, so onsets pass over 0 dBFS (switching its look-ahead on in the demo took the
   Frequency Split from +4.5 to −0.001 dBFS). Measured and explained in
   `debug/2026-12-15-master-maximizer-overs/note.md`; the demo keeps its levels.

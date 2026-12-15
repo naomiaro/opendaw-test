@@ -60,8 +60,8 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   the Crusher's defaults (crush 0, 16 bits) are clean, so a recipe that leaves them changes nothing; Otherside is
   close to mono (Side about 35 dB under Mid), so Mid/Side uses PianoSynth30. A mono `AnalyserNode` cannot see a
   Side change: measure Mid/Side and Stereo Split with a channel splitter (M = (L+R)/2, S = (L−R)/2).
-- The engine output's sample peak reads above 0 dBFS on the Frequency Split and Stereo Split tabs with the master
-  Maximizer in place: the master Maximizer as created has look-ahead off, which does not clamp and lets onsets
+- The engine output's sample peak reads above 0 dBFS on the Frequency Split (+4.5 to +5.0 dBFS) and Stereo Split
+  (+0.45 dBFS, not re-measured) tabs with the master Maximizer in place: the master Maximizer as created has look-ahead off, which does not clamp and lets onsets
   through for about 5 ms (`debug/2026-12-15-master-maximizer-overs/note.md`, skill `references/export.md`). Not a
   defect; the recipes keep their levels. A tab that needs a ceiling switches the master's look-ahead on.
 - What the SDK lacks for these (no call adds a composite cell or sets a band count, crossover order is not

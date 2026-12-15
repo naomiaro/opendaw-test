@@ -64,6 +64,51 @@ describe("removeCompositeLayer", () => {
   });
 });
 
+describe("undo", () => {
+  it("removing a layer is one step: the layer, its index and its devices come back", () => {
+    const fx = compositeFixture();
+    const { boxGraph, composite, editing } = fx;
+    const [a, b, c] = transact(boxGraph, () => [addCompositeLayer(composite), addCompositeLayer(composite), addCompositeLayer(composite)]);
+    const compressor = transact(boxGraph, () => insertEffectAt(fx.project, a.audioEffects, Compressor));
+    const [aId, bId, cId, compressorId] = [a, b, c, compressor].map(box => box.address.uuid);
+    editing.modify(() => removeCompositeLayer(a));
+    expect(boxGraph.findBox(aId).isEmpty()).toBe(true);
+    expect(boxGraph.findBox(compressorId).isEmpty()).toBe(true);
+    expect(indices(composite), "renumbered").toStrictEqual([0, 1]);
+    editing.undo();
+    const back = boxGraph.findBox<AudioEffectCompositeCellBox>(aId).unwrap("the layer returned");
+    expect(back.index.getValue()).toBe(0);
+    expect(boxGraph.findBox<AudioEffectCompositeCellBox>(bId).unwrap().index.getValue()).toBe(1);
+    expect(boxGraph.findBox<AudioEffectCompositeCellBox>(cId).unwrap().index.getValue()).toBe(2);
+    expect(indices(composite)).toStrictEqual([0, 1, 2]);
+    const device = boxGraph.findBox(compressorId).unwrap("the device returned");
+    expect(back.audioEffects.pointerHub.incoming().map(({ box }) => box.address.uuid)).toStrictEqual([device.address.uuid]);
+  });
+
+  it("shrinking the band count is one step: the cells, their devices and the crossovers come back", () => {
+    const fx = splitFixture();
+    const { boxGraph, adapter, editing } = fx;
+    const cells = adapter.entries.adapters();
+    expect(cells).toHaveLength(4);
+    const lastCell = cells.find(entry => entry.indexField.getValue() === 3)!.box;
+    const crusher = transact(boxGraph, () => insertEffectAt(fx.project, lastCell.audioEffects, Crusher));
+    const cellIds = cells.map(entry => entry.box.address.uuid);
+    const crusherId = crusher.address.uuid;
+    const crossovers = adapter.crossover.map(parameter => parameter.getUnitValue());
+    editing.modify(() => setBandCount(adapter, 2));
+    expect(adapter.entries.adapters()).toHaveLength(2);
+    expect(boxGraph.findBox(crusherId).isEmpty()).toBe(true);
+    editing.undo();
+    expect(adapter.entries.adapters()).toHaveLength(4);
+    cellIds.forEach(id => expect(boxGraph.findBox(id).isEmpty()).toBe(false));
+    const restored = boxGraph.findBox<AudioEffectCompositeCellBox>(cellIds[3]).unwrap();
+    expect(restored.index.getValue()).toBe(3);
+    expect(boxGraph.findBox(crusherId).unwrap("the device returned").address.uuid).toStrictEqual(crusherId);
+    expect(restored.audioEffects.pointerHub.incoming()).toHaveLength(1);
+    expect(adapter.crossover.map(parameter => parameter.getUnitValue())).toStrictEqual(crossovers);
+  });
+});
+
 describe("setBandCount", () => {
   it("grows with crossovers in order", () => {
     const { boxGraph, adapter } = splitFixture();
