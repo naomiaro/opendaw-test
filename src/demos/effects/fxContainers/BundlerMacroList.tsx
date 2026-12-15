@@ -1,0 +1,212 @@
+/**
+ * The FX Bundler's macro list, after the manual: per macro its name (double-click renames), a large knob for its
+ * value and a row per mapped parameter with Target, Min, Max and x. Min and Max are shown in the parameter's own unit
+ * (`mappingRangeInUnits`) and written back as offsets (`writeMappingEnd`). They take a typed value, committed on
+ * Enter or blur, or arrow-key steps of 1 % of the parameter's range; there is no pointer drag. A range whose Min
+ * offset is above its Max offset is marked reversed. Deleting a macro takes its mappings with it (the mapping's
+ * pointer to the macro is mandatory).
+ */
+import React, { useRef, useState } from "react";
+import { Box, Button, Flex, Text } from "@radix-ui/themes";
+import { clamp } from "@opendaw/lib-std";
+import type { AudioFxBundlerBox, FxBundlerMacroBox } from "@opendaw/studio-boxes";
+import { FxBundler, type AutomatableParameterFieldAdapter } from "@opendaw/studio-adapters";
+import type { Project } from "@opendaw/studio-core";
+import { useEditVersion } from "@/hooks/useEditVersion";
+import { macroRows, mappableParameters, mappingRangeInUnits, writeMappingEnd, type MacroRow } from "@/lib/fxBundlerMacros";
+
+export type MacroListProject = Pick<Project, "editing" | "boxAdapters" | "parameterFieldAdapters">;
+
+export interface BundlerMacroListProps {
+  project: MacroListProject;
+  bundler: AudioFxBundlerBox;
+}
+
+type Mapping = MacroRow["mappings"][number];
+
+const KNOB_SIZE = 72;
+const KNOB_STEP = 0.01;
+const KNOB_PAGE = 0.1;
+const DRAG_PIXELS_FOR_FULL_RANGE = 160;
+const RANGE_STEP = 0.01;
+
+const fieldStyle: React.CSSProperties = {
+  fontFamily: "var(--mc-mono)", fontSize: 12, background: "var(--mc-panel)", color: "var(--mc-text)",
+  border: "1px solid var(--mc-line-bright)", borderRadius: 4, padding: "2px 4px",
+};
+
+/** A rotary control: drag vertically, or arrow / page / Home / End keys. Writes the macro's value as a transaction. */
+const MacroKnob: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox }> = ({ project, macro }) => {
+  const value = macro.value.getValue();
+  const drag = useRef<{ y: number; from: number } | null>(null);
+  const write = (next: number) => {
+    const clamped = clamp(next, 0, 1);
+    if (clamped !== macro.value.getValue()) project.editing.modify(() => macro.value.setValue(clamped));
+  };
+  const angle = -135 + value * 270;
+  const label = `${macro.label.getValue()} value`;
+  return (
+    <svg
+      role="slider" tabIndex={0} aria-label={label} aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(value * 100)} aria-valuetext={`${Math.round(value * 100)} %`}
+      width={KNOB_SIZE} height={KNOB_SIZE} viewBox="-50 -50 100 100" style={{ cursor: "ns-resize", touchAction: "none" }}
+      onPointerDown={event => {
+        drag.current = { y: event.clientY, from: macro.value.getValue() };
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerMove={event => {
+        if (drag.current === null) return;
+        write(drag.current.from + (drag.current.y - event.clientY) / DRAG_PIXELS_FOR_FULL_RANGE);
+      }}
+      onPointerUp={() => { drag.current = null; }}
+      onKeyDown={event => {
+        const delta = ({ ArrowUp: KNOB_STEP, ArrowRight: KNOB_STEP, ArrowDown: -KNOB_STEP, ArrowLeft: -KNOB_STEP,
+          PageUp: KNOB_PAGE, PageDown: -KNOB_PAGE } as Record<string, number>)[event.key];
+        if (delta !== undefined) write(macro.value.getValue() + delta);
+        else if (event.key === "Home") write(0);
+        else if (event.key === "End") write(1);
+        else return;
+        event.preventDefault();
+      }}>
+      <circle r="44" fill="var(--mc-panel)" stroke="var(--mc-line-bright)" strokeWidth="3" />
+      <g transform={`rotate(${angle})`}>
+        <line x1="0" y1="-14" x2="0" y2="-40" stroke="var(--mc-amber)" strokeWidth="6" strokeLinecap="round" />
+      </g>
+    </svg>
+  );
+};
+
+const MacroName: React.FC<{ project: MacroListProject; macro: FxBundlerMacroBox }> = ({ project, macro }) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const name = macro.label.getValue();
+  const commit = () => {
+    if (draft !== null && draft.trim() !== "" && draft !== name) {
+      project.editing.modify(() => macro.label.setValue(draft));
+    }
+    setDraft(null);
+  };
+  return draft === null ? (
+    <Text size="3" weight="medium" title="Double-click to rename" data-macro-name="" onDoubleClick={() => setDraft(name)}>
+      {name}
+    </Text>
+  ) : (
+    <input
+      autoFocus aria-label="Macro name" value={draft} style={fieldStyle} onChange={event => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={event => {
+        if (event.key === "Enter") commit();
+        else if (event.key === "Escape") setDraft(null);
+      }} />
+  );
+};
+
+/** One end of a mapping, in the parameter's own unit. A switch's end is shown, not typed: it is On or Off. */
+const MappingEnd: React.FC<{
+  project: MacroListProject; mapping: Mapping["mapping"]; parameter: AutomatableParameterFieldAdapter; end: "min" | "max";
+  label: string;
+}> = ({ project, mapping, parameter, end, label }) => {
+  const [draft, setDraft] = useState<string | null>(null);
+  const range = mappingRangeInUnits(parameter as AutomatableParameterFieldAdapter<number>, mapping);
+  const value: number | boolean = range[end];
+  const write = (next: number) => {
+    if (!Number.isFinite(next)) return;
+    project.editing.modify(() => writeMappingEnd(parameter as AutomatableParameterFieldAdapter<number>, mapping, end, next));
+  };
+  if (typeof value === "boolean") {
+    return <Text size="1" style={{ fontFamily: "var(--mc-mono)" }} data-mapping-end={end}>{value ? "On" : "Off"}</Text>;
+  }
+  const mapping01 = parameter.valueMapping as { x(v: number): number; y(u: number): number };
+  const shown = String(Number(value.toFixed(2)));
+  const commit = () => {
+    if (draft !== null && draft.trim() !== "") write(Number(draft));
+    setDraft(null);
+  };
+  const step = (direction: 1 | -1) =>
+    write(mapping01.y(clamp(mapping01.x(value) + direction * RANGE_STEP, 0, 1)));
+  return (
+    <input
+      aria-label={label} data-mapping-end={end} inputMode="decimal" value={draft ?? shown}
+      style={{ ...fieldStyle, width: 72, textAlign: "right" }}
+      onChange={event => setDraft(event.target.value)} onBlur={commit}
+      onKeyDown={event => {
+        if (event.key === "Enter") commit();
+        else if (event.key === "Escape") setDraft(null);
+        else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+          event.preventDefault();
+          setDraft(null);
+          step(event.key === "ArrowUp" ? 1 : -1);
+        }
+      }} />
+  );
+};
+
+const MappingRow: React.FC<{ project: MacroListProject; entry: Mapping }> = ({ project, entry }) => {
+  const { mapping, parameter, deviceLabel } = entry;
+  const target = `${deviceLabel} ${parameter.name}`.trim();
+  const reversed = mapping.min.getValue() > mapping.max.getValue();
+  const unit = parameter.getPrintValue().unit;
+  return (
+    <Flex align="center" gap="3" data-mapping-row={target} data-reversed={reversed ? "" : undefined}>
+      <Text size="1" style={{ flex: 1, minWidth: 0 }}>{target}</Text>
+      <MappingEnd project={project} mapping={mapping} parameter={parameter} end="min" label={`${target} Min`} />
+      <MappingEnd project={project} mapping={mapping} parameter={parameter} end="max" label={`${target} Max`} />
+      <Text size="1" color="gray" style={{ width: 28 }}>{unit}</Text>
+      <Text size="1" color="amber" style={{ width: 64 }}>{reversed ? "reversed" : ""}</Text>
+      <Button size="1" variant="ghost" color="gray" aria-label={`Remove mapping ${target}`}
+              onClick={() => project.editing.modify(() => mapping.delete())}>
+        ×
+      </Button>
+    </Flex>
+  );
+};
+
+const AddParameter: React.FC<{ project: MacroListProject; bundler: AudioFxBundlerBox; macro: FxBundlerMacroBox }> = (
+  { project, bundler, macro }) => {
+  const options = mappableParameters(project, bundler, macro);
+  return (
+    <select
+      aria-label={`Add Parameter to ${macro.label.getValue()}`} value="" style={fieldStyle} disabled={options.length === 0}
+      onChange={event => {
+        const choice = options.find(({ parameter }) => parameter.field.address.toString() === event.target.value);
+        if (choice !== undefined) project.editing.modify(() => FxBundler.map(macro, choice.parameter.field));
+      }}>
+      <option value="" disabled>Add Parameter</option>
+      {options.map(({ deviceLabel, parameter }) => (
+        <option key={parameter.field.address.toString()} value={parameter.field.address.toString()}>
+          {deviceLabel} · {parameter.name}
+        </option>
+      ))}
+    </select>
+  );
+};
+
+export const BundlerMacroList: React.FC<BundlerMacroListProps> = ({ project, bundler }) => {
+  useEditVersion(project);
+  const rows = macroRows(project, bundler);
+  return (
+    <Flex direction="column" gap="4" data-macro-list="">
+      {rows.map(({ macro, mappings }) => (
+        <Flex key={macro.address.toString()} gap="4" align="start" data-macro={macro.label.getValue()}
+              style={{ borderTop: "1px solid var(--mc-line)", paddingTop: 12 }}>
+          <MacroKnob project={project} macro={macro} />
+          <Flex direction="column" gap="2" style={{ flex: 1, minWidth: 0 }}>
+            <Flex align="center" justify="between" gap="2">
+              <MacroName project={project} macro={macro} />
+              <Button size="1" variant="ghost" color="gray" aria-label={`Remove macro ${macro.label.getValue()}`}
+                      onClick={() => project.editing.modify(() => macro.delete())}>
+                ×
+              </Button>
+            </Flex>
+            {mappings.map(entry => <MappingRow key={entry.mapping.address.toString()} project={project} entry={entry} />)}
+            <Box><AddParameter project={project} bundler={bundler} macro={macro} /></Box>
+          </Flex>
+        </Flex>
+      ))}
+      <Box>
+        <Button size="1" variant="soft" color="gray" onClick={() => project.editing.modify(() => FxBundler.createMacro(bundler))}>
+          Add Macro
+        </Button>
+      </Box>
+    </Flex>
+  );
+};

@@ -5,25 +5,15 @@ import { describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Theme } from "@radix-ui/themes";
-import { Option, UUID, type Subscription } from "@opendaw/lib-std";
+import { Option, type Subscription } from "@opendaw/lib-std";
 import type { Address } from "@opendaw/lib-box";
-import { CaptureAudioBox, type AudioUnitBox } from "@opendaw/studio-boxes";
 import {
   AudioCompositeAdapter, AudioEffectCompositeBoxAdapter, AudioFxBundlerDeviceBoxAdapter, FrequencySplitBoxAdapter,
   MidSideCompositeBoxAdapter,
 } from "@opendaw/studio-adapters";
 import type { EffectBox } from "@opendaw/studio-core";
-import { audioEffectHostFixture as bareHostFixture, transact } from "@/lib/testing/boxGraphFixtures";
-import { buildRecipe, type SectionId } from "@/lib/fxContainerRecipes";
+import { fixtureWith } from "@/lib/testing/fxContainerFixture";
 import { ContainerDevice, type MeterSource } from "./ContainerDevice";
-
-/** The shared fixture's unit has no capture, which the unit's adapter refuses; the page's Tape unit has one */
-function fixtureWith(id: SectionId) {
-  const fx = bareHostFixture();
-  transact(fx.boxGraph, () => fx.unit.capture.refer(CaptureAudioBox.create(fx.boxGraph, UUID.generate())));
-  const { container } = transact(fx.boxGraph, () => buildRecipe(fx.project, id, fx.unit as AudioUnitBox));
-  return { ...fx, container };
-}
 
 const NO_METERS: MeterSource = { subscribeFloats: () => ({ terminate() {} }) as Subscription };
 
