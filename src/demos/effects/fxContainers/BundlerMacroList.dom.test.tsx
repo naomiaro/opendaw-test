@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "@/lib/testing/domSetup";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Theme } from "@radix-ui/themes";
@@ -215,7 +215,10 @@ describe("BundlerMacroList", () => {
       const input = within(rowFor(container, "Reverb Wet")).getByLabelText("Reverb Wet Min");
       await user.clear(input);
       await user.type(input, "-45");
+      const modify = vi.spyOn(fx.editing, "modify");
       act(() => { fireEvent.keyDown(input, { key: "Enter" }); fireEvent.blur(input); });
+      expect(modify).toHaveBeenCalledTimes(1);
+      modify.mockRestore();
       expect(mappingRangeInUnits(entry.parameter, entry.mapping).min).toBeCloseTo(-45, 1);
 
       act(() => { fx.editing.undo(); });
@@ -225,7 +228,10 @@ describe("BundlerMacroList", () => {
       const name = screen.getByLabelText("Macro name");
       await user.clear(name);
       await user.type(name, "Air");
+      const renames = vi.spyOn(fx.editing, "modify");
       act(() => { fireEvent.keyDown(name, { key: "Enter" }); fireEvent.blur(name); });
+      expect(renames).toHaveBeenCalledTimes(1);
+      renames.mockRestore();
       act(() => { fx.editing.undo(); });
       expect(macroRows(fx.project, bundler)[0].macro.label.getValue()).toBe("Space");
     });
