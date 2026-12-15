@@ -302,7 +302,7 @@ const App: React.FC = () => {
             <MoisesLogo />
             <Heading size="7">Note Chance Loop Rolls</Heading>
           </Flex>
-          <DebugLinkBar links={[{ label: "Note: debug/2026-12-15-note-chance-loop-area-rolls/note.md", href: NOTE_URL, kind: "note" }]} />
+          <DebugLinkBar links={[{ label: "Note: debug/2026-12-15-note-chance-loop-area-rolls/note.md", href: NOTE_URL, kind: "note" }, { label: "openDAW#615 (loop area rolls alike)", href: "https://github.com/andremichelle/openDAW/issues/615", kind: "note" }, { label: "openDAW#616 (subscribeNotes never fires)", href: "https://github.com/andremichelle/openDAW/issues/616", kind: "note" }]} />
           <Text size="2" color="gray">
             One Nano plays a 40 ms click. One region holds sixteen sixteenth notes over four bars ({ROLLS_BPM} bpm, one pass is{" "}
             {passSeconds().toFixed(1)} s), each written with chance {CHANCE}. The engine rolls each note from the seed, the note's

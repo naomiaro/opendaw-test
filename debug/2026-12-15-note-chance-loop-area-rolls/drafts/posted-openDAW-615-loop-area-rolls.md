@@ -1,4 +1,4 @@
-Not posted. Target: andremichelle/openDAW (a question, not a defect report).
+Posted 2026-12-15: https://github.com/andremichelle/openDAW/issues/615
 Title: Note chance: every pass under a transport loop area rolls the same, is that intended?
 
 ---
