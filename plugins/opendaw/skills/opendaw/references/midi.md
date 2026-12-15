@@ -193,7 +193,7 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
   group (`NoteEventGroupBox`: `chance`, `mode` Play All / Play One) rolls once at the pass start on the GROUP box's
   UUID, and Play One picks its winner there too (`plays` in crates/engine-env/src/note_sequencer.rs). A repeated note
   (`playCount` > 1) rolls once for all its parts. Consequences:
-  - Under a transport loop area every pass reaches the same positions, so every pass rolls the same. For a pattern
+  - Under a transport loop area every pass reaches the same positions, so every pass rolls the same (measured in an offline render with the loop area on). For a pattern
     that varies per pass, loop the collection INSIDE a long region (`loopDuration` one pass, `duration` many): each
     pass sits at a new global position. Measured: `debug/2026-12-15-note-chance-loop-area-rolls/note.md` in this
     repo (loop area identical twice; long region differs; an offline render of passes 5–12 alone equal to the same

@@ -1,5 +1,7 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
-import {RenderAhead, type PassReads, splitStems} from "./renderPasses"
+import {assertStemsUsable, RenderAhead, type PassReads, splitStems} from "./renderPasses"
+import {slotsFor} from "./moves"
+import {PASS_PPQN} from "./pattern"
 import type {MoveId} from "./moves"
 import type {Instrument} from "./pattern"
 
@@ -68,5 +70,31 @@ describe("RenderAhead", () => {
         ahead.request(1, none)
         expect(ahead.readFor(0)?.[0].id).toBe("from0")
         expect(ahead.readFor(1)).toBeNull()
+    })
+})
+
+describe("assertStemsUsable", () => {
+    const sampleRate = 8000
+    const bpm = 100
+    const passSeconds = PASS_PPQN * 60 / (bpm * 960)
+    const slots = slotsFor(new Set())
+    const stems = (frames: number, level: number) => {
+        const make = () => new Float32Array(frames).fill(level)
+        return {kick: make(), snare: make(), hat: make(), bass: make()}
+    }
+    const frames = Math.round(passSeconds * sampleRate)
+
+    it("accepts stems that cover the pass and sound", () => {
+        expect(() => assertStemsUsable(stems(frames, 0.5), sampleRate, [0], slots, bpm)).not.toThrow()
+    })
+    it("throws when a window runs past the stem", () => {
+        expect(() => assertStemsUsable(stems(frames - 400, 0.5), sampleRate, [0], slots, bpm)).toThrow(/stem is \d+ frames long/)
+    })
+    it("throws when the second pass is the one cut short", () => {
+        expect(() => assertStemsUsable(stems(frames + 100, 0.5), sampleRate, [0, passSeconds], slots, bpm)).toThrow(/frames long/)
+    })
+    it("throws on a stem that is silent while the instrument has written notes", () => {
+        const silent = {...stems(frames, 0.5), hat: new Float32Array(frames)}
+        expect(() => assertStemsUsable(silent, sampleRate, [0], slots, bpm)).toThrow(/hat stem is silent/)
     })
 })

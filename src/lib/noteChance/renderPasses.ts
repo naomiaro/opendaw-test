@@ -4,8 +4,8 @@ import type {AudioUnitBox} from "@opendaw/studio-boxes"
 import type {Project} from "@opendaw/studio-core"
 import {RenderScheduler, type SchedulerStatus} from "../midiEffects/renderScheduler"
 import {BPM, type Instrument, PASS_PPQN, PASSES, RENDER_WINDOW_PASSES} from "./pattern"
-import {type MoveId, slotsFor} from "./moves"
-import {type PassRead, readPass} from "./readPasses"
+import {type MoveId, type Slot, slotsFor} from "./moves"
+import {type PassRead, readPass, SILENT_LEVEL, slotEndFrame} from "./readPasses"
 
 const SETTLE_MS = 150
 
@@ -27,6 +27,32 @@ export const splitStems = (
     return stems
 }
 
+/**
+ * A render that is short or silent would read as passes of "skipped": throws when a slot's window runs past its stem,
+ * or when a stem holds nothing at all while the instrument has a plain slot (a written note that always plays).
+ */
+export const assertStemsUsable = (
+    stems: Readonly<Record<Instrument, Float32Array>>, sampleRate: number,
+    passStarts: ReadonlyArray<number>, slots: ReadonlyArray<Slot>, bpm: number
+): void => {
+    for (const passStart of passStarts) {
+        for (const slot of slots) {
+            const end = slotEndFrame(slot, passStart, sampleRate, bpm)
+            if (end > stems[slot.instrument].length) {
+                throw new Error(`the ${slot.instrument} stem is ${stems[slot.instrument].length} frames long, `
+                    + `the window of ${slot.id} runs to frame ${end}`)
+            }
+        }
+    }
+    for (const instrument of INSTRUMENTS) {
+        if (!slots.some(slot => slot.instrument === instrument && slot.kind === "plain")) continue
+        const stem = stems[instrument]
+        let peak = 0
+        for (let i = 0; i < stem.length && peak < SILENT_LEVEL; i++) peak = Math.max(peak, Math.abs(stem[i]))
+        if (peak < SILENT_LEVEL) throw new Error(`the ${instrument} stem is silent over the whole render`)
+    }
+}
+
 const removeMaster = (removeMasterMaximizer: RemoveMaximizer) => (copy: Project): void => {
     const master = copy.rootBoxAdapter.audioUnits.adapters().find(unit => unit.isOutput)
     if (master === undefined) throw new Error("the project has no master unit")
@@ -44,7 +70,8 @@ export const renderPasses = async (
     const {removeMasterMaximizer} = await import("../audit/midiEffectChain")
     const toPass = Math.min(fromPass + count, PASSES)
     if (fromPass < 0 || fromPass >= toPass) return []
-    // one stem per instrument; the channels come back in this key order (stemFileNames follows Object.values)
+    // one stem per instrument; the channels come back in this key order: stemFileNames follows Object.values
+    // (node_modules/@opendaw/studio-adapters/dist/EngineProcessorAttachment.js)
     const stems: Record<string, ExportStemConfiguration> = {}
     for (const instrument of INSTRUMENTS) {
         stems[UUID.toString(units[instrument].address.uuid)] = {
@@ -61,9 +88,12 @@ export const renderPasses = async (
         {exportConfig, startPositionPpqn: startPpqn, mutateCopy: removeMaster(removeMasterMaximizer), allChannels: true}
     )).channels, INSTRUMENTS)
     const slots = slotsFor(on)
+    const passStarts: number[] = []
+    for (let pass = fromPass; pass < toPass; pass++) passStarts.push(tempoMap.intervalToSeconds(startPpqn, pass * PASS_PPQN))
+    assertStemsUsable(split, sampleRate, passStarts, slots, BPM)
     const reads: Array<{ pass: number; read: PassRead }> = []
     for (let pass = fromPass; pass < toPass; pass++) {
-        const passStartSeconds = tempoMap.intervalToSeconds(startPpqn, pass * PASS_PPQN)
+        const passStartSeconds = passStarts[pass - fromPass]
         reads.push({pass, read: readPass(split, sampleRate, passStartSeconds, slots, BPM)})
     }
     return reads

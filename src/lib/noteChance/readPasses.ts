@@ -148,6 +148,16 @@ const nearest = (hz: number, pitches: readonly number[]): number => {
     return pitches.reduce((best, pitch) => Math.abs(pitch - read) < Math.abs(best - read) ? pitch : best)
 }
 
+// The frame a slot's window ends at; a roll's runs to the note's own length, an eighth, any other to a sixteenth
+export const slotEndFrame = (slot: Slot, passStartSeconds: number, sampleRate: number, bpm: number): number => {
+    const secondsPerPpqn = 60 / (bpm * PPQN_PER_BEAT)
+    const span = slot.kind === "roll" ? EIGHTH : SIXTEENTH
+    return Math.round((passStartSeconds + (slot.position + span) * secondsPerPpqn - EARLY_SEC) * sampleRate)
+}
+
+/** The level under which a stem counts as silent: what readPass reads as nothing */
+export const SILENT_LEVEL = ABSOLUTE_FLOOR
+
 // A slot's window is [time - 5 ms, time + one sixteenth - 5 ms); a roll's runs to the note's own length, an eighth.
 export const readPass = (
     stems: Readonly<Record<Instrument, Float32Array>>, sampleRate: number, passStartSeconds: number,
@@ -167,8 +177,7 @@ export const readPass = (
         const stem = stems[slot.instrument]
         const time = passStartSeconds + slot.position * secondsPerPpqn
         const from = Math.round((time - EARLY_SEC) * sampleRate)
-        const span = slot.kind === "roll" ? EIGHTH : SIXTEENTH
-        const to = Math.round((time + span * secondsPerPpqn - EARLY_SEC) * sampleRate)
+        const to = slotEndFrame(slot, passStartSeconds, sampleRate, bpm)
         if (slot.pitch !== undefined) {
             return {id: slot.id, played: pitchSounds(stem, sampleRate, slot.pitch, from + Math.round(EARLY_SEC * sampleRate), to)}
         }

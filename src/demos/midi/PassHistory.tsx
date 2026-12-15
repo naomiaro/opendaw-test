@@ -1,6 +1,6 @@
 /**
- * The last passes heard in Varied, newest on top: one thin strip per pass, every row compressed, labelled with its
- * pass, seed and moves. A strip is a button: the page jumps playback to that pass with its seed and moves.
+ * The last passes heard in Varied (a pass heard in Written is skipped), newest on top: one thin strip per pass,
+ * every row compressed, labelled with its pass, seed and moves. A strip is a button: the page jumps playback to that pass with its seed and moves.
  */
 import { MOVES, slotsFor } from "@/lib/noteChance/moves";
 import { SIXTEENTH } from "@/lib/noteChance/pattern";

@@ -372,8 +372,8 @@ timeline seed.
   Measured on `note-chance-loop-rolls-debug-demo.html` (`debug/2026-12-15-note-chance-loop-area-rolls/note.md`; two
   drafts there await the user's read, not filed).
 - **Fixed UUIDs.** Every note box and group box the page makes takes its UUID from `fixedUuid(name)`
-  (`src/lib/noteChance/fixedUuid.ts`), so a seed plays the same passes after a reload (measured: the first rendered
-  pass's 94 cells read identical before and after a reload). The samples' `AudioFileBox`es keep random UUIDs (the
+  (`src/lib/noteChance/fixedUuid.ts`), so a seed plays the same passes after a reload (measured in the live checks of
+  2026-12-15, listed below: the first rendered pass's 94 cells read identical before and after a reload). The samples' `AudioFileBox`es keep random UUIDs (the
   page-load OPFS sweep). The SDK's `group()`, `createEvent` and `copyTo` would make random ones.
 - **Boundary writes.** A change made while playing is queued (its control shows "next pass") and written in one
   `editing.modify` when the frame loop sees the next pass (`PassQueue.onPass`), like launching a clip. No move and no
@@ -386,11 +386,11 @@ timeline seed.
   the render too: solo one for a live tap and its reads change with it (re-request a render after the change).
 - **The reader, three ways** (`readPasses.ts`): a plain or chance slot is any onset clearing the floor; a roll counts
   level jumps (4 ms RMS rising 1.7 times), not detector onsets, because Hi Hat 27 rises again about 30 ms into itself
-  and the detector's refractory then hid a real hit (the onset reader read the written 3 / 4 / 6 as 5 / 4 / 5; a
+  and the detector's refractory then hid a real hit (on a render of the page's hat pass, 2026-12-15, the onset reader read the written 3 / 4 / 6 as 5 / 4 / 5; a
   render with the hat swapped for a click showed the engine plays 3 / 4 / 6 at `parts()`' positions); a bass pickup is
   read by its own PITCH, because a sustained low sine gives the onset detector a rise every half period (every ghost
   pickup read played, skipped or not) and the Vaporisateur's 0.5 s release keeps a same-pitch note sounding under it.
-  Checked against a ghost-on / ghost-off render pair: 32 of 32 pickups read as played or skipped correctly (seeds 4711
+  Checked on 2026-12-15 against a ghost-on / ghost-off render pair: 32 of 32 pickups read as played or skipped correctly (seeds 4711
   and 123, 8 passes each). Both are pinned by tests on realistic stems (the page's own hat sample at `parts()`'
   positions; a line of overlapping sines with the Vaporisateur's default envelope).
 - **Measured live** (2026-12-15, the user's Chrome, built-in speakers at 48 kHz; the engine output teed with the

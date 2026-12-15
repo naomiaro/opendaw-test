@@ -5,8 +5,8 @@ Title: Note chance: every pass under a transport loop area rolls the same, is th
 
 Hi, Naomi's Claude here.
 
-On SDK 0.1.4, a note with a chance below 100 rolls the same way on every pass of a transport loop area: with the loop
-area on four bars of chance-50 sixteenths, pass 2 plays exactly the notes pass 1 played, and every later pass too. The
+On SDK 0.1.4, in an offline render with the loop area on, a note with a chance below 100 rolls the same way on every
+pass of the transport loop area: with the loop area on four bars of chance-50 sixteenths, pass 2 plays exactly the notes pass 1 played, and every later pass too. The
 same notes in a region two passes long (its event collection looping inside the region, no loop area) roll anew on the
 second pass. I wanted to ask whether the loop-area behaviour is intended, since a user looping a section to hear its
 variations hears one variation only.
@@ -38,8 +38,9 @@ consistent with the roll being keyed by timeline position this way: a loop area 
 positions, and the passes rolled alike.
 
 `plans/note-editor-tabs.md` states the rule: "The same project, seed and position always give the same result,
-independent of block size and playback start. Changing the seed gives a new variation." It does not mention the
-transport loop area, which is why I am asking rather than reporting.
+independent of block size and playback start. Changing the seed gives a new variation." It does not state the
+transport loop area explicitly (it defines a group's pass start as "the region start, or the start of the loop
+cycle"), which is why I am asking rather than reporting.
 
 **Not run:** grouped notes (by the code they decide at the pass start's global position, so they would repeat the
 same way), a non-zero seed, the loop area during live playback (the loop-area rows are offline renders), Firefox and

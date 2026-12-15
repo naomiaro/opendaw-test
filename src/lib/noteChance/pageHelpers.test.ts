@@ -1,7 +1,8 @@
-import {describe, expect, it} from "vitest"
+import {afterEach, beforeEach, describe, expect, it, vi} from "vitest"
+import {RenderAhead, type PassReads} from "./renderPasses"
 import {PassQueue, type WorldState} from "./passQueue"
 import type {PassRead} from "./readPasses"
-import {RenderErrorState, settlePending, shownRead} from "./pageHelpers"
+import {RenderErrorState, RenderWindow, settlePending, shownRead} from "./pageHelpers"
 
 const world = (over: Partial<WorldState> = {}): WorldState => ({varied: false, moves: new Set(), seed: 1, ...over})
 
@@ -53,5 +54,60 @@ describe("shownRead", () => {
         expect(shownRead(null, {pass: 3, slots: old}, 3)).toBe(old)
         expect(shownRead(null, {pass: 3, slots: old}, 4)).toBeNull()
         expect(shownRead(null, null, 3)).toBeNull()
+    })
+})
+
+describe("RenderWindow", () => {
+    it("asks again for a window a failed render left uncovered, after the retry delay", () => {
+        const window = new RenderWindow()
+        window.set(8, 16)
+        expect(window.needsRequest(10, 0)).toBe(false)
+        expect(window.needsRequest(16, 0)).toBe(true)
+        window.fail(5000)
+        expect(window.window).toBeNull()
+        expect(window.needsRequest(10, 5500)).toBe(false)
+        expect(window.needsRequest(10, 6000)).toBe(true)
+    })
+    it("a cleared window (Written) asks at once", () => {
+        const window = new RenderWindow()
+        window.fail(5000)
+        window.clear()
+        expect(window.needsRequest(0, 5001)).toBe(true)
+    })
+})
+
+describe("a failing render under RenderAhead", () => {
+    beforeEach(() => {vi.useFakeTimers()})
+    afterEach(() => {vi.useRealTimers()})
+
+    it("leaves the passes without reads, keeps the message, and the re-request fills them", async () => {
+        const reads: PassReads = [{pass: 4, read: [{id: "kick-b1-1", played: true}]}]
+        let fail = true
+        const errors = new RenderErrorState()
+        const window = new RenderWindow()
+        const ahead = new RenderAhead(
+            async () => {
+                if (fail) throw new Error("boom")
+                return reads
+            },
+            status => errors.onStatus(status),
+            message => {
+                errors.onError(message)
+                window.fail(0)
+            },
+            150)
+        window.set(4, 12)
+        ahead.request(4, new Set())
+        await vi.advanceTimersByTimeAsync(150)
+        expect(ahead.readFor(4)).toBeNull()
+        expect(errors.message).toBe("boom")
+        expect(window.needsRequest(5, 1000)).toBe(true)
+        fail = false
+        window.set(4, 12)
+        ahead.request(4, new Set())
+        expect(errors.message).toBe("boom")
+        await vi.advanceTimersByTimeAsync(150)
+        expect(ahead.readFor(4)).toBe(reads[0].read)
+        expect(errors.message).toBeNull()
     })
 })

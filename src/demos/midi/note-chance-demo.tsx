@@ -23,7 +23,7 @@ import {
   PassHistory as PassHistoryLog, PassQueue, effectiveMoves, sameWorld, type PassRecord, type WorldState,
 } from "@/lib/noteChance/passQueue";
 import { RenderAhead, renderPassesFn } from "@/lib/noteChance/renderPasses";
-import { RenderErrorState, settlePending, shownRead } from "@/lib/noteChance/pageHelpers";
+import { RenderErrorState, RenderWindow, settlePending, shownRead } from "@/lib/noteChance/pageHelpers";
 import type { PassRead } from "@/lib/noteChance/readPasses";
 import type { SchedulerStatus } from "@/lib/midiEffects/renderScheduler";
 import { NOTE_CHANCE_STYLES, NoteChanceGrid, NoteChanceLegend } from "./NoteChanceGrid";
@@ -86,6 +86,7 @@ function NoteChanceDemo() {
   const [status, setStatus] = useState("Starting engine…");
   const [initError, setInitError] = useState<string | null>(null);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [frameError, setFrameError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [applied, setApplied] = useState<WorldState>(INITIAL_WORLD);
   const [pending, setPending] = useState<WorldState | null>(null);
@@ -101,8 +102,8 @@ function NoteChanceDemo() {
   const historyRef = useRef(new PassHistoryLog());
   const passRef = useRef(0);
   const playingRef = useRef(false);
-  /** The passes the last render requests cover, null in Written (nothing to render) */
-  const windowRef = useRef<{ from: number; to: number } | null>(null);
+  /** The passes the last render requests cover; empty in Written (nothing to render) and after a failed render */
+  const renderWindowRef = useRef(new RenderWindow());
   const renderStatusRef = useRef<SchedulerStatus>("idle");
   /** After a jump, frames are ignored until the transport reads the target pass */
   const jumpTargetRef = useRef<number | null>(null);
@@ -144,6 +145,7 @@ function NoteChanceDemo() {
           (message) => {
             console.error("Note chance render failed: " + message);
             renderErrors.onError(message);
+            renderWindowRef.current.fail(performance.now());
             if (mounted) setRenderError(renderErrors.message);
           });
         subs.push(project.engine.isPlaying.catchupAndSubscribe((owner) => {
@@ -183,9 +185,9 @@ function NoteChanceDemo() {
     });
     if (state.varied) {
       renderAhead.request(fromPass, effectiveMoves(state));
-      windowRef.current = { from: fromPass, to: Math.min(PASSES, fromPass + RENDER_WINDOW_PASSES) };
+      renderWindowRef.current.set(fromPass, Math.min(PASSES, fromPass + RENDER_WINDOW_PASSES));
     } else {
-      windowRef.current = null;
+      renderWindowRef.current.clear();
     }
   }, [built]);
 
@@ -215,7 +217,9 @@ function NoteChanceDemo() {
     if (!built) return undefined;
     const { project, renderAhead } = built;
     let lastPass: number | null = null;
-    const frame = AnimationFrame.add(() => {
+    const renderWindow = renderWindowRef.current;
+    let lastFrameError: string | null = null;
+    const onFrame = () => {
       const position = project.engine.position.getValue();
       const current = passAt(position);
       const intoPass = position - REGION_START_PPQN - current * PASS_PPQN;
@@ -246,21 +250,37 @@ function NoteChanceDemo() {
           applyWorld(next, current);
           syncQueue();
         } else if (queue.applied.varied) {
-          const window = windowRef.current;
-          if (window === null || current < window.from || current >= window.to) {
+          if (renderWindow.needsRequest(current, performance.now())) {
             renderAhead.request(current, effectiveMoves(queue.applied));
-            windowRef.current = { from: current, to: Math.min(PASSES, current + RENDER_WINDOW_PASSES) };
+            renderWindow.set(current, Math.min(PASSES, current + RENDER_WINDOW_PASSES));
           }
         }
         passRef.current = current;
         setPass(current);
       }
+      // A failed render cleared the window: ask again for the passes it left without reads
+      if (queue.applied.varied && renderWindow.window === null && renderWindow.needsRequest(current, performance.now())) {
+        renderAhead.request(current, effectiveMoves(queue.applied));
+        renderWindow.set(current, Math.min(PASSES, current + RENDER_WINDOW_PASSES));
+      }
       // Render the next window ahead, once the current one has finished rendering
-      const window = windowRef.current;
+      const window = renderWindow.window;
       if (window !== null && queue.applied.varied && window.to < PASSES
         && current >= window.to - EXTEND_BEFORE_PASSES && renderStatusRef.current === "idle") {
         renderAhead.request(window.to, effectiveMoves(queue.applied));
-        windowRef.current = { from: window.from, to: Math.min(PASSES, window.to + RENDER_WINDOW_PASSES) };
+        renderWindow.set(window.from, Math.min(PASSES, window.to + RENDER_WINDOW_PASSES));
+      }
+    };
+    const frame = AnimationFrame.add(() => {
+      try {
+        onFrame();
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        if (message !== lastFrameError) {
+          lastFrameError = message;
+          console.error("Note chance frame failed: " + message);
+          setFrameError(message);
+        }
       }
     });
     return () => frame.terminate();
@@ -309,7 +329,7 @@ function NoteChanceDemo() {
     () => (built && applied.varied ? shownRead(built.renderAhead.readFor(pass), jumped, pass) : null),
     [built, applied, pass, jumped, readsVersion]);
   const rolling = applied.varied && read === null && renderError === null;
-  const pageErrors = [initError, renderError].filter((message): message is string => message !== null);
+  const pageErrors = [initError, renderError, frameError].filter((message): message is string => message !== null);
 
   return (
     <Theme appearance="dark" accentColor="amber" radius="medium" style={{ background: "var(--mc-bg)" }}>
@@ -410,7 +430,7 @@ function NoteChanceDemo() {
   NoteEventFeatures.writeChance(note, 40);       // plays on 40 % of passes
   NoteEventFeatures.writePlayCount(hat, 4);      // a ratchet: four hits in the note's length
   NoteEventFeatures.writePlayCurve(hat, 0.5);    // ...accelerating
-  project.timelineBox.seed.setValue(4711);       // the same seed rolls the same passes
+  project.timelineBox.seed.setValue(4711);       // the same seed rolls the same passes (with fixed note uuids)
 });
 
 // A group: NoteEventFeatures.group(notes, mode) makes the group box under a RANDOM uuid, and a group's

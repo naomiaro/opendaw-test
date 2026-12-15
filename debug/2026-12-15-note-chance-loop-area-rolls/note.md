@@ -91,7 +91,8 @@ bpm (1600 PPQN a second).
   which the `window` row confirms on this repo's offline render path.
 - The design is written in upstream's `plans/note-editor-tabs.md` ("New", lines 50–58; line 58): "The same project, seed and position
   always give the same result, independent of block size and playback start. Changing the seed gives a new
-  variation." The plan says nothing about the transport loop area. Another plan, `plans/glitchfest.md:43`, says of
+  variation." The plan does not state the transport loop area explicitly; its rule for grouped notes (line 56) defines the pass
+  start as "the region start, or the start of the loop cycle". Another plan, `plans/glitchfest.md:43`, says of
   that device's own Prob: "rolled once per pass, so a pattern varies every loop" (a different device; not the note
   sequencer).
 - `subscribeNotes`: `packages/studio/core/src/EngineWorklet.ts:439` subscribes to `#notifyNoteSignals`, a `Notifier`
@@ -111,8 +112,8 @@ bpm (1600 PPQN a second).
 
 ## For this repo (internal)
 
-- The note chance demo keeps its long-region construction (spec Constraint 1): a 32-pass region looping its 4-bar
-  collection under a loop area spanning all of it. M2 holds offline: a render of a later window matched the same
+- The note chance demo keeps a long-region construction: a 32-pass region looping its 4-bar collection under a loop
+  area spanning all of it, so each pass sits at a new global position. It renders ahead, which holds offline: a render of a later window matched the same
   passes inside a whole render, consistent with live playback rolling alike, so the demo can render ahead.
-- Fixed identities are needed (spec Constraint 6): the pattern changes on every page load here because the note
+- Fixed identities are needed for a reproducible seed: the pattern changes on every page load here because the note
   UUIDs are fresh.

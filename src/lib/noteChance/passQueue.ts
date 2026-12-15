@@ -2,7 +2,8 @@ import type {MoveId} from "./moves"
 import {SIXTEENTH} from "./pattern"
 import type {PassRead} from "./readPasses"
 
-// No move sits in the first sixteenth of a pass, so a write is safe only while the frame is still inside it
+// No move sits in the first sixteenth of a pass, so a write is safe only while the frame is still inside it. The 60
+// PPQN taken off (37.5 ms at 100 bpm) leaves the write that long to land before the first sixteenth ends.
 export const ON_TIME_PPQN = SIXTEENTH - 60
 
 export interface WorldState {
@@ -66,6 +67,7 @@ export interface PassRecord {
 
 const HISTORY_SIZE = 8
 
+/** The passes heard in Varied: a pass heard in Written is not recorded (push skips it) */
 export class PassHistory {
     #records: PassRecord[] = []
 
