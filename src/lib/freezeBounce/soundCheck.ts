@@ -1,0 +1,86 @@
+import { bestLag } from "@/lib/audit/lagEstimate";
+import type { LaidOutRecording } from "@/lib/audit/nodeTap";
+
+export type PassComparison =
+  | { kind: "measured"; offsetFrames: number; residualDb: number; firstDifferenceMs: number | null }
+  | { kind: "not-measured"; reason: string };
+
+const MAX_LAG_FRAMES = 256;
+const MIN_SCORE = 0.9;
+const MIN_FRAMES = 2048;
+const WINDOW_MS = 10;
+/** A window differs when its residual, against the whole reference's RMS, is above this. */
+const WINDOW_DIFFERENCE_DB = -60;
+const RESIDUAL_FLOOR_DB = -200;
+
+const toDb = (ratio: number): number => (ratio <= 0 ? RESIDUAL_FLOOR_DB : Math.max(RESIDUAL_FLOOR_DB, 20 * Math.log10(ratio)));
+
+export function anchorFrame(samples: Float32Array, floorDb = -60): number | null {
+  const floor = Math.pow(10, floorDb / 20);
+  for (let i = 0; i < samples.length; i++) if (Math.abs(samples[i]) > floor) return i;
+  return null;
+}
+
+const notMeasured = (reason: string): PassComparison => ({ kind: "not-measured", reason });
+
+const hasNaN = (samples: Float32Array): boolean => {
+  for (let i = 0; i < samples.length; i++) if (Number.isNaN(samples[i])) return true;
+  return false;
+};
+
+export function comparePasses(reference: LaidOutRecording, candidate: LaidOutRecording, sampleRate: number): PassComparison {
+  for (const [name, pass] of [["reference", reference], ["candidate", candidate]] as const) {
+    if (pass.missingQuanta > 0) return notMeasured(`${name} pass lost ${pass.missingQuanta} quanta`);
+    if (hasNaN(pass.samples)) return notMeasured(`${name} pass has undelivered samples`);
+  }
+  const refAnchor = anchorFrame(reference.samples);
+  if (refAnchor === null) return notMeasured("reference pass is silent");
+  const candAnchor = anchorFrame(candidate.samples);
+  if (candAnchor === null) return notMeasured("candidate pass is silent");
+  const length = Math.min(reference.samples.length - refAnchor, candidate.samples.length - candAnchor);
+  if (length < MIN_FRAMES) return notMeasured(`passes are too short after anchoring (${length} frames)`);
+  const ref = reference.samples.subarray(refAnchor, refAnchor + length);
+  const cand = candidate.samples.subarray(candAnchor, candAnchor + length);
+  const { lag, score } = bestLag(ref, cand, MAX_LAG_FRAMES);
+  if (score < MIN_SCORE) return notMeasured(`passes do not correlate (score ${score.toFixed(3)})`);
+
+  const from = Math.max(0, -lag);
+  const to = Math.min(length, length - lag);
+  let refEnergy = 0;
+  let diffEnergy = 0;
+  for (let i = from; i < to; i++) {
+    const r = ref[i];
+    const d = cand[i + lag] - r;
+    refEnergy += r * r;
+    diffEnergy += d * d;
+  }
+  const count = to - from;
+  const refRms = Math.sqrt(refEnergy / count);
+  const residualDb = toDb(Math.sqrt(diffEnergy / count) / refRms);
+
+  const windowFrames = Math.max(1, Math.round((sampleRate * WINDOW_MS) / 1000));
+  const threshold = refRms * Math.pow(10, WINDOW_DIFFERENCE_DB / 20);
+  let firstDifferenceMs: number | null = null;
+  for (let start = from; start < to; start += windowFrames) {
+    const end = Math.min(to, start + windowFrames);
+    let energy = 0;
+    for (let i = start; i < end; i++) {
+      const d = cand[i + lag] - ref[i];
+      energy += d * d;
+    }
+    if (Math.sqrt(energy / (end - start)) > threshold) {
+      firstDifferenceMs = ((start - from) / sampleRate) * 1000;
+      break;
+    }
+  }
+  return { kind: "measured", offsetFrames: candAnchor - refAnchor + lag, residualDb, firstDifferenceMs };
+}
+
+export function readComparison(
+  c: PassComparison,
+  control: PassComparison,
+  marginDb = 6
+): "same as live" | "differs" | "not measured" {
+  if (c.kind !== "measured" || control.kind !== "measured") return "not measured";
+  return c.residualDb <= control.residualDb + marginDb ? "same as live" : "differs";
+}
