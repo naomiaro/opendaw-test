@@ -58,7 +58,24 @@ one start it put early and one on time. The run, its findings and the reading re
 - `PresetDecoder.insertEffectChain` takes the chain's field: `audioEffectsFieldOf(project, unitBox)` in
   `src/lib/adapterUtils.ts`.
 
+## Freeze vs Bounce
+`freeze-bounce-demo.html` (`?rate=44100`; no `?rate` takes the device rate): `src/demos/export/freeze-bounce-demo.tsx` with
+`CommandStrip.tsx`, `SoundCheckTable.tsx`, `ChangesTable.tsx` and `FreezeBounceLanes.tsx`; helpers in
+`src/lib/freezeBounce/` (`project.ts` builds the two-synth project, `labels.ts` the unit labels and the bounce Tape
+label, `lanes.ts` / `readers.ts` read the lanes and the freeze flag through the adapter layer, `soundCheck.ts` /
+`stereoTap.ts` the live tap and its comparison, `pattern.ts` the notes). SDK rules and measured figures:
+`references/export.md`, Freeze vs Bounce. The demo's own measurements (sound check, CPU, each change, save and
+reopen): `debug/2026-12-15-freeze-vs-bounce/note.md`.
+- The page starts the new engine before it releases the old one: a fresh engine reads an absurd `cpuLoad` for about
+  a second otherwise (`debug/2026-12-15-dsp-load-clock-restart/note.md`).
+- Standing check `freeze-bounce-audit-debug-demo.html` (unlisted; `?rate=44100`): 12 rows, each one claim of
+  `AudioBounce.ts` / `AudioUnitFreeze.ts` read on the box graph or on offline renders, judges in
+  `src/lib/audit/freezeBounce.ts` (`freezeBounce.test.ts`). It does not measure Freeze's sound (a frozen unit's audio
+  exists only in the live engine; the demo's live tap does), the sidechain refusal, partial pre-rolls, `loop: true`,
+  other taps, audio-region sources or the "Bounce failed." path.
+
 ## Reference Files
+- Freeze vs Bounce demo: `src/demos/export/freeze-bounce-demo.tsx`, audit `src/demos/export/freeze-bounce-audit-debug-demo.tsx`
 - Export demo: `src/demos/export/export-demo.tsx`
 - Range export utility: `src/lib/rangeExport.ts`
 - Audio export: `src/lib/audioExport.ts`, hook `src/hooks/useAudioExport.ts`

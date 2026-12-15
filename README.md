@@ -59,6 +59,7 @@ needs no install: `.claude/skills/opendaw` links to it. Source: [`plugins/openda
 | **[WASM Engine](https://opendaw-test.pages.dev/wasm-engine-demo.html)** | A Vaporisateur synth loop playing through the WASM (Rust) audio engine — the only engine these demos run — with an opt-in DSP-load readout |
 | **[Modulators](https://opendaw-test.pages.dev/modulation-demo.html)** | The project-global modulation system: LFO, step-sequencer, random and macro modulators wobbling a synth's cutoff, volume and panning — with live scopes that keep moving while the transport is paused |
 | **[Audio Export](https://opendaw-test.pages.dev/export-demo.html)** | Export audio with range selection, metronome control, and offline rendering |
+| **[Freeze vs Bounce](https://opendaw-test.pages.dev/freeze-bounce-demo.html)** | Freeze (engine-only) and Bounce (a new Tape unit) side by side: sound check against the live unit, DSP load, and what each does when a tempo or a note changes |
 
 ## Documentation
 
@@ -214,7 +215,8 @@ src/
     │   ├── modulation-demo.tsx        # LFO / Steps / Random / Macro modulators with live scopes
     │   └── modulationContent.ts       # Synth loop + modulator/assignment builder
     └── export/                        # Export demos
-        └── export-demo.tsx            # Audio export with range selection
+        ├── export-demo.tsx            # Audio export with range selection
+        └── freeze-bounce-demo.tsx     # Freeze vs Bounce (helpers in src/lib/freezeBounce/)
 ```
 
 ## License

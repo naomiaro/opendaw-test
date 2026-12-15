@@ -222,6 +222,12 @@ const GROUPS: Group[] = [
         blurb:
           "Export audio with range selection and metronome control. Render metronome-only, clean stems, or stem + metronome mixes for any bar range using offline rendering.",
       },
+      {
+        href: "/freeze-bounce-demo.html",
+        title: "Freeze vs Bounce",
+        blurb:
+          "Two ways to turn a synth into audio: Freeze renders it inside the engine and leaves the project alone, Bounce writes a new Tape unit and mutes the source. Sound check, DSP load and what each does to a change.",
+      },
     ],
   },
   {
