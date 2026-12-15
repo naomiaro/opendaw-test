@@ -112,11 +112,34 @@ is raised, the ask is the manual's wording, and the audit's row would become a t
 ## Not covered
 
 - **No row exercises a non-empty Stereo Split** (an effect in the L or R layer); only its empty pass-through is checked.
-- The late-insert behaviour (an effect inserted into a composite cell after the project opened is heard) needs the live
-  engine and is not part of this offline page.
+- The late-insert behaviour is not part of the offline page; it has its own live page, below.
 
 ## Reading a later run
 
 Expect every row OK except the three `empty-frequency-split-*` rows, which read `differs` at 1–2 ulps (this note's
 candidate). A Frequency Split figure that grows past ~1e-6, any other row not OK, or an errored row is the finding. The
 expectations are the manuals' claims, not a register of a previous run, so there is nothing to accept.
+
+## Late insert into a composite cell, live (`fx-late-insert-debug-demo.html`)
+
+Claim: an effect inserted into an FX Composite cell after the project opened is heard. Rig: one Tape looping a 997 Hz
+sine at 0.25 on both channels (1 s source, 997 whole cycles), an FX Composite with one empty layer on the unit at
+load, the master Maximizer left in (0.25 is far under its threshold; the base reads -15.05 dB mean-square, exactly a
+0.25 sine, so it did not limit). Tap: an `AnalyserNode` on output 0 of the engine worklet (`engineTap`), mean square
+over a 1 s window after a 0.5 s settle, in the Playwright Chrome, a real click on Run, tab visible. The edits go through
+`project.editing.modify` while the transport plays.
+
+Prediction from the composite's own values (dry -inf dB, wet 0 dB, layer gains 0 dB, read off the adapter): level =
+|dry + wet * sum of layer gains|. Phase 1: layer 1 at -12 dB, 0.251 against 1, so -12.0 dB. Phase 2: layer 2 holds a
+Stereo Tool with invert-l and invert-r on at unity, summed with the attenuated layer 1: |0.251 - 1| = 0.749, so
+-2.51 dB against the base.
+
+| Page rate | Bypass (control) | Phase 1 (predicted -12.00) | Phase 2 (predicted -2.51) | Verdict |
+|---|---|---|---|---|
+| 48 000 Hz | +0.001 dB (restored +0.000) | -12.000 dB | -2.512 dB | heard |
+| 44 100 Hz | -0.003 dB (restored -0.005) | -12.001 dB | -2.512 dB | heard |
+
+Positive control: bypassing the empty composite leaves the level unchanged within 0.5 dB (pass-through); the phase-1
+drop is the instrument firing. SDK 0.1.4: a Stereo Tool inserted into a cell, and a new layer holding one, while
+playing are both heard, to within 0.01 dB of the arithmetic. The output device was not recorded (an engine-output tap,
+independent of it).
