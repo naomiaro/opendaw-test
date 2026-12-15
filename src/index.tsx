@@ -79,6 +79,12 @@ const GROUPS: Group[] = [
           "Multi-track mixer with professional audio effects, waveforms, volume faders, pan, and mute/solo. Reverb, Compressor, Delay, Lo-Fi Crusher, Stereo Width, and more.",
       },
       {
+        href: "/fx-containers-demo.html",
+        title: "FX Containers",
+        blurb:
+          "The five effect containers, one main use each: an FX Bundler with a macro, parallel compression in an FX Composite, a crushed mid band in a Frequency Split, width in a Mid/Side Split and per-channel delays in a Stereo Split.",
+      },
+      {
         href: "/mixer-groups-demo.html",
         title: "Mixer Groups",
         blurb:

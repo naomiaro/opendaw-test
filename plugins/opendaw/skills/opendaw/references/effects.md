@@ -7,7 +7,7 @@ Parameter adapters, unit values and automation: see automation.md. Transactions,
 adapters: see core.md. The groove list itself: see midi.md.
 
 Contents: Insert an effect · Walk, reorder, remove · Device parameters · Stock audio effects ·
-Convolver · Scriptable devices · Write a Werkstatt script · Modular · MIDI effects · Zeitgeist and grooves ·
+Convolver · Containers · Scriptable devices · Write a Werkstatt script · Modular · MIDI effects · Zeitgeist and grooves ·
 Live meters
 
 ## Insert an effect
@@ -194,6 +194,50 @@ function setImpulse(project: Project, convolver: EffectDeviceSchemaBox, uuid: UU
 - Confirm the IR actually loaded: `project.sampleManager.getOrCreate(uuid)` and read `loader.state`
   (`"error"` carries `state.reason`); a failed fetch plays dry while a UI shows the IR as loaded
   (see core.md for the SampleLoader subscribe rules).
+
+## Containers
+
+Five audio devices hold other effects: the FX Bundler (`EffectFactories.AudioFxBundler`), the FX Composite
+(`AudioEffectComposite`), Frequency Split (`FrequencySplit`), Mid/Side Split (`MidSideComposite`) and Stereo Split
+(`StereoComposite`). Each is inserted like any effect (`project.api.insertEffect(chainField, factory)`).
+
+- **The bundler** has one chain of its own, `bundlerBox.audioEffects`; insert into it as into a unit's chain. Its
+  adapter (`AudioFxBundlerDeviceBoxAdapter`) has `namedParameter.dry` / `.wet` and `macros`.
+- **The four composites** keep their layers or bands as `AudioEffectCompositeCellBox`es on the container's `entries`
+  field, each cell with its own chain, `cell.audioEffects`. Their adapters extend `AudioCompositeAdapter`
+  (`entries`, `entryLabelAt(i)`, `entriesFixed`, `namedParameter.dry` / `.wet`, `enabledField`). Stereo Split's two
+  cells and Mid/Side's two are fixed; the FX Composite factory makes none, and Frequency Split's makes four
+  (upstream: packages/studio/core/src/EffectFactories.ts at the 0.1.4 tag). The adapter collection does not see a cell
+  created in the same transaction (core.md); read those with `IndexedBox.collectIndexedBoxes(container.entries)`.
+- **Per cell**, `AudioEffectCompositeCellBoxAdapter.namedParameter` has `gain` (DefaultDecibel), `pan` (bipolar),
+  `mute` and `solo`; solo silences the cell's siblings that are not soloed (upstream:
+  packages/studio/adapters/src/devices/audio-effects/AudioEffectComposite/AudioEffectCompositeCellBoxAdapter.ts,
+  crates/engine/src/composite.rs at the 0.1.4 tag). A composite's output is `dry · input + wet · Σ cells`.
+- **No SDK call adds a cell or sets a band count.** `ProjectApi` has `wrapEffectsIntoComposite` and the
+  instrument-composite layer calls, nothing for an audio-effect cell (upstream:
+  packages/studio/core/src/project/ProjectApi.ts at the 0.1.4 tag). Create `AudioEffectCompositeCellBox` yourself,
+  `composite` pointing at the container's `entries`, `index` the next free one; a Frequency Split's band count is its
+  number of cells, 2..`FrequencySplitBoxAdapter.MAX_BANDS` (4), and `crossoverCount` is cells − 1. Deleting a cell
+  box deletes the devices on its chain (their host pointer is mandatory).
+- **Crossover order is a UI rule.** `crossover1..3` are independent fields (`adapter.crossover[i]`, unit value = the
+  position on a log 20 Hz–20 kHz axis); nothing keeps them ordered. Out of order, an empty split still sums to its
+  input (measured within 1e-6 on an offline render, row `crossover-out-of-order` of this repo's
+  `fx-containers-audit-debug-demo.html`). Keep them ordered with a gap in your UI if you draw them.
+  `adapter.spectrum` is the address of the split's input spectrum for `liveStreamReceiver.subscribeFloats`.
+- **An empty Frequency Split is transparent, not bit-identical**: its output differs from the input by one or two
+  float ulps (measured −150 / −144 dBFS on a 0.4 sweep), as any subtractive crossover in 32-bit float. An empty Stereo
+  Split, FX Composite or bundler is bit-identical; an empty Mid/Side within 3e-8 (measured in this repo's
+  `fx-containers-audit-debug-demo.html`, the `empty-*` rows).
+- **Macros.** `FxBundler.createMacro(bundlerBox)` makes a macro (`label`, `value` 0..1); `FxBundler.map(macro,
+  field)` makes an `FxBundlerMappingBox` whose `min` / `max` are OFFSETS in the target's normalized range, not
+  values: the engine plays `clamp(knobUnit + min + (max − min) · macro, 0, 1)` (upstream crate:
+  crates/engine/src/modulation.rs `BoundMapping`). Min above Max reverses the direction. Mapping a `BooleanField`
+  sets `max` to −1 when the field is on and +1 when off, so the switch flips at 50 % (upstream:
+  packages/studio/adapters/src/devices/fx-bundler/FxBundler.ts at the 0.1.4 tag). The effective value lives in the
+  engine only; a UI that shows it computes it from the same formula. Both the mapping's `macro` and `target`
+  pointers are mandatory, so deleting the macro or the mapped device deletes the mapping.
+- An effect inserted into a cell while the transport plays is heard (measured live: a level change within 0.01 dB of
+  the arithmetic, in this repo's `fx-late-insert-debug-demo.html`).
 
 ## Scriptable devices
 

@@ -12,6 +12,7 @@ import {
 } from "@opendaw/studio-adapters";
 import { DEVICE_BOX_TYPES, type DeviceId } from "@/lib/midiEffects/devices";
 import { AudioUnitType, IconSymbol } from "@opendaw/studio-enums";
+import type { Project } from "@opendaw/studio-core";
 
 export type Graph = BoxGraph<BoxIO.TypeMap>;
 
@@ -171,4 +172,36 @@ export function noteTracksFixture<K extends string>(keys: readonly K[], regionPp
     return out;
   });
   return { boxGraph, editing: new BoxEditing(boxGraph), collections };
+}
+
+export interface AudioEffectHostFixture {
+  readonly boxGraph: Graph;
+  readonly unit: AudioUnitBox;
+  readonly boxAdapters: BoxAdapters;
+  readonly editing: BoxEditing;
+  /** What `EffectFactories.X.create` and the container helpers take in place of a whole Project */
+  readonly project: Pick<Project, "boxGraph" | "boxAdapters" | "editing" | "parameterFieldAdapters" | "rootBoxAdapter">;
+}
+
+/**
+ * One audio unit with no instrument and no Maximizer, an audio effect chain to host devices on, and the adapter
+ * context `midiEffectFixture` builds (the parameter registry plus a `BoxAdapters`). `project` is the stand-in for the
+ * Project that effect factories, composite adapters and parameter lookups read.
+ */
+export function audioEffectHostFixture(): AudioEffectHostFixture {
+  const skeleton = ProjectSkeleton.empty({ createOutputMaximizer: false, createDefaultUser: false });
+  const { boxGraph } = skeleton;
+  const unit = transact(boxGraph, () => AudioUnitFactory.create(skeleton, AudioUnitType.Instrument, Option.None));
+  const parameterFieldAdapters = new ParameterFieldAdapters();
+  const context = { boxGraph, parameterFieldAdapters, isMainThread: false } as unknown as {
+    -readonly [K in keyof BoxAdaptersContext]: BoxAdaptersContext[K];
+  };
+  context.boxAdapters = new BoxAdapters(context as BoxAdaptersContext);
+  const editing = new BoxEditing(boxGraph);
+  // The stock effect factories read `rootBoxAdapter.groove` (a Crusher, Compressor, ... carries the project groove)
+  // (a stand-in with just that: the real RootBoxAdapter adapts every audio unit, and those need a capture)
+  const rootBoxAdapter = { groove: { box: globalShuffleOf(skeleton) } };
+  const project = { boxGraph, boxAdapters: context.boxAdapters, editing, parameterFieldAdapters, rootBoxAdapter } as unknown as
+    AudioEffectHostFixture["project"];
+  return { boxGraph, unit, boxAdapters: context.boxAdapters, editing, project };
 }

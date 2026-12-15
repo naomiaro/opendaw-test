@@ -102,6 +102,7 @@ export default defineConfig(() => ({
             input: {
                 main: resolve(__dirname, "index.html"),
                 effects: resolve(__dirname, "effects-demo.html"),
+                fxContainers: resolve(__dirname, "fx-containers-demo.html"),
                 trackEditing: resolve(__dirname, "track-editing-demo.html"),
                 recordingApi: resolve(__dirname, "recording-api-react-demo.html"),
                 drumScheduling: resolve(__dirname, "drum-scheduling-demo.html"),
@@ -170,6 +171,9 @@ export default defineConfig(() => ({
                 streamSourceChannelsDebug: resolve(__dirname, "stream-source-channels-debug-demo.html"),
                 automationSuspendedAfterStopDebug: resolve(__dirname, "automation-suspended-after-stop-debug-demo.html"),
                 nanoPlayModesDebug: resolve(__dirname, "nano-play-modes-debug-demo.html"),
+                fxContainersAuditDebug: resolve(__dirname, "fx-containers-audit-debug-demo.html"),
+                fxLateInsertDebug: resolve(__dirname, "fx-late-insert-debug-demo.html"),
+                masterMaximizerOversDebug: resolve(__dirname, "master-maximizer-overs-debug-demo.html"),
                 stretchPlacementDebug: resolve(__dirname, "stretch-placement-debug-demo.html"),
                 fadeInCutRegionDebug: resolve(__dirname, "fade-in-cut-region-debug-demo.html"),
                 skillTemplatesDebug: resolve(__dirname, "skill-templates-debug-demo.html"),

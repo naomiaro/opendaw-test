@@ -348,6 +348,13 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   single burst's centre wanders by up to 18 ms. An unprocessed Signalsmith row late by whole render quanta is the per-region
   delay the SDK once had, back; the two unprocessed Signalsmith rows are the only guard against a delay of one or two quanta. Rows and readers `src/lib/audit/stretchPlacement.ts`, note
   `debug/2026-11-23-stretch-grid-placement/note.md`.
+- After SDK upgrades, also run the FX containers audit: `fx-containers-audit-debug-demo.html` then `?rate=44100` — a real
+  click on Run audit, deterministic, no hardware, about three seconds. Each row is one claim of the five audio container
+  manuals (FX Bundler, FX Composite, Frequency Split, Mid/Side, Stereo Split), rendered offline against the bare unit.
+  Expect every row OK (`as-claimed`; `differs` for `control-differs`; `reported` for `crossover-out-of-order`) except the
+  rows the note lists as findings: the three `empty-frequency-split-*` rows read `differs` by 1–2 float ulps (−150 / −144
+  dBFS) where the manual says bit-identical. A figure past that, any other row not OK or an errored row is the finding.
+  Rows and judges `src/lib/audit/fxContainers.ts`, note `debug/2026-12-15-fx-containers/note.md`.
 - After SDK upgrades, also re-run the standing combined MIDI + audio sweep:
   `midi-audio-combined-audit-debug-demo.html?scenario=all&bpm=120` — Chrome, a real click on
   Run, the IAC Driver online, the laptop's built-in microphone and speakers (an interface is

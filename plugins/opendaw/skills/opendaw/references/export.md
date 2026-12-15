@@ -133,6 +133,11 @@ To create projects without it: `StudioPreferences.settings.engine["auto-create-o
 (`@opendaw/studio-core`) before `Project.new`. That preference persists in `localStorage["preferences"]` for the
 origin. (upstream: packages/studio/core/src/project/Project.ts, packages/studio/adapters/src/project/ProjectSkeleton.ts)
 A stock Maximizer inserted by your code has look-ahead ON by default (adds latency; the Compressor's is off).
+The master's look-ahead-off mode is not a brick wall: the gain is eased in over about 5 ms and nothing clamps, so an
+onset passes nearly whole (a +6 dBFS sine burst read +6.00 dBFS for its first 4.8 ms, live and offline alike) while a
+sustained signal is held at −0.001 dBFS. With look-ahead on, the output is delayed 5 ms and clamped to ±1. Read output
+peaks against that. (upstream crate: crates/stock-devices/device-maximizer/src/lib.rs; measured in this repo's
+`master-maximizer-overs-debug-demo.html`)
 
 ## Export configuration
 
