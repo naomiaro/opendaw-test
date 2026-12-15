@@ -110,3 +110,28 @@ checked.
   the adapter may write), or if upstream adds per-lane manual-control state.
 - **Last checked:** 2026-11-10, SDK 0.0.184, source read at the `@opendaw/studio-sdk@0.0.184` tag (the suspension
   during playback unchanged; `automation-suspended-after-stop-debug-demo.html`'s positive control still fires).
+
+## Master output level
+
+### The master Maximizer as created is not a brick wall: onsets pass over 0 dBFS for about 5 ms
+
+- **Behaviour (SDK 0.1.4):** `Project.new` puts a Maximizer on the output unit with its look-ahead OFF
+  (`packages/studio/adapters/src/project/ProjectSkeleton.ts:68-74`, off since the Maximizer replaced the master
+  compressor). In that mode the crate applies the gain to the current sample with no delay and no clamp
+  (`crates/stock-devices/device-maximizer/src/lib.rs:4-5`, `231-241`), and the reduction is eased in over about
+  5 ms by three moving averages, so a peak that rises faster passes nearly whole. A sustained signal is held at
+  −0.001 dBFS. With look-ahead on, the signal is delayed 5 ms and clamped to ±1, and no sample exceeds −0.001 dBFS.
+- **Symptom:** the engine's main output (and an offline render that keeps the Maximizer) reads sample peaks over
+  0 dBFS at onsets: a +6 dBFS sine burst comes out at +6.00 dBFS for its first 4.79 ms; the FX containers demo's
+  Frequency Split tab reads +4.5 to +5.0 dBFS.
+- **Where it bites here:** any page that reads the output's peaks with the master Maximizer in place and expects a
+  ceiling; a hot recipe (crushed or delayed material) clips in the browser's output.
+- **Workaround:** a level-true read removes the Maximizer (`removeMasterMaximizer`, as root CLAUDE.md says); a page
+  that wants a ceiling switches look-ahead on (`DeviceFields.typed(box, "lookahead", BooleanField).setValue(true)`,
+  5 ms of latency) or keeps its levels down. The FX containers demo keeps its levels as they are.
+- **Evidence:** `master-maximizer-overs-debug-demo.html` (offline and live, both page rates, controls with the
+  Maximizer removed reading the source level exactly), note `debug/2026-12-15-master-maximizer-overs/note.md`.
+- **Decision not to file (2026-12-15):** the crate's own header says the look-ahead-off mode applies the gain
+  directly and that only look-ahead clamps; the master's mode is set explicitly in `ProjectSkeleton`, a choice of
+  zero latency on the master over a hard ceiling. Reopen if upstream documents the master as a 0 dBFS ceiling, or
+  if a release changes the default and the page reads FIXED.

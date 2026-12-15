@@ -173,6 +173,9 @@ Maximizer stays in, as on the page. Values in dB of the engine output.
   Split read identical on A/B (−10.51 vs −10.50 dB) and its bundler mix mapping moved nothing; the recipes set crush
   0.5 / 8 bits (bundler) and 0.6 / 6 bits (Mid band). Otherside is close to mono (Side about 35 dB under Mid at 10 s),
   so a Side change was hardly measurable; Mid/Side uses PianoSynth30 (a wide source) with Side at +3 dB.
-- **Observed, unexplained, under investigation:** the tap (output 0 of the engine worklet, after the master
+- **Overs past the master Maximizer, explained:** the tap (output 0 of the engine worklet, after the master
   Maximizer) read sample peaks above 0 dBFS on the Frequency Split (+1.5 to +2.0 dBFS) and on the Stereo Split
-  (+0.45 dBFS), with the master Maximizer in place. No cause is established.
+  (+0.45 dBFS). Not a defect: the master Maximizer the SDK creates has look-ahead off, a mode that eases its gain in
+  over about 5 ms and does not clamp, so onsets pass over 0 dBFS (switching its look-ahead on in the demo took the
+  Frequency Split from +4.5 to −0.001 dBFS). Measured and explained in
+  `debug/2026-12-15-master-maximizer-overs/note.md`; the demo keeps its levels.
