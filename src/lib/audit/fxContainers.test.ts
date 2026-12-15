@@ -9,7 +9,7 @@ import {
 import type { Project } from "@opendaw/studio-core";
 import { audioEffectHostFixture as bareHostFixture, transact } from "@/lib/testing/boxGraphFixtures";
 import { boolField, floatField, intField } from "@/lib/deviceFields";
-import { FX_ROWS, STEREO_TOOL_VOLUME, maxAbsDiff, resolveRows, rmsDb, sampleExact } from "./fxContainers";
+import { FX_ROWS, STEREO_TOOL_VOLUME, maximizerLookAheadFrames, maxAbsDiff, resolveRows, rmsDb, sampleExact } from "./fxContainers";
 
 // The package index reaches for AudioWorkletNode, which Node does not have: the module under test gets the factories
 // from their own file instead (vi.mock is hoisted above the imports)
@@ -318,12 +318,17 @@ describe("every build runs on a box graph and leaves the row's devices", () => {
     }
   });
 
-  it("mid-side-latency-aligned: a look-ahead Maximizer in Mid, Side empty", () => {
-    const { tree, boxes } = built("mid-side-latency-aligned", 0);
-    expect(tree).toEqual([{ MidSideCompositeBox: [["MaximizerDeviceBox"], []] }]);
-    const maximizer = boxes.find(box => box.name === "MaximizerDeviceBox")!;
-    expect(boolField(maximizer, "lookahead").getValue()).toBe(true);
-    expect(floatField(maximizer, "threshold").getValue()).toBe(0);
+  it("mid-side-latency-aligned: a look-ahead Maximizer in Mid, Side empty; the same Maximizer direct beside it", () => {
+    expect(rowOf("mid-side-latency-aligned").renders).toHaveLength(2);
+    const split = built("mid-side-latency-aligned", 0);
+    expect(split.tree).toEqual([{ MidSideCompositeBox: [["MaximizerDeviceBox"], []] }]);
+    const direct = built("mid-side-latency-aligned", 1);
+    expect(direct.tree).toEqual(["MaximizerDeviceBox"]);
+    for (const { boxes } of [split, direct]) {
+      const maximizer = boxes.find(box => box.name === "MaximizerDeviceBox")!;
+      expect(boolField(maximizer, "lookahead").getValue()).toBe(true);
+      expect(floatField(maximizer, "threshold").getValue()).toBe(0);
+    }
   });
 
   it("crossover-out-of-order: three bands, the second crossover below the first", () => {
@@ -416,17 +421,40 @@ describe("the judges", () => {
     expect(judge("solo-across-layers", reference, [scaled(reference, 1.5)]).status).toBe("differs");
   });
 
-  it("mid-side-latency-aligned: a delayed copy is aligned, a comb is not", () => {
+  it("mid-side-latency-aligned: aligned on the direct Maximizer's lag, processed, no comb", () => {
     const reference = probe();
-    const lag = 240;
-    const verdict = judge("mid-side-latency-aligned", reference, [delayed(reference, lag)]);
+    const lag = maximizerLookAheadFrames(RATE);
+    expect(lag).toBe(240);
+    // the Maximizer's -0.001 dB headroom: every processed render differs a little from the input
+    const processed = (frames: number) => delayed(scaled(reference, 0.999885), frames);
+    const verdict = judge("mid-side-latency-aligned", reference, [processed(lag), processed(lag)]);
     expect(verdict.status).toBe("as-claimed");
     expect(verdict.values.lag).toBe(lag);
+    expect(judge("mid-side-latency-aligned", reference, [processed(0), processed(0)]).status,
+      "the offline path took the output latency off").toBe("as-claimed");
+    expect(judge("mid-side-latency-aligned", reference, [reference, reference]).status, "no Maximizer ran").toBe("differs");
+    expect(judge("mid-side-latency-aligned", reference, [delayed(reference, lag), processed(lag)]).status,
+      "the Mid/Side output is the untouched input").toBe("differs");
+    expect(judge("mid-side-latency-aligned", reference, [processed(120), processed(lag)]).status, "another lag").toBe("differs");
+    expect(judge("mid-side-latency-aligned", reference, [processed(100), processed(100)]).status, "not the look-ahead").toBe("differs");
     // Mid delayed, Side not: what an uncompensated look-ahead in Mid gives
     const [left, right] = reference;
     const mid = delayed([left.map((l, n) => (l + right[n]) / 2)], lag)[0];
     const comb = [mid.map((m, n) => m + (left[n] - right[n]) / 2), mid.map((m, n) => m - (left[n] - right[n]) / 2)];
-    expect(judge("mid-side-latency-aligned", reference, [comb]).status).toBe("differs");
+    expect(judge("mid-side-latency-aligned", reference, [comb, processed(lag)]).status).toBe("differs");
+  });
+
+  it("a silent reference is no pass-through", () => {
+    const silent = probe().map(channel => new Float32Array(channel.length));
+    for (const id of ["empty-stereo-split", "empty-fx-composite", "empty-bundler", "bundler-equals-chain",
+      "solo-across-layers", "empty-mid-side", "empty-frequency-split-3", "composite-dry-wet"]) {
+      const verdict = judge(id, silent, [silent.map(channel => channel.slice())]);
+      expect(verdict, id).toMatchObject({ status: "differs", figure: "reference silent" });
+    }
+    const quiet = scaled(probe(), 0.005); // the sine at about -55 dBFS
+    expect(judge("empty-stereo-split", quiet, [quiet]).figure).toBe("reference silent");
+    expect(judge("empty-stereo-split", probe(), [probe()]).status, "the probe itself sounds").toBe("as-claimed");
+    expect(() => judge("control-differs", silent, [silent]), "the control refuses to judge").toThrow(/silent/);
   });
 
   it("crossover-out-of-order: reports what came out", () => {

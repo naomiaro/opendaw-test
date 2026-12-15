@@ -154,8 +154,23 @@ function levelChangeDb(reference: Float32Array[], render: Float32Array[], rate: 
 // ---------------------------------------------------------------------------------------------------------------
 // Judges
 
+/** A reference quieter than this (its loudest channel, steady window) cannot show a pass-through: a silent unit
+ *  renders zeros with and without the device, which would read bit-identical */
+export const SILENT_REFERENCE_DB = -40;
+
+/** The `differs` verdict for a silent reference, or null when the reference sounds */
+function silentReference(reference: Float32Array[], rate: number): FxVerdict | null {
+  const [from, to] = steadyWindow(reference[0].length, rate);
+  const loudest = Math.max(...reference.map(channel => rmsDb(channel, from, to)));
+  return loudest < SILENT_REFERENCE_DB
+    ? { status: "differs", figure: "reference silent", values: { referenceDb: finiteOrNull(loudest) } }
+    : null;
+}
+
 /** A pass-through: as claimed only when sample-exact */
-function judgeExact(reference: Float32Array[], renders: readonly Float32Array[][]): FxVerdict {
+function judgeExact(reference: Float32Array[], renders: readonly Float32Array[][], rate: number): FxVerdict {
+  const silent = silentReference(reference, rate);
+  if (silent !== null) return silent;
   const read = sampleExact(reference, renders[0]);
   return {
     status: read.equal ? "as-claimed" : "differs",
@@ -169,7 +184,9 @@ function judgeExact(reference: Float32Array[], renders: readonly Float32Array[][
  *  the out-of-order crossover report's "sum-equals-input" and "silence") */
 export const TRANSPARENT_ABS = 1e-6;
 
-function judgeTransparent(reference: Float32Array[], renders: readonly Float32Array[][]): FxVerdict {
+function judgeTransparent(reference: Float32Array[], renders: readonly Float32Array[][], rate: number): FxVerdict {
+  const silent = silentReference(reference, rate);
+  if (silent !== null) return silent;
   const maxAbs = maxAbsDiff(reference, renders[0]);
   return {
     status: maxAbs <= TRANSPARENT_ABS ? "as-claimed" : "differs",
@@ -259,7 +276,9 @@ function judgeMacroSwitch(_reference: Float32Array[], renders: readonly Float32A
 const DRY_WET = { dry: -6, wet: 0, layers: [-6, -12] } as const;
 export const DRY_WET_TOLERANCE_ABS = 1e-5;
 
-function judgeDryWet(reference: Float32Array[], renders: readonly Float32Array[][]): FxVerdict {
+function judgeDryWet(reference: Float32Array[], renders: readonly Float32Array[][], rate: number): FxVerdict {
+  const silent = silentReference(reference, rate);
+  if (silent !== null) return silent;
   // FC §8: dry · input + wet · Σ layers, every layer an empty chain at its own gain
   const gain = gainOf(DRY_WET.dry) + gainOf(DRY_WET.wet) * DRY_WET.layers.reduce((sum, db) => sum + gainOf(db), 0);
   const render = renders[0];
@@ -286,15 +305,17 @@ export const ALIGNED_RESIDUAL_DB = -60;
 /** The lag search: around one impulse, up to this far either way (the Maximizer looks 5 ms ahead) */
 const LAG_SEARCH_SECONDS = 0.01;
 const LAG_WINDOW_SECONDS = 0.03;
+/** The Maximizer's look-ahead: `ceil(0.005 · rate)` frames (crates/stock-devices/device-maximizer/src/lib.rs,
+ *  `LOOK_AHEAD_SECONDS` and `look_ahead_frames` in `init`) */
+export const maximizerLookAheadFrames = (rate: number): int => Math.ceil(0.005 * rate);
 
-function judgeAligned(reference: Float32Array[], renders: readonly Float32Array[][], rate: number): FxVerdict {
-  const render = renders[0];
-  assertSameShape(reference, render);
-  if (render.some(channel => channel.some(value => !Number.isFinite(value)))) {
-    return { status: "differs", figure: "non-finite output", values: { lag: null, score: null, residualDb: null } };
-  }
-  // the probe's impulses are on the right; take the one nearest the middle, away from the start's ramps
-  const right = reference[1];
+interface Alignment { lag: number; score: number; residualDb: number }
+
+/** Where `render` best matches `input` (by `bestLag` on the impulse nearest the middle of the input's right
+ *  channel), and how far below the input the rest is once delayed by that lag (both channels, steady window) */
+function alignment(input: Float32Array[], render: Float32Array[], rate: number): Alignment {
+  assertSameShape(input, render);
+  const right = input[1];
   const quarter = Math.floor(right.length / 4);
   let impulse = -1;
   for (let frame = quarter; frame < right.length - quarter; frame++) {
@@ -309,18 +330,55 @@ function judgeAligned(reference: Float32Array[], renders: readonly Float32Array[
   let residual = 0;
   let signal = 0;
   for (let frame = Math.max(start, start + lag); frame < Math.min(end, end + lag); frame++) {
-    reference.forEach((channel, index) => {
-      const input = channel[frame - lag];
-      residual += (render[index][frame] - input) ** 2;
-      signal += input * input;
+    input.forEach((channel, index) => {
+      const value = channel[frame - lag];
+      residual += (render[index][frame] - value) ** 2;
+      signal += value * value;
     });
   }
-  const residualDb = 10 * Math.log10(residual / signal);
-  return {
-    status: residualDb <= ALIGNED_RESIDUAL_DB ? "as-claimed" : "differs",
-    figure: `lag ${lag} frames (${fixed((lag / rate) * 1000)} ms, score ${fixed(score, 3)}), residual ${fixed(residualDb, 1)} dB`,
-    values: { lag, score, residualDb: finiteOrNull(residualDb) },
+  return { lag, score, residualDb: 10 * Math.log10(residual / signal) };
+}
+
+/**
+ * renders[0] holds the Maximizer in Mid, renders[1] the same Maximizer directly on the unit: the direct render
+ * measures the lag the Maximizer gives on this render path (its look-ahead, or 0 if the offline path takes the
+ * output latency off). As claimed when the direct lag is one of those two, the Mid/Side render lands on the same lag,
+ * both renders were processed (a finite residual: the Maximizer's −0.001 dB headroom always leaves one, so an
+ * unprocessed copy of the input reads −∞) and the Mid/Side residual is at most `ALIGNED_RESIDUAL_DB` (no comb).
+ */
+function judgeAligned(reference: Float32Array[], renders: readonly Float32Array[][], rate: number): FxVerdict {
+  const nonFinite = renders.some(render => render.some(channel => channel.some(value => !Number.isFinite(value))));
+  if (nonFinite) {
+    return { status: "differs", figure: "non-finite output", values: { lag: null, directLag: null, residualDb: null, directResidualDb: null } };
+  }
+  const split = alignment(reference, renders[0], rate);
+  const direct = alignment(reference, renders[1], rate);
+  const lookAhead = maximizerLookAheadFrames(rate);
+  const values = {
+    lag: split.lag, score: split.score, residualDb: finiteOrNull(split.residualDb),
+    directLag: direct.lag, directResidualDb: finiteOrNull(direct.residualDb), lookAhead,
   };
+  const ms = (frames: number): string => fixed((frames / rate) * 1000);
+  const problems: string[] = [];
+  if (direct.lag !== lookAhead && direct.lag !== 0) problems.push(`the direct Maximizer lags ${direct.lag}, not ${lookAhead} or 0`);
+  if (!Number.isFinite(direct.residualDb)) problems.push("the direct Maximizer left the input untouched");
+  if (!Number.isFinite(split.residualDb)) problems.push("the Mid/Side render is the untouched input");
+  if (split.lag !== direct.lag) problems.push(`Mid/Side lag ${split.lag} ≠ direct ${direct.lag}`);
+  if (!(split.residualDb <= ALIGNED_RESIDUAL_DB)) problems.push(`residual ${fixed(split.residualDb, 1)} dB`);
+  const figure = `lag ${split.lag} frames (${ms(split.lag)} ms, score ${fixed(split.score, 3)}), direct ${direct.lag}, `
+    + `look-ahead ${lookAhead}; residual ${fixed(split.residualDb, 1)} dB`;
+  return {
+    status: problems.length === 0 ? "as-claimed" : "differs",
+    figure: problems.length === 0 ? figure : `${problems.join("; ")} — ${figure}`,
+    values,
+  };
+}
+
+/** The positive control: the pass-through rule, but a silent reference is an instrument failure (it would read
+ *  `differs`, the control's expected status, without anything having been seen), so it throws */
+function judgeControl(reference: Float32Array[], renders: readonly Float32Array[][], rate: number): FxVerdict {
+  if (silentReference(reference, rate) !== null) throw new Error("the control's reference is silent: the instrument sees nothing");
+  return judgeExact(reference, renders, rate);
 }
 
 /** No claim: what came out of a split whose second crossover sits below its first */
@@ -437,6 +495,15 @@ const soloBuild = (soloedOverEmpty: boolean): FxBuild => (project, unit) => {
     if (soloedOverEmpty) cells[0].namedParameter.solo.setValue(true);
   });
 };
+
+function addLookAheadMaximizer(project: Project, field: Field<EffectPointerType>): void {
+  project.editing.modify(() => {
+    const maximizer = insertEffectAt(project, field, Maximizer);
+    // both the schema's defaults (crates/stock-devices/device-maximizer/schema.json), written so the row says so
+    boolField(maximizer, "lookahead").setValue(true);
+    floatField(maximizer, "threshold").setValue(0);
+  });
+}
 
 const single = (build: FxBuild): readonly FxRender[] => [{ label: "with the build", build }];
 
@@ -587,21 +654,24 @@ export const FX_ROWS: readonly FxRow[] = [
     id: "mid-side-latency-aligned",
     label: "Look-ahead in Mid only",
     claim: "When an effect in one layer delays its signal, the other layer is delayed to match (Mid/Side Split §7.4); "
-      + "a look-ahead Maximizer (5 ms, threshold 0 dB) in Mid, Side empty: the output is the input delayed, residual "
-      + "≤ −60 dB",
+      + "a look-ahead Maximizer (5 ms, threshold 0 dB) in Mid, Side empty: the output is the input delayed by the "
+      + "lag the same Maximizer gives directly on the unit, residual ≤ −60 dB and not zero",
     source: "probe",
     expected: "as-claimed",
     reference: null,
-    renders: single((project, unit) => {
-      const box = asInstanceOf(insert(project, unitChain(project, unit), MidSideComposite), MidSideCompositeBox);
-      const mid = chainOf(cellsOf(project, box)[0]);
-      project.editing.modify(() => {
-        const maximizer = insertEffectAt(project, mid, Maximizer);
-        // both the schema's defaults (crates/stock-devices/device-maximizer/schema.json), written so the row says so
-        boolField(maximizer, "lookahead").setValue(true);
-        floatField(maximizer, "threshold").setValue(0);
-      });
-    }),
+    renders: [
+      {
+        label: "Maximizer in Mid",
+        build: (project, unit) => {
+          const box = asInstanceOf(insert(project, unitChain(project, unit), MidSideComposite), MidSideCompositeBox);
+          addLookAheadMaximizer(project, chainOf(cellsOf(project, box)[0]));
+        },
+      },
+      {
+        label: "the same Maximizer directly on the unit",
+        build: (project, unit) => addLookAheadMaximizer(project, unitChain(project, unit)),
+      },
+    ],
     judge: judgeAligned,
   },
   {
@@ -639,7 +709,7 @@ export const FX_ROWS: readonly FxRow[] = [
         floatField(crusher, "mix").setValue(1);
       });
     }),
-    judge: judgeExact,
+    judge: judgeControl,
   },
 ];
 
