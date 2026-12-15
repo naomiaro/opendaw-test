@@ -60,10 +60,14 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   the Crusher's defaults (crush 0, 16 bits) are clean, so a recipe that leaves them changes nothing; Otherside is
   close to mono (Side about 35 dB under Mid), so Mid/Side uses PianoSynth30. A mono `AnalyserNode` cannot see a
   Side change: measure Mid/Side and Stereo Split with a channel splitter (M = (L+R)/2, S = (L−R)/2).
-- The engine output's sample peak reads above 0 dBFS on the Frequency Split (+4.5 to +5.0 dBFS) and Stereo Split
-  (+0.45 dBFS, not re-measured) tabs with the master Maximizer in place: the master Maximizer as created has look-ahead off, which does not clamp and lets onsets
-  through for about 5 ms (`debug/2026-12-15-master-maximizer-overs/note.md`, skill `references/export.md`). Not a
-  defect; the recipes keep their levels. A tab that needs a ceiling switches the master's look-ahead on.
+- Each section's unit carries a headroom trim (`HEADROOM_DB` in `src/lib/fxContainerRecipes.ts`, the unit's `volume`
+  in dB: Frequency Split −10, Mid/Side −5, Stereo Split −9, the Bundler and Composite 0) so the engine output's sample
+  peak stays under −1 dBFS on every tab with the container on and bypassed. The master Maximizer as created has
+  look-ahead off, which does not clamp and lets onsets through for about 5 ms
+  (`debug/2026-12-15-master-maximizer-overs/note.md`, skill `references/export.md`); the demo keeps it as created and
+  trims the unit instead. The Maximizer is not linear, so a trim lowers the peak by less than its size: re-measure
+  every tab at the engine output over a full loop after changing one (figures in
+  `debug/2026-12-15-fx-containers/note.md`).
 - What the SDK lacks for these (no call adds a composite cell or sets a band count, crossover order is not
   enforced, the macro's effective value is engine-side) and the manuals' claims measured offline:
   `debug/2026-12-15-fx-containers/note.md`. Two unlisted pages: `fx-containers-audit-debug-demo.html` (the standing

@@ -10,7 +10,7 @@ import {
 import { EffectFactories } from "../../node_modules/@opendaw/studio-core/dist/EffectFactories.js";
 import { audioEffectHostFixture, transact } from "@/lib/testing/boxGraphFixtures";
 import {
-  ADD_EFFECT_MENU, buildRecipe, CRUSHER_BUNDLER, CRUSHER_MID_BAND, SECTIONS, SIDE_GAIN_DB, type SectionId,
+  ADD_EFFECT_MENU, buildRecipe, CRUSHER_BUNDLER, CRUSHER_MID_BAND, HEADROOM_DB, SECTIONS, SIDE_GAIN_DB, type SectionId,
 } from "@/lib/fxContainerRecipes";
 import { mappingRangeInUnits } from "@/lib/fxBundlerMacros";
 
@@ -56,6 +56,18 @@ describe("tuned values", () => {
       expect(crusher.bits).toBeLessThan(16);
     }
     expect(SIDE_GAIN_DB).toBeGreaterThan(0);
+  });
+});
+
+describe("headroom", () => {
+  it.each([
+    ["bundler", 0], ["composite", 0], ["frequency-split", -10], ["mid-side", -5], ["stereo-split", -9],
+  ] as const)("%s unit volume is %s dB", (id, db) => {
+    const fx = audioEffectHostFixture();
+    expect(fx.unit.volume.getValue()).toBe(0);
+    expect(HEADROOM_DB[id]).toBe(db);
+    transact(fx.boxGraph, () => buildRecipe(fx.project, id, fx.unit as AudioUnitBox));
+    expect(fx.unit.volume.getValue()).toBe(db);
   });
 });
 

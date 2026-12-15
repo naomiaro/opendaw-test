@@ -48,6 +48,15 @@ export const CRUSHER_MID_BAND = { crush: 0.6, bits: 6 } as const;
 /** The Side layer's gain: above 0 dB the image is wider than the source; 0 dB with the low cut alone is near-inaudible */
 export const SIDE_GAIN_DB = 3;
 
+/**
+ * The unit's volume per section, in dB (a unit's `volume` field is dB, 0 = unity). The master Maximizer has look-ahead
+ * off, so onsets pass at the level that reaches it: the trim keeps the engine output's sample peak under -1 dBFS with the
+ * container on and bypassed. Measured at the engine output over a full loop; the sections already under -1 stay at 0.
+ */
+export const HEADROOM_DB: Readonly<Record<SectionId, number>> = {
+  bundler: 0, composite: 0, "frequency-split": -10, "mid-side": -5, "stereo-split": -9,
+};
+
 export const ADD_EFFECT_MENU = ["Compressor", "Delay", "Reverb", "Crusher", "Fold", "Revamp", "StereoTool"] as const;
 
 type RecipeProject = Pick<Project, "boxGraph" | "editing" | "boxAdapters" | "parameterFieldAdapters" | "rootBoxAdapter">;
@@ -100,6 +109,7 @@ export function buildRecipe(project: RecipeProject, id: SectionId, unit: AudioUn
   // the unit adapter's audioEffectsField is this field; reaching it through the adapter needs a unit with a capture,
   // which the Node fixture does not have
   const chain = unit.audioEffects;
+  unit.volume.setValue(HEADROOM_DB[id]);
   switch (id) {
     case "bundler":
       return { container: buildBundler(project, chain) };

@@ -177,9 +177,20 @@ Maximizer stays in, as on the page. Values in dB of the engine output.
   Split read identical on A/B (−10.51 vs −10.50 dB) and its bundler mix mapping moved nothing; the recipes set crush
   0.5 / 8 bits (bundler) and 0.6 / 6 bits (Mid band). Otherside is close to mono (Side about 35 dB under Mid at 10 s),
   so a Side change was hardly measurable; Mid/Side uses PianoSynth30 (a wide source) with Side at +3 dB.
-- **Overs past the master Maximizer, explained:** the tap (output 0 of the engine worklet, after the master
-  Maximizer) read sample peaks above 0 dBFS on the Frequency Split (+4.5 to +5.0 dBFS, re-measured in
-  `debug/2026-12-15-master-maximizer-overs/note.md`) and on the Stereo Split (+0.45 dBFS, not re-measured). Not a defect: the master Maximizer the SDK creates has look-ahead off, a mode that eases its gain in
-  over about 5 ms and does not clamp, so onsets pass over 0 dBFS (switching its look-ahead on in the demo took the
-  Frequency Split from +4.5 to −0.001 dBFS). Measured and explained in
-  `debug/2026-12-15-master-maximizer-overs/note.md`; the demo keeps its levels.
+- **Overs past the master Maximizer, trimmed per section:** the tap (output 0 of the engine worklet, after the master
+  Maximizer) read sample peaks above 0 dBFS. The master Maximizer the SDK creates has look-ahead off, a mode that eases
+  its gain in over about 5 ms and does not clamp, so onsets pass (explained in
+  `debug/2026-12-15-master-maximizer-overs/note.md`). The demo keeps the Maximizer as created and lowers each section's
+  unit volume instead (`HEADROOM_DB`). Sample peak in dBFS, worst channel, over a 32 s window (one full loop), the
+  container on / bypassed, 44.1 kHz page:
+
+  | section | before (on / bypassed) | trim | after (on / bypassed) |
+  |---|---|---|---|
+  | FX Bundler | −8.6 to −9.6 / −5.9 | 0 | −8.6 / −5.9 |
+  | FX Composite | −3.4 / −5.7 | 0 | −3.4 / −5.7 |
+  | Frequency Split | +5.0 / 0 | −10 dB | −4.1 / −10.0 |
+  | Mid/Side Split | +2.2 / 0 | −5 dB | −2.5 / −5.0 |
+  | Stereo Split | +2.2 / 0 | −9 dB | −4.6 / −9.0 |
+
+  The Maximizer is not linear: a −4 dB trim on the Stereo Split left +0.25 dBFS, −7 on the Frequency Split left −0.8
+  to −1.9 across runs, so the trims carry margin.
