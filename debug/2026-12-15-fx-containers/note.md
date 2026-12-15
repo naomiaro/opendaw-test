@@ -143,3 +143,36 @@ Positive control: bypassing the empty composite leaves the level unchanged withi
 drop is the instrument firing. SDK 0.1.4: a Stereo Tool inserted into a cell, and a new layer holding one, while
 playing are both heard, to within 0.01 dB of the arithmetic. The output device was not recorded (an engine-output tap,
 independent of it).
+
+## The demo page, measured live (`fx-containers-demo.html`)
+
+2026-12-15, Playwright's Chrome, context at 48 kHz (the device rate was not read). Tap: an `AnalyserNode` (fftSize
+16384) teed from output 0 of the engine worklet as it connects to the destination (an init script patching
+`AudioNode.prototype.connect` before load), plus a channel splitter into two analysers for Mid = (L+R)/2 and
+Side = (L−R)/2. Each figure: mean square over 1.5 s of repeated reads after a seek and a 0.4 s settle; A/B rows read
+the same position twice (container on, then bypassed). The transport started with a real click on Play; the master
+Maximizer stays in, as on the page. Values in dB of the engine output.
+
+| tab (source) | selected unit muted | A/B at 10 s / 20 s (container vs bypassed) |
+| --- | --- | --- |
+| FX Bundler (Guitar30) | −300 (silent) | −37.8 vs −55.1; −23.7 vs −18.6 dB, centroid 426 vs 1934 Hz |
+| FX Composite (Dark Ride drums) | −300 | −20.2 vs −25.1; −20.3 vs −25.1 dB |
+| Frequency Split (Otherside) | −300 | −8.8 vs −10.5; −10.4 vs −13.9 dB, centroid 298 vs 219 Hz |
+| Mid/Side (PianoSynth30) | −300 | Side −12.1 vs −14.6; −32.5 vs −36.5 dB, Mid unchanged (−16.2 / −24.9) |
+| Stereo Split (Vocals30) | −300 | Side −19.5 vs −33.8; −19.3 vs −42.2 dB |
+
+- **Only the selected unit is heard:** muting it leaves digital silence on every tab, so the four other units
+  contribute nothing (the solo, one transaction over the five units, read `true` on the selected one only).
+- **Macro:** Space at 0 % vs 100 %, at 20 s and 24 s: −23.7 / −23.7 dB, centroid 422 / 450 Hz against −21.8 / −22.1 dB,
+  centroid 1732 / 1770 Hz (the Crusher's mix falls, the Delay's feedback and the Reverb's wet rise).
+- **Band solo** (Frequency Split, at 10 s / 20 s): Low centroid 130 / 102 Hz, Mid 391 / 337 Hz, High 910 / 438 Hz.
+- **Side mute** (Mid/Side): Side −300 dB, Mid unchanged (−24.73 against −24.73 dB): mono.
+- **Meters** move on real audio (bar heights 31–91 % across the composites' rows; the bundler's row has none). The
+  Frequency Split's spectrum paints (63 375 lit pixels of 642 × 200 while playing).
+- **Tuning that came out of it:** the Crusher's defaults (crush 0, 16 bits) are clean, so the first build's Frequency
+  Split read identical on A/B (−10.51 vs −10.50 dB) and its bundler mix mapping moved nothing; the recipes set crush
+  0.5 / 8 bits (bundler) and 0.6 / 6 bits (Mid band). Otherside is close to mono (Side about 35 dB under Mid at 10 s),
+  so a Side change was hardly measurable; Mid/Side uses PianoSynth30 (a wide source) with Side at +3 dB.
+- **Observed, not investigated:** the engine output's sample peak passes 0 dBFS on the Frequency Split (+1.5 to
+  +2.0 dBFS, a crushed band on a source mastered to 0 dBFS) and on the Stereo Split (+0.45 dBFS), with the master
+  Maximizer in place.

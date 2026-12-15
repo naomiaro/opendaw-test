@@ -32,7 +32,7 @@ simple. Booting a page? Start from `templates/bootstrap.ts`, not from scratch.
 | Play modes, warp markers, tempo map and events, signatures, tuning | `references/time-pitch.md` |
 | Automation tracks and events, parameter adapters, automation recording | `references/automation.md` |
 | Modulators (LFOs and friends) | `references/modulation.md` |
-| Effects: insert, built-in parameters, scriptable devices, MIDI effects | `references/effects.md` |
+| Effects: insert, built-in parameters, containers (bundler, composites, macros), scriptable devices, MIDI effects | `references/effects.md` |
 | Instruments: Tape, Vaporisateur, Nano, Cubed, Neon, Apparat | `references/instruments.md` |
 | Clip launcher | `references/clips.md` |
 | Offline render, export, stems, presets, project copies | `references/export.md` |

@@ -40,6 +40,33 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
 - Verified via output-analyser tap: hall IR tail rings ~2.5 s after Stop, the 0.45 s room IR is dead by 600 ms —
   the decay envelope tracks the loaded IR.
 
+### FX Containers demo (`fx-containers-demo.tsx`)
+- Five sections, one container each, one Tape per section (`SECTIONS` and `buildRecipe` in
+  `src/lib/fxContainerRecipes.ts`): FX Bundler on Guitar30 (Crusher → Delay → Reverb, a "Space" macro on three
+  parameters, the Crusher's mix reversed), FX Composite on the Dark Ride drums (a clean layer beside a hard
+  Compressor), Frequency Split on Otherside (three bands, a Crusher at 6 bits on Mid), Mid/Side on PianoSynth30 (Side
+  +3 dB with a 150 Hz low cut), Stereo Split on Vocals30 (a Delay per side at different times). The selected tab's
+  unit is soloed (one transaction over all five); Bypass A/B flips the container's `enabledField`. The loop covers
+  the shortest source (30 s), so every section plays through it.
+- Components in `fxContainers/`: `ContainerDevice` (a row per cell: chips, peak meter, gain / pan / mute / solo,
+  Add effect, `+ layer` on the FX Composite only), `EffectSidePanel` (the selected device's parameters, "Map to
+  macro" inside a bundler; pass a stable `onGone`, the page clears its selection on it), `BundlerMacroList`,
+  `SplitSpectrum` (spectrum, crossover lines, 2 / 3 / 4 bands). Helpers: `src/lib/fxContainers.ts`
+  (`addCompositeLayer`, `removeCompositeLayer`, `setBandCount`, `clampCrossoverUnit` with a 0.06 unit gap,
+  `insertEffectAt`), `src/lib/fxBundlerMacros.ts` (macro rows, Min/Max in the parameter's unit as offsets).
+  Node and jsdom tests beside each; fixture `src/lib/testing/fxContainerFixture.ts`.
+- Tuned by output signal (engine-output tap, Playwright Chrome, 48 kHz, 2026-12-15; figures in the debug note below):
+  the Crusher's defaults (crush 0, 16 bits) are clean, so a recipe that leaves them changes nothing; Otherside is
+  close to mono (Side about 35 dB under Mid), so Mid/Side uses PianoSynth30. A mono `AnalyserNode` cannot see a
+  Side change: measure Mid/Side and Stereo Split with a channel splitter (M = (L+R)/2, S = (L−R)/2).
+- The output peaks above 0 dBFS on the Frequency Split (crushed mid on a mastered source) and the Stereo Split with
+  the master Maximizer in place (measured +2.0 / +0.45 dBFS sample peak on the engine output).
+- What the SDK lacks for these (no call adds a composite cell or sets a band count, crossover order is not
+  enforced, the macro's effective value is engine-side) and the manuals' claims measured offline:
+  `debug/2026-12-15-fx-containers/note.md`. Two unlisted pages: `fx-containers-audit-debug-demo.html` (the standing
+  offline check, root CLAUDE.md) and `fx-late-insert-debug-demo.html` (an effect inserted into a cell while playing
+  is heard; run once).
+
 ### Apparat demo
 - `src/demos/effects/apparat-demo.tsx`, scripts in `src/lib/apparatScripts.ts`, deep dive in
   `documentation/20-apparat.md`.
@@ -50,6 +77,8 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   IR synthesis: `src/lib/impulseResponses.ts`)
 - Werkstatt demo: `src/demos/effects/werkstatt-demo.tsx`
 - Apparat demo: `src/demos/effects/apparat-demo.tsx`
+- FX Containers demo: `src/demos/effects/fx-containers-demo.tsx` (components `src/demos/effects/fxContainers/`,
+  recipes `src/lib/fxContainerRecipes.ts`)
 - Effect hook: `src/hooks/useDynamicEffect.ts`
 - Effect chain hook: `src/hooks/useEffectChain.ts`
 - Effect presets: `src/lib/effectPresets.ts`

@@ -9,7 +9,9 @@ import {
 // by path: the package index reaches for AudioWorkletNode, which Node does not have
 import { EffectFactories } from "../../node_modules/@opendaw/studio-core/dist/EffectFactories.js";
 import { audioEffectHostFixture, transact } from "@/lib/testing/boxGraphFixtures";
-import { ADD_EFFECT_MENU, buildRecipe, SECTIONS, type SectionId } from "@/lib/fxContainerRecipes";
+import {
+  ADD_EFFECT_MENU, buildRecipe, CRUSHER_BUNDLER, CRUSHER_MID_BAND, SECTIONS, SIDE_GAIN_DB, type SectionId,
+} from "@/lib/fxContainerRecipes";
 import { mappingRangeInUnits } from "@/lib/fxBundlerMacros";
 
 function build(id: SectionId) {
@@ -38,12 +40,22 @@ describe("SECTIONS", () => {
       expect(section.use.length).toBeGreaterThan(0);
       expect(section.source.length).toBeGreaterThan(0);
     }
-    expect(SECTIONS.find(s => s.id === "frequency-split")!.source)
-      .toBe(SECTIONS.find(s => s.id === "mid-side")!.source);
+    // Otherside is close to mono (Side about 35 dB under Mid, measured on the demo): Mid/Side needs a wide source
+    expect(SECTIONS.find(s => s.id === "mid-side")!.source).toBe("PianoSynth30.mp3");
   });
 
   it("the add-effect menu lists only audio factories", () => {
     for (const key of ADD_EFFECT_MENU) expect(EffectFactories.AudioNamed[key], key).toBeDefined();
+  });
+});
+
+describe("tuned values", () => {
+  it("leave the defaults: a crusher that crushes, a Side above unity", () => {
+    for (const crusher of [CRUSHER_BUNDLER, CRUSHER_MID_BAND]) {
+      expect(crusher.crush).toBeGreaterThan(0);
+      expect(crusher.bits).toBeLessThan(16);
+    }
+    expect(SIDE_GAIN_DB).toBeGreaterThan(0);
   });
 });
 
@@ -90,6 +102,10 @@ describe("buildRecipe", () => {
     const mix = rangeOf("CrusherDeviceBox", "mix");
     expect(mix.min).toBeGreaterThan(mix.max);
     expect(mix.mapping.min.getValue(), "stored reversed").toBeGreaterThan(mix.mapping.max.getValue());
+    // the Crusher's defaults (crush 0, 16 bits) are clean: the recipe sets it to crush, or its mix moves nothing
+    const crusher = byDevice("CrusherDeviceBox").parameters;
+    expect(SchemaParameters.knob(crusher, "crush").getValue()).toBeCloseTo(CRUSHER_BUNDLER.crush, 3);
+    expect(SchemaParameters.knob(crusher, "bits").getValue()).toBe(CRUSHER_BUNDLER.bits);
   });
 
   it("composite: layer 1 empty, layer 2 a hard Compressor", () => {
@@ -111,6 +127,10 @@ describe("buildRecipe", () => {
     expect(cells.map(cell => namesOn(cell.box.audioEffects)))
       .toStrictEqual([[], ["CrusherDeviceBox"], []]);
     expect(cells[1].label).toMatch(/mid/i);
+    const crusher = cells[1].box.audioEffects.pointerHub.incoming()[0].box as EffectDeviceSchemaBox;
+    const { parameters } = fx.boxAdapters.adapterFor(crusher, PluginAudioEffectAdapter);
+    expect(SchemaParameters.knob(parameters, "crush").getValue()).toBeCloseTo(CRUSHER_MID_BAND.crush, 3);
+    expect(SchemaParameters.knob(parameters, "bits").getValue()).toBe(CRUSHER_MID_BAND.bits);
   });
 
   it("mid/side: a Revamp in Side with its high-pass engaged at 150 Hz, Mid empty", () => {
@@ -124,6 +144,8 @@ describe("buildRecipe", () => {
     const { parameters } = fx.boxAdapters.adapterFor(revamp, PluginAudioEffectAdapter);
     expect(SchemaParameters.toggleOf(parameters, PluginBoxes.fieldAt(revamp, "highPass.enabled")).getValue()).toBe(true);
     expect(SchemaParameters.knobOf(parameters, PluginBoxes.fieldAt(revamp, "highPass.frequency")).getValue()).toBeCloseTo(150, 1);
+    expect(cells[0].box.gain.getValue()).toBe(0);
+    expect(cells[1].box.gain.getValue(), "Side raised: the image is wider than the source").toBe(SIDE_GAIN_DB);
   });
 
   it("stereo split: a Delay on each side with different times", () => {

@@ -32,11 +32,21 @@ export const SECTIONS: readonly { id: SectionId; title: string; use: string; sou
     use: "Parallel (New York) compression: a clean layer beside a hard-compressed one" },
   { id: "frequency-split", title: "Frequency Split", source: "Otherside.mp3",
     use: "Multiband treatment: drive only the mids" },
-  { id: "mid-side", title: "Mid/Side Split", source: "Otherside.mp3",
+  // a wide source: Otherside, the Frequency Split's, is close to mono, so its Side has little to show
+  { id: "mid-side", title: "Mid/Side Split", source: "PianoSynth30.mp3",
     use: "Centre against width: treat the sides alone" },
   { id: "stereo-split", title: "Stereo Split", source: "Vocals30.mp3",
     use: "Different processing on the left and the right channel" },
 ];
+
+/**
+ * Values tuned by output signal on the demo. The Crusher's defaults (crush 0, 16 bits) are clean, so a recipe that
+ * leaves them makes no audible point: the bundler's reversed mix mapping and the driven Mid band would change nothing.
+ */
+export const CRUSHER_BUNDLER = { crush: 0.5, bits: 8 } as const;
+export const CRUSHER_MID_BAND = { crush: 0.6, bits: 6 } as const;
+/** The Side layer's gain: above 0 dB the image is wider than the source; 0 dB with the low cut alone is near-inaudible */
+export const SIDE_GAIN_DB = 3;
 
 export const ADD_EFFECT_MENU = ["Compressor", "Delay", "Reverb", "Crusher", "Fold", "Revamp", "StereoTool"] as const;
 
@@ -57,11 +67,18 @@ function cellOf(container: EffectBox, index: number): AudioEffectCompositeCellBo
   return IndexedBox.collectIndexedBoxes(entries)[index] as AudioEffectCompositeCellBox;
 }
 
+function setCrusher(project: RecipeProject, crusher: EffectBox, values: { crush: number; bits: number }): void {
+  const parameters = pluginParametersOf(project, crusher);
+  SchemaParameters.knob(parameters, "crush").setValue(values.crush);
+  SchemaParameters.knob(parameters, "bits").setValue(values.bits);
+}
+
 function buildBundler(project: RecipeProject, chain: Field<EffectPointerType>): EffectBox {
   const bundler = asInstanceOf(insertEffectAt(project, chain, AudioFxBundler), AudioFxBundlerBox);
   const crusher = insertEffectAt(project, bundler.audioEffects, Crusher);
   const delay = insertEffectAt(project, bundler.audioEffects, Delay);
   const reverb = insertEffectAt(project, bundler.audioEffects, Reverb);
+  setCrusher(project, crusher, CRUSHER_BUNDLER);
   const macro = FxBundler.createMacro(bundler);
   macro.label.setValue("Space");
   const feedback = SchemaParameters.knob(pluginParametersOf(project, delay), "feedback");
@@ -101,12 +118,14 @@ export function buildRecipe(project: RecipeProject, id: SectionId, unit: AudioUn
       // the factory makes four bands; the recipe keeps three. setBandCount reads the adapter collection, which a
       // recipe in one transaction cannot rely on, so the fourth cell is removed from the entries directly
       removeCompositeLayer(cellOf(container, 3));
-      insertEffectAt(project, cellOf(container, 1).audioEffects, Crusher);
+      setCrusher(project, insertEffectAt(project, cellOf(container, 1).audioEffects, Crusher), CRUSHER_MID_BAND);
       return { container };
     }
     case "mid-side": {
       const container = insertEffectAt(project, chain, MidSideComposite) as MidSideCompositeBox;
-      const revamp = insertEffectAt(project, cellOf(container, 1).audioEffects, Revamp);
+      const side = cellOf(container, 1);
+      side.gain.setValue(SIDE_GAIN_DB);
+      const revamp = insertEffectAt(project, side.audioEffects, Revamp);
       const box = asInstanceOf(revamp, EffectDeviceSchemaBox);
       const parameters = pluginParametersOf(project, revamp);
       SchemaParameters.toggleOf(parameters, PluginBoxes.fieldAt(box, "highPass.enabled")).setValue(true);

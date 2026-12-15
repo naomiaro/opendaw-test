@@ -51,6 +51,7 @@ needs no install: `.claude/skills/opendaw` links to it. Source: [`plugins/openda
 | **[Jam to Arrangement](https://opendaw-test.pages.dev/jam-arrangement-demo.html)** | Jam with a clip launcher — launch-quantized, looping audio clips on four Dark Ride stems — then commit the combos you like to a region timeline and play the arrangement back linearly |
 | **[Warp: Who Bends?](https://opendaw-test.pages.dev/warp-demos.html)** | Four ways to reconcile a song's beat map with the project grid, each with its own sub-demo: varispeed, grid-follows-file, transient-aware time-stretch, and Signalsmith spectral stretch with ±24 st live transpose |
 | **[Time & Pitch](https://opendaw-test.pages.dev/time-pitch-demo.html)** | Switch a region between NoStretch / PitchStretch / TimeStretch / Signalsmith, retune in cents (±1 octave transient-aware, ±2 octaves spectral), and adjust the project reference pitch (A4) with audible auto-engage |
+| **[FX Containers](https://opendaw-test.pages.dev/fx-containers-demo.html)** | The five effect containers, one main use each: an FX Bundler whose macro moves three parameters, parallel compression in an FX Composite, a crushed mid band in a Frequency Split (drag the crossovers on its spectrum), width in a Mid/Side Split and per-channel delays in a Stereo Split, with an A/B bypass |
 | **[Mixer Groups](https://opendaw-test.pages.dev/mixer-groups-demo.html)** | Sub-mixing with group buses: Track → Group → Master signal flow |
 | **[Convolver](https://opendaw-test.pages.dev/convolver-demo.html)** | Convolution reverb on the WASM engine: six synthesized impulse responses (hall, plate, gated, reverse…), drag-and-drop your own IR, and wet/dry/pre-delay controls with seamless IR swaps |
 | **[Werkstatt](https://opendaw-test.pages.dev/werkstatt-demo.html)** | Write custom audio effects in JavaScript with pre-built examples and runnable code |
@@ -196,6 +197,8 @@ src/
     │   ├── effects-demo.tsx           # Multi-track mixer with effects
     │   ├── convolver-demo.tsx         # Convolution reverb with synthesized IR gallery
     │   ├── convolverContent.ts        # Bus + tracks + Convolver insert + IR swap logic
+    │   ├── fx-containers-demo.tsx     # The five FX containers, one recipe each
+    │   ├── fxContainers/              # Container device rows, side panel, macro list, split spectrum
     │   ├── werkstatt-demo.tsx         # Custom scriptable audio effects
     │   └── apparat-demo.tsx           # Custom scriptable instruments
     ├── warp/                          # Beat-map warping demos
