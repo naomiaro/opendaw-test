@@ -113,6 +113,7 @@ export default defineConfig(() => ({
                 mixerGroups: resolve(__dirname, "mixer-groups-demo.html"),
                 midiRecording: resolve(__dirname, "midi-recording-demo.html"),
                 midiEffects: resolve(__dirname, "midi-effects-demo.html"),
+                noteChance: resolve(__dirname, "note-chance-demo.html"),
                 midiEffectsRendered: resolve(__dirname, "midi-effects-rendered-demo.html"),
                 midiOverview: resolve(__dirname, "midi-demos.html"),
                 spielwerk: resolve(__dirname, "spielwerk-demo.html"),
