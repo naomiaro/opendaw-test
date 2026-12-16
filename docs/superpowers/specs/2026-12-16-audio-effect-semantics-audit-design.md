@@ -92,125 +92,160 @@ row. B fits the second batch (reverbs, vocoder, NeuralAmp), where nothing can be
 ### Statuses
 
 `as-claimed`, `differs`, `reported` (no numeric claim; the figure is shown and never fails), `error` (the build
-or render threw, or the reference is under the level floor). Range rows read `as-claimed` / `differs` too. A row
-is OK when its status is its `expected`. A positive control (`control-differs`: Crusher at 4 bits judged as if it
-were bit-identical) must read `differs`, proving the judges fire.
+or render threw, or a level floor failed). Range rows read `as-claimed` / `differs` too. A row is OK when its
+status is its `expected`.
+
+**Level floors on both sides.** Every row checks an absolute floor on its reference AND on the channel(s) it
+judges in the output (or, where the claim is silence on one channel, on the other channel), so that no row of the
+kind "no sample over X", "L = R", "on the grid", "harmonic under −80 dB" passes on a silent output.
+
+**Positive controls, one per judge.** Each judge kind gets a control row built to fail it, expected `differs`:
+sample-exact (Crusher at 4 bits judged as bit-identical), level (Stereo Tool −6 dB judged as 0 dB), lag (a 100 ms
+Delay judged as lag 0), grid (Crusher at 16 bits judged on the 4-bit grid), harmonic (Waveshaper Asymmetric judged
+as symmetric), period (Tidal 1/4 judged as 1/8).
 
 ### Rows (the first batch)
 
 Each claim names its manual section. Tolerances: levels 0.1 dB unless stated, times one frame unless stated,
-"bit-identical" exact. The builder may split or merge rows; the claims are the contract.
+"bit-identical" exact. The builder may split or merge rows; the claims are the contract. Indexed parameters are
+named by their schema index (Revamp `order`: 0 = 12, 1 = 24, 2 = 36, 3 = 48 dB/oct; Fold `over-sampling`:
+0, 1, 2 as the schema labels them).
+
+Signal rules for every row: impulses and transients at least 1 s into the render (past the Delay's 0.5 s
+interpolation and any settling) and at about −20 dBFS unless the row needs more; sine frequencies chosen so the
+analysis windows hold whole cycles at both rates (1 kHz over 0.1 s) and so they are not a multiple of a device's
+internal rate (997 Hz for the Crusher).
 
 **Ranges (static, every device).** For each parameter whose manual states a range, compare with the schema's
 `constraints` (min, max; for `decibel` mappings the manual's −∞ against the mapping's minimum). Known before the
-first run: Gate threshold (manual −60..0, schema −80..0) and attack (manual 0..50 ms, schema 0..1000). Revamp's
-output gain (schema ±18 dB) is in no manual: a `reported` "undocumented parameter" row, one per such field across
-the batch.
+first run, each a likely finding: Gate threshold (manual −60..0, schema −80..0) and attack (manual 0..50 ms, schema
+0..1000); Fold oversampling (manual 2x / 4x / 8x with 2x the default, schema "0 = off, 1 = 2x, 2 = 4x, default 0").
+Revamp's output gain (schema ±18 dB) is marked `deprecated` in the schema and is in no manual: `reported` as
+deprecated-and-undocumented.
 
-**Compressor** (lookahead off, auto modes off, makeup 0, attack 0, release 5, a steady 1 kHz sine unless stated)
+**Compressor** (lookahead off, auto modes off, makeup 0, attack 0, release 250 ms, a steady 1 kHz sine after a
+settle of at least 1 s, unless stated)
 - Ratio 1:1 leaves the level unchanged ("No compression").
-- Hard knee, threshold −20, ratios 2, 4, 24: above the threshold the output rises `1/R` dB per input dB, judged
-  as the slope between inputs −10 and −5 dBFS (0.1 dB); below it (−30 dBFS) the level is unchanged ("10 dB over
-  becomes 5 dB over" at 2:1). The absolute offset `out − (T + (in − T)/R)` is `reported`: the manual does not say
-  whether the detector compares peak or RMS with the threshold, and a 3 dB difference in that choice would move
-  the prediction far past the tolerance (design call).
+- Hard knee, threshold −20, ratios 2, 4, 24, without assuming the detector (peak or RMS; the manual does not say):
+  a sine at −24 dBFS peak is unchanged; a sine at −16 dBFS peak (−19 RMS) is reduced by between `1·(1 − 1/R)` and
+  `4·(1 − 1/R)` dB; well above the threshold (−10 to −5 dBFS) the output rises `1/R` dB per input dB (0.1 dB).
+  The absolute offset against `T + (in − T)/R` is `reported` (design call).
 - Makeup +6 dB raises the output by 6 dB.
 - With Auto Makeup on, makeup +6 adds 6 dB to the automatic level ("adds to").
 - Input gain +10 dB equals feeding the input 10 dB hotter (same output level).
 - Mix 0 is the dry input bit-identical ("Fully dry").
-- Auto Attack on: Attack 0 and Attack 100 renders are bit-identical ("the Attack Time control is bypassed").
-  Auto Release likewise for Release.
-- Lookahead on: the output's lag against the input is 0 frames ("automatically compensated"); the latency the
-  device reports, if the adapter exposes it, is `reported` beside the manual's 5 ms.
-- Knee > 0 and mix 50 % blend law: `reported` (the manual gives no figure).
+- Auto Attack on: on a `steps` signal (a jump of 20 dB over the threshold), Attack 0 and Attack 100 renders are
+  bit-identical ("the Attack Time control is bypassed"); the control: the same two renders with Auto Attack off
+  differ. Auto Release likewise, Release 5 against 1500 on a step down.
+- Lookahead on: the output's lag against the input is 0 frames ("automatically compensated"); and the on and off
+  renders differ just before a transient (the gain reduction starts early). The device's reported latency, if the
+  adapter exposes it, is `reported` beside the manual's 5 ms.
+- Knee > 0 and the mix 50 % blend law: `reported`.
 
-**Gate** (threshold −20, attack 0, hold 0, release 1, floor at its minimum, a sine in `steps`)
+**Gate** (threshold −20, return 0, attack 0, hold 0, release 1, floor at its minimum, sines at 1 kHz; "silent"
+means under −100 dBFS)
 - Above the threshold the signal passes at unity.
 - Below the threshold with the floor at its minimum the output is silent ("−∞: Complete silence"); the row reports
   whether the minimum (−72 in the schema) is −∞ or −72 dB, and judges against the manual's −∞.
 - Floor 0 dB is bit-identical to the input ("no effect (bypass)").
-- Hysteresis: a tone that opens the gate and falls to 4 dB below the threshold stays open with Return 6, closes
-  with Return 0.
-- Hold 200 ms, judged on the manual's explicit wording ("stays open for at least the specified duration after
-  opening"): a 50 ms burst opens the gate, and the gate stays open at least 200 ms from the opening. How long it
-  stays open after a drop that follows a longer tone (the "brief dips" reading) is `reported` (design call).
-- Inverse: above the threshold the signal is attenuated to the floor, below it passes.
 - Floor −20 dB: a closed gate attenuates by 20 dB.
+- Hysteresis: a tone at −10 dBFS opens the gate, then falls to −24 dBFS (4 dB under the threshold): it stays at
+  unity with Return 6 and is attenuated to the floor with Return 0.
+- Hold 200 ms, judged on the manual's explicit wording ("stays open for at least the specified duration after
+  opening"): a 50 ms burst at −10 dBFS, followed at once by a pilot tone at −40 dBFS (under threshold − return).
+  The pilot passes at unity until at least 200 ms after the opening, then falls to the floor. How long the gate
+  holds after a drop that follows a longer tone (the "brief dips" reading) is `reported` (design call).
+- Inverse: above the threshold the signal is attenuated to the floor, below it passes.
 - Detector "instant attack / 10 ms decay": `reported`.
 
-**Maximizer**
-- Lookahead on, a +6 dBFS-peak transient-rich input, threshold 0: no output sample exceeds 0 dBFS ("prevents audio
-  from exceeding 0 dB").
-- Threshold −12 on a steady sine peaking at −6 dBFS: the output peak sits at the ceiling (0 dBFS, 0.2 dB) ("boosts
-  the output to reach the ceiling").
-- Lookahead on: output lag 0 frames (compensated); lookahead off: lag 0 ("zero latency").
+**Maximizer** (levels read as max |sample|)
+- Lookahead on, a transient-rich input peaking at +6 dBFS, threshold 0: no output sample exceeds 0 dBFS ("prevents
+  audio from exceeding 0 dB"); lookahead off on the same input: the overshoot is `reported`.
+- Threshold −12 on a steady sine peaking at −6 dBFS: the output peak sits at 0 dBFS (0.2 dB) ("boosts the output
+  to reach the ceiling").
+- Threshold −12 on a sine peaking at −18 dBFS (under the threshold): the output peak is `reported` (does the makeup
+  add a fixed 12 dB or normalise?).
+- Lookahead on and off: output lag 0 frames (compensated; "zero latency").
 - 200 ms release / 5 ms attack: `reported`.
 
-**Revamp** (one band enabled at a time, sines at chosen frequencies; frequency 1 kHz unless stated)
+**Revamp** (one band enabled at a time unless stated; levels by single-bin DFT at the probe frequency)
 - All bands disabled: bit-identical to the input.
-- Bell gain at its centre frequency equals its gain (+6, −12, +24 dB; three bells).
-- Low shelf +6 dB: +6 dB well below the corner (corner/10, 0.5 dB), 0 dB well above (corner·10, 0.5 dB). High
-  shelf mirrored.
-- High-pass and low-pass, Q 0.707, order 1: −3.01 dB at the cutoff (0.2 dB) ("Butterworth").
-- Pass-filter slopes: the level drop per octave, measured two and three octaves into the stop band, is 12, 24, 36,
-  48 dB/oct for orders 1–4 (1 dB).
+- Bell gain at its centre frequency (1 kHz) equals its gain (+6, −12, +24 dB; each of the three bells).
+- Two bells at 1 kHz, +6 and +6 dB: +12 dB at 1 kHz ("processed in series").
+- Low shelf at 1 kHz, +6 dB: +6 dB at 100 Hz, 0 dB at 10 kHz (0.5 dB). High shelf mirrored.
+- High-pass and low-pass, Q 0.707, order index 0: −3.01 dB at the cutoff (0.2 dB) ("Butterworth").
+- Pass-filter slopes, orders 0–3: high-pass cutoff 2 kHz, low-pass cutoff 200 Hz, so every probe stays under
+  fs/20 (away from bilinear warping); probes one and two octaves into the stop band; judged against
+  `(N) × 10·log10(1 + r⁻⁴)` dB for N cascaded Butterworth biquads at frequency ratio r (the manual's "Butterworth",
+  "cascaded biquads"), tolerance 0.5 dB × N.
 - Left and right responses identical ("matched left/right").
 
-**Delay** (dry −72, wet 0 dB, feedback 0, cross 0, filter 0, lfo depth 0, impulse input)
-- Every musical fraction of the table at 120 bpm whose time is at most 1 s: the echo lands at
-  `fraction × 4 × 60/bpm` s (one frame), the table in the manual's ascending order. 1/1 (2 s at 120 bpm) is
-  `reported`, under the manual's ambiguous "1000 ms or 1/1 note" maximum (design call). One fraction again at
-  90 bpm ("recalculated when tempo changes").
+**Delay** (baseline: dry at minimum, wet 0 dB, feedback 0, cross 0, filter 0, lfo depth 0, pre-sync L and R index 0
+(Off), pre-ms L and R 0, `delay-millis` 0 on sync rows, `delay-musical` index 0 (Off) on ms rows — `delay-millis`
+is "additional" per the schema; an impulse at −20 dBFS, 1 s in)
+- Every musical fraction of the table at 120 bpm whose time is at most 1 s: the echo's peak lands at
+  `fraction × 4 × 60/bpm` s (one frame; a non-integer frame delay is judged at its rounded position), the table in
+  the manual's ascending order. 1/1 (2 s at 120 bpm) is `reported`, under the manual's ambiguous "1000 ms or 1/1
+  note" maximum (design call). One fraction again at 90 bpm ("recalculated when tempo changes").
+- Sync Off, 100 ms: the echo at 100 ms (an integer number of frames at both rates); pre-delay L 50 ms / R 0: the
+  left echo 50 ms after the right.
+- Feedback 0: a single echo. Feedback 50 % at 100 ms: each repeat is `0.5 × 0.96` of the previous (0.1 dB) ("0.96x
+  in the feedback loop").
+- Wet −6 dB at 100 ms: the first echo is 6 dB under the input.
+- Cross 0: a left-only impulse echoes on the left only. Cross 100 % with feedback 50 %: successive echoes alternate
+  sides (judged as alternation; which side comes first is `reported`) ("ping-pong").
 - LFO depth 0 ms: two renders with LFO speeds 0.1 and 5 Hz are bit-identical ("No modulation").
-- Sync Off, 100 ms: the echo at 100 ms; pre-delay L 50 ms / R 0: the left echo 50 ms after the right.
-- Feedback 0: a single echo. Feedback 50 %: each repeat is `0.5 × 0.96` of the previous (0.1 dB) ("0.96x in the
-  feedback loop").
-- Cross 0: a left-only impulse echoes on the left only. Cross 100 %: echoes alternate L, R, L ("ping-pong").
-- Wet −6 dB: the first echo is 6 dB under the input.
 - Dry at its minimum: `reported` (the manual says −72 gives "100 % wet"; whether it is −∞ is the figure).
-- Delays past 1 s (1/1 at 60 bpm): `reported` ("1000 ms or 1/1 note", ambiguous).
 
-**Crusher** (crush 0, bits 16, boost 0, mix 1 unless stated)
+**Crusher** (crush 0, bits 16, boost 0, mix 1, a 997 Hz sine unless stated)
 - Mix 0 is bit-identical to the input.
-- Bits 1 / 4 / 8 on a full-scale sine: every output sample lies on the grid `k/(2^bits − 1)` (with crush 0,
-  boost 0; a 1e-6 tolerance per sample), judged against the manual's formula. The distinct-value count is
-  `reported` beside the manual's "2 / 15 / 255 levels": on a bipolar signal the formula gives `2·(2^bits − 1) + 1`
-  values (3, 31, 511), so the manual contradicts itself; that is a manual finding for the note, not an engine one
-  (design call).
+- Bits 1 / 4 / 8 / 16 on a near-full-scale sine: every output sample lies on the grid `k/(2^bits − 1)` (1e-6 per
+  sample), judged against the manual's formula. The distinct-value count is `reported` beside the manual's
+  "2 / 15 / 255 levels": on a bipolar signal the formula gives `2·(2^bits − 1) + 1` values, so the manual contradicts
+  itself; a manual finding for the note, not an engine one (design call).
 - Boost +12 dB at bits 16, crush 0, on a −30 dBFS sine: the output is +6 dB ("−6 dB post-gain").
-- Crush 100 %: sample-and-hold runs of `rate / 20` frames (5 %) ("down to 20 Hz").
-- Crush 50 %: the hold rate is the exponential midpoint `sqrt(nyquist × 20)` (10 %) ("scales exponentially").
+- Crush 100 %: the mean sample-and-hold run is `rate / 20` frames (5 %) ("down to 20 Hz").
+- Crush 50 %: the mean run is `rate / sqrt(nyquist × 20)` frames (10 %) ("scales exponentially").
 - Mix 50 %: output = 0.5 dry + 0.5 wet (1e-5) ("linear").
 
 **Stereo Tool** (`stereo-probe` input)
 - Volume −6 dB: both channels −6 dB.
-- All neutral (volume 0, pan 0, width 0, no invert/swap): bit-identical ("unchanged").
+- All neutral (volume 0, pan 0, width 0, no invert or swap): bit-identical ("unchanged").
 - Invert L / Invert R: that channel exactly negated; Swap: channels exchanged exactly.
-- Width −100 %: L = R = (L + R)/2 (1e-6) ("Full mono"). Width +100 %: `reported` (side level against neutral).
-- Pan +100 % (both laws): the left channel is silent. Pan law at 0 % and ±50 % for Linear and Equal Power:
-  `reported` (the manual gives no centre gain).
+- Width −100 %: L = R exactly, proportional to L + R ("summed to center"); the gain is `reported`.
+  Width +100 %: `reported` (side level against neutral).
+- Pan +100 % (both laws): the left channel is silent and the right is not. Pan law at 0 % and ±50 % for Linear and
+  Equal Power: `reported`.
 
-**Tidal** (a steady sine; depth 100 %, slope 0, symmetry 0 %, offsets 0 unless stated)
+**Tidal** (a steady 1 kHz sine; depth 100 %, slope 0, symmetry 0 %, offsets 0 unless stated; gain read as out/in at
+the carrier's crest samples)
 - Depth 0 is bit-identical to the input ("passes unchanged").
-- Depth 100 %: the envelope reaches silence at its troughs (−60 dB under the peak).
-- Rate: the envelope period equals the fraction at 120 bpm for a spread of table entries (1 %), and once at
+- Depth 100 % at rate 1/1: the gain at the trough is under −40 dB (the bound set by the manual's own 3 ms gain
+  smoothing on a 2 s cycle; "signal drops to silence at wave troughs").
+- Rate: the gain envelope's period equals the fraction at 120 bpm for a spread of table entries (1 %), and once at
   90 bpm; the table in the manual's order.
+- Slope 0, symmetry 0 %: the gain envelope is a symmetric triangle, rise time equal to fall time (2 %) and linear
+  ramps (residual of a straight-line fit under 2 % of the swing) ("Linear ramps", "Equal rise and fall").
 - Ch. Offset 180°: L and R envelopes in antiphase; 0°: L = R bit-identical.
-- Offset 90°: the envelope shifted by a quarter period against offset 0 (2 %).
-- Symmetry and slope shapes: `reported`.
+- Offset 90°: the envelope shifted by a quarter period against offset 0 (2 %), judged by magnitude; the direction is
+  `reported`.
+- Other symmetry and slope shapes: `reported`.
 
-**Fold** (oversampling 2x unless stated)
+**Fold** (oversampling index 0 unless stated)
 - Drive 0 dB, a −12 dBFS sine: level unchanged (0.1 dB) (no fold below the ±1 boundary).
-- Drive +12 dB on a −6 dBFS sine: no output sample past ±1 (a 0.05 margin for the oversampling filter) ("folds
-  back at ±1").
+- Drive +12 dB on a −6 dBFS sine (driven peak about 2.0): no output sample past ±1 (0.05 margin), and at the input's
+  crests (lag-aligned) the output is under 0.5 in magnitude ("folds back"; a hard clipper reads 1 there).
 - Volume −6 dB: −6 dB against volume 0.
-- Oversampling 2x / 4x / 8x: `reported` (alias energy figure).
+- Oversampling indices 0, 1, 2: alias energy `reported`.
 
-**Waveshaper** (mix 1, gains 0 unless stated)
+**Waveshaper** (mix 1, output gain 0; harmonics by single-bin DFT over whole cycles of a 1 kHz sine)
 - Mix 0 is bit-identical to the input.
-- Hardclip, input gain +12 on a −6 dBFS sine: peaks at ±1.0 (1e-6).
-- The five symmetric equations: second harmonic under −80 dB relative to the fundamental; Asymmetric: second
-  harmonic above −60 dB ("produces even harmonics").
+- Hardclip: a −12 dBFS sine at input gain 0 is unchanged (identity below ±1); at input gain +12 on a −6 dBFS sine
+  the peaks are ±1.0 (1e-6).
+- Driven at input gain +12 on a −6 dBFS sine: the five symmetric equations have the second harmonic under −80 dB
+  relative to the fundamental; Asymmetric has it above −60 dB ("produces even harmonics").
+- Asymmetric, a −12 dBFS sine at input gain 0: the negative half-cycles equal the input (1e-6) ("negative side stays
+  linear").
 - Output gain −6 dB: −6 dB against 0.
 
 ### Page and outputs
@@ -225,8 +260,8 @@ the batch.
 
 ## Left to the builder
 
-- Exact signal lengths, step durations, analysis windows and the per-row render length (keep a whole run under
-  about 30 s per rate).
+- Exact signal lengths, step durations, analysis windows and the per-row render length within the signal rules
+  above (keep a whole run under about 30 s per rate).
 - Whether shared helpers move out of `fxContainers.ts` into a common module, and the file split of the new lib.
 - How the table groups rows on the page.
 - Splitting a claim into several rows or merging trivial ones, as long as every claim above is covered.
