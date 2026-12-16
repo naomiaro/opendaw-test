@@ -13,7 +13,7 @@ import {
   harmonicDb, type CrestGain,
 } from "../audioEffectSemanticsReaders";
 import {
-  LevelFloorError, fmt, judge, judgeBitIdentical, judgeLevelChange, num, reported, requireLevel, type AesContext,
+  LevelFloorError, fmt, judge, judgeLevelChange, num, reported, requireLevel, type AesContext,
   type AesJudge, type AesStatus,
 } from "../audioEffectSemanticsJudges";
 import { sineSignal, stereoProbeSignal, type AesSignal } from "../audioEffectSemanticsSignals";
@@ -30,6 +30,8 @@ const LEVEL_TOLERANCE_DB = 0.1;
 /** Judged from 1 s (past the 20 ms smoothing and any ramp from the defaults) over one whole second */
 const SECOND: Window = { fromSeconds: 1, toSeconds: 2 };
 const SECONDS = 2;
+/** From 1 s to the end of the render: where an "unchanged" claim is judged, past the devices' start-up smoothing */
+const SETTLED: Window = { fromSeconds: 1, toSeconds: Number.POSITIVE_INFINITY };
 
 // ---------------------------------------------------------------------------------------------------------------
 // Tables and builds
@@ -177,6 +179,37 @@ export function judgeMapped(
   });
 }
 
+/**
+ * Render 0 is the reference exactly over `window` (a settled window: a device's gain smoothing starts from its own
+ * initial state at frame 0, a transition the claim does not measure). The first frame that differs before the window,
+ * if any, is shown without failing the row.
+ */
+export function judgeUnchanged(window: Window = SETTLED): AesJudge {
+  return judge("sample-exact", (reference, renders, ctx) => {
+    floorAll(reference, window, ctx.rate, "reference");
+    const render = requireRender(renders, 0);
+    floorAll(render, window, ctx.rate, "render 0");
+    const [from, to] = framesOf(window, ctx.rate, reference[0].length);
+    const firstDiff = (start: number, end: number): number | null => {
+      for (let i = start; i < end; i++) if (reference.some((channel, c) => render[c][i] !== channel[i])) return i;
+      return null;
+    };
+    const startup = firstDiff(0, from);
+    const settled = firstDiff(from, to);
+    let worst = 0;
+    reference.forEach((channel, c) => {
+      for (let i = from; i < to; i++) worst = Math.max(worst, Math.abs(render[c][i] - channel[i]));
+    });
+    const before = startup === null ? "" : `; differs before 1 s from frame ${startup} (start-up, not judged)`;
+    return {
+      status: settled === null ? "as-claimed" : "differs",
+      figure: (settled === null ? `bit-identical from ${window.fromSeconds} s`
+        : `differs from frame ${settled}, max |diff| ${worst.toExponential(2)}`) + before,
+      values: { firstDiffFrame: settled, maxAbs: num(worst), startupDiffFrame: startup },
+    };
+  });
+}
+
 /** Stereo Tool §4 "−100%: Full mono (left and right summed to center)": render 0's L = R exactly, a multiple of
  *  L + R of the reference (relative residual `tolerance`); the multiple is reported */
 export function judgeSummedMono(tolerance: number, window: Window): AesJudge {
@@ -275,16 +308,19 @@ export function judgeTriangle(share: number, residual: number, window: Window): 
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(requireRender(renders, 0), window, ctx.rate, "render 0");
     const fits = renders[0].map((_, c) => triangleFit(gainsOf(renders[0], reference, c, window, ctx.rate)));
-    const skew = (fit: (typeof fits)[number]) => Math.abs(fit.riseFrames - fit.fallFrames) / (fit.riseFrames + fit.fallFrames);
-    const worstSkew = Math.max(...fits.map(skew));
-    const worstResidual = Math.max(...fits.map(fit => fit.residual));
-    const [shown] = fits;
+    const read = fits.map((fit, c) => ({
+      c, fit, skew: Math.abs(fit.riseFrames - fit.fallFrames) / (fit.riseFrames + fit.fallFrames),
+    }));
+    // The channel furthest past its bounds (as a share of each bound) is the one shown and judged
+    const excess = (entry: (typeof read)[number]) => Math.max(entry.skew / share, entry.fit.residual / residual);
+    const worst = read.reduce((a, b) => (excess(b) > excess(a) ? b : a));
+    const ms = (frames: number) => ((frames / ctx.rate) * 1000).toFixed(1);
     return {
-      status: worstSkew <= share && worstResidual <= residual ? "as-claimed" : "differs",
-      figure: `rise ${((shown.riseFrames / ctx.rate) * 1000).toFixed(1)} ms, fall ${((shown.fallFrames / ctx.rate) * 1000).toFixed(1)}`
-        + ` ms: |rise − fall| ${(worstSkew * 100).toFixed(2)} % of the period (≤ ${share * 100} %); residual`
-        + ` ${(worstResidual * 100).toFixed(2)} % of the swing (≤ ${residual * 100} %)`,
-      values: { skewShare: worstSkew, residualShare: worstResidual, share, residual },
+      status: read.every(entry => entry.skew <= share && entry.fit.residual <= residual) ? "as-claimed" : "differs",
+      figure: `${worst.c === 0 ? "left" : "right"}: rise ${ms(worst.fit.riseFrames)} ms, fall ${ms(worst.fit.fallFrames)}`
+        + ` ms: |rise − fall| ${(worst.skew * 100).toFixed(2)} % of the period (≤ ${share * 100} %); residual`
+        + ` ${(worst.fit.residual * 100).toFixed(2)} % of the swing (≤ ${residual * 100} %)`,
+      values: { skewShare: worst.skew, residualShare: worst.fit.residual, share, residual, channel: worst.c },
     };
   });
 }
@@ -437,10 +473,11 @@ export function judgeNegativeHalfLinear(tolerance: number, window: Window): AesJ
 const row = (spec: Omit<AesRenderRow, "kind" | "expected"> & { expected?: AesStatus }): AesRenderRow =>
   ({ kind: "render", expected: "as-claimed", ...spec });
 
-/** A reported judge whose renders must all carry signal over `window` */
+/** A reported judge whose reference and renders must all carry signal over `window` */
 const reportedOver = (window: Window, read: (reference: Float32Array[], renders: readonly Float32Array[][], ctx: AesContext) =>
   { figure: string; values: Record<string, number | null> }): AesJudge =>
   reported((reference, renders, ctx) => {
+    floorAll(reference, window, ctx.rate, "reference");
     renders.forEach((render, index) => floorAll(render, window, ctx.rate, `render ${index}`));
     return read(reference, renders, ctx);
   });
@@ -461,7 +498,7 @@ const CRUSHER_ROWS: readonly AesRenderRow[] = [
     id: "crusher-mix-0", device: "crusher", label: "Mix 0 %: dry only",
     claim: "Crusher §4 Mix: \"0%: Dry signal only\" — mix 0 at 4 bits, crush 50 %: the output is the input bit for bit",
     signal: CRUSHER_MID, reference: null, renders: [{ label: "mix 0", build: crusher({ mix: 0, bits: 4, crush: 0.5 }) }],
-    judge: judgeBitIdentical,
+    judge: judgeUnchanged(),
   }),
   ...BITS.map(bits => row({
     id: `crusher-bits-${bits}-grid`, device: "crusher", label: `Bits ${bits}: on the grid`,
@@ -555,28 +592,28 @@ const STEREO_TOOL_ROWS: readonly AesRenderRow[] = [
     claim: "Stereo Tool §3 Panning \"center at 0%\" and §4 Stereo \"0%: Original stereo width unchanged\" — volume 0,"
       + " pan 0, width 0, no invert or swap: the output is the input bit for bit",
     signal: PROBE, reference: null, renders: [{ label: "neutral", build: stereoTool() }],
-    judge: judgeBitIdentical,
+    judge: judgeUnchanged(),
   }),
   row({
     id: "stereo-tool-invert-left", device: "stereo-tool", label: "L−: left negated",
     claim: "Stereo Tool §5.1 L- (Invert Left): \"Inverts the phase of the left channel (multiplies by -1)\" — the left"
       + " exactly negated, the right untouched",
     signal: PROBE, reference: null, renders: [{ label: "invert L", build: stereoTool({ invertL: true }) }],
-    judge: judgeMapped(([left, right]) => [left.map(v => -v), right.slice()], 0, "L negated, R unchanged", SECOND),
+    judge: judgeMapped(([left, right]) => [left.map(v => -v), right.slice()], 0, "L negated, R unchanged", SETTLED),
   }),
   row({
     id: "stereo-tool-invert-right", device: "stereo-tool", label: "R−: right negated",
     claim: "Stereo Tool §5.2 R- (Invert Right): \"Inverts the phase of the right channel\" — the right exactly negated,"
       + " the left untouched",
     signal: PROBE, reference: null, renders: [{ label: "invert R", build: stereoTool({ invertR: true }) }],
-    judge: judgeMapped(([left, right]) => [left.slice(), right.map(v => -v)], 0, "R negated, L unchanged", SECOND),
+    judge: judgeMapped(([left, right]) => [left.slice(), right.map(v => -v)], 0, "R negated, L unchanged", SETTLED),
   }),
   row({
     id: "stereo-tool-swap", device: "stereo-tool", label: "LR: channels swapped",
     claim: "Stereo Tool §5.3 LR (Swap): \"Swaps left and right channels\" — the output's left is the input's right and"
       + " the other way, exactly",
     signal: PROBE, reference: null, renders: [{ label: "swap", build: stereoTool({ swap: true }) }],
-    judge: judgeMapped(([left, right]) => [right.slice(), left.slice()], 0, "channels exchanged", SECOND),
+    judge: judgeMapped(([left, right]) => [right.slice(), left.slice()], 0, "channels exchanged", SETTLED),
   }),
   row({
     id: "stereo-tool-width-minus-100", device: "stereo-tool", label: "Width −100 %: summed mono",
@@ -664,7 +701,7 @@ const TIDAL_ROWS: readonly AesRenderRow[] = [
     claim: "Tidal §4 Depth: \"0%: No modulation (signal passes unchanged)\" — depth 0 at 1/4: the output is the input"
       + " bit for bit",
     signal: tidalSine(SECONDS), reference: null, renders: [{ label: "depth 0", build: tidal({ depth: 0 }) }],
-    judge: judgeBitIdentical,
+    judge: judgeUnchanged(),
   }),
   row({
     id: "tidal-trough-1-1", device: "tidal", label: "Depth 100 %: silent trough",
@@ -716,14 +753,14 @@ const TIDAL_ROWS: readonly AesRenderRow[] = [
       const read = SHAPES.map(([key], index) => {
         try {
           const fit = triangleFit(gainsOf(renders[index], reference, 0, TIDAL_WINDOW, ctx.rate));
-          return { key, rise: fit.riseFrames / (fit.riseFrames + fit.fallFrames), residual: fit.residual };
-        } catch {
-          return { key, rise: null, residual: null };
+          return { key, rise: fit.riseFrames / (fit.riseFrames + fit.fallFrames), residual: fit.residual, why: "" };
+        } catch (error) {
+          return { key, rise: null, residual: null, why: error instanceof Error ? error.message : String(error) };
         }
       });
       return {
-        figure: read.map(entry => `${entry.key}: rise ${entry.rise === null ? "unreadable"
-          : `${(entry.rise * 100).toFixed(1)} %, residual ${((entry.residual ?? 0) * 100).toFixed(1)} %`}`).join("; "),
+        figure: read.map(entry => `${entry.key}: ${entry.rise === null ? `unreadable (${entry.why})`
+          : `rise ${(entry.rise * 100).toFixed(1)} %, residual ${((entry.residual ?? 0) * 100).toFixed(1)} %`}`).join("; "),
         values: Object.fromEntries(read.flatMap(entry => [[`${entry.key}RiseShare`, entry.rise], [`${entry.key}Residual`, entry.residual]])),
       };
     }),
@@ -806,14 +843,14 @@ const WAVESHAPER_ROWS: readonly AesRenderRow[] = [
     claim: "Waveshaper §3 Mix: \"0%: Fully dry signal (bypassed)\" — mix 0, hardclip at input gain +12 on a −6 dBFS"
       + " sine: the output is the input bit for bit",
     signal: SHAPER_DRIVEN, reference: null, renders: [{ label: "mix 0", build: waveshaper({ mix: 0, inputGain: DRIVE_DB }) }],
-    judge: judgeBitIdentical,
+    judge: judgeUnchanged(),
   }),
   row({
     id: "waveshaper-hardclip-identity", device: "waveshaper", label: "Hardclip under ±1: unchanged",
     claim: "Waveshaper §1 Hardclip: \"Simple hard clipping at ±1.0\" — input gain 0, a −12 dBFS sine (under ±1) passes"
       + " unchanged (1e-6 per sample)",
     signal: SHAPER_QUIET, reference: null, renders: [{ label: "hardclip", build: waveshaper() }],
-    judge: judgeMapped(channels => channels.map(channel => channel.slice()), 1e-6, "unchanged", SECOND),
+    judge: judgeMapped(channels => channels.map(channel => channel.slice()), 1e-6, "unchanged", SETTLED),
   }),
   row({
     id: "waveshaper-hardclip-peaks", device: "waveshaper", label: "Hardclip driven: peaks ±1",

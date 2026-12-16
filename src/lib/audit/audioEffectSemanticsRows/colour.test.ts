@@ -216,6 +216,28 @@ for (const RATE of RATES) {
     }));
   };
 
+  describe(`settled "unchanged" rows at ${RATE} Hz`, () => {
+    /** The input with its first 50 ms ramped up from silence, as a gain smoother starting at 0 does */
+    const rampedIn = (input: Stereo): Float32Array[] =>
+      input.map(channel => channel.map((v, i) => v * Math.min(1, i / (0.05 * RATE))));
+    it("a start-up ramp before 1 s passes and is shown; a change after 1 s differs", () => {
+      for (const id of ["tidal-depth-0", "crusher-mix-0", "stereo-tool-neutral", "waveshaper-mix-0"]) {
+        const read = verdict(id, input => [rampedIn(input)]);
+        expect(read.status, id).toBe("as-claimed");
+        // Every source sine starts at 0, which the ramp leaves as it is: frame 1 is the first to differ
+        expect(read.values.startupDiffFrame, id).toBe(1);
+        expect(read.figure, id).toMatch(/before 1 s/);
+        expect(verdict(id, input => [copy(input)]).values.startupDiffFrame, id).toBeNull();
+        expect(status(id, input => {
+          const out = rampedIn(input);
+          out[1][Math.round(1.5 * RATE)] += 1e-4;
+          return [out];
+        }), id).toBe("differs");
+        expect(() => verdict(id, input => [silent(input)]), id).toThrow(LevelFloorError);
+      }
+    });
+  });
+
   describe(`Crusher judges at ${RATE} Hz`, () => {
     it("mix 0: the input passes, one changed sample differs", () => {
       expect(status("crusher-mix-0", input => [copy(input)])).toBe("as-claimed");
@@ -326,6 +348,10 @@ for (const RATE of RATES) {
         [0, 1].map(() => [new Float32Array(input[0].length), new Float32Array(input[0].length)]))).toThrow(LevelFloorError);
     });
 
+    it("a reported row floors the reference too", () => {
+      expect(() => verdict("stereo-tool-width-plus-100-reported", input => [copy(input)], silent)).toThrow(LevelFloorError);
+    });
+
     it("the pan law is reported per law and position", () => {
       const read = verdict("stereo-tool-pan-law-reported", input => rowById("stereo-tool-pan-law-reported").renders
         .map(() => [input[0].map(v => v * 0.5), input[1].slice()]));
@@ -364,6 +390,13 @@ for (const RATE of RATES) {
     it("triangle: equal linear ramps pass; a 40/60 rise and fall, or a raised-cosine curve, differ", () => {
       expect(status("tidal-triangle", input => [tremolo(input, 0.25, { phase: 0.1 })])).toBe("as-claimed");
       expect(status("tidal-triangle", input => [tremolo(input, 0.25, { phase: 0.1, rise: 0.4 })])).toBe("differs");
+      const skewedRight = verdict("tidal-triangle", input => {
+        const [left] = tremolo(input, 0.25, { phase: 0.1 });
+        const [, right] = tremolo(input, 0.25, { phase: 0.1, rise: 0.4 });
+        return [[left, right]];
+      });
+      expect(skewedRight.status).toBe("differs");
+      expect(skewedRight.figure).toMatch(/^right: rise 100\.\d ms/);
       expect(status("tidal-triangle", input =>
         [tremolo(input, 0.25, { phase: 0.1, shape: t => 0.5 - 0.5 * Math.cos(Math.PI * t) })])).toBe("differs");
     });
@@ -390,6 +423,10 @@ for (const RATE of RATES) {
         [0.5, 0.5, 0.25, 0.75].map(rise => tremolo(input, 0.25, { rise })));
       expect(read.status).toBe("reported");
       expect(read.values.symmetryMinus50RiseShare).toBeCloseTo(0.25, 1);
+      const flat = verdict("tidal-shapes-reported", input => [0, 1, 2, 3].map(() => copy(input)));
+      expect(flat.status).toBe("reported");
+      expect(flat.values.slopeMinus50RiseShare).toBeNull();
+      expect(flat.figure).toMatch(/slopeMinus50: unreadable \(triangleFit: \d+ minima/);
     });
   });
 
