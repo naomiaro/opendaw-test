@@ -23,7 +23,7 @@ export interface GraphSnapshot {
 
 /** Two frames further apart than this differ (about −120 dBFS). A sample-exact path reads 0. */
 export const FRAME_TOLERANCE = 1e-6;
-/** The frames of a range's head that a warm start must match: one AudioBounce chunk is 48000, a reverb's cold start shows within this. */
+/** The frames of a range's head that a warm start must match: one AudioBounce chunk is 48000 (the control row measured a cold head silent where the warm one is audible within this span). */
 export const WARM_FRAMES = 4096;
 
 /** The input box a bounce's unit carries (`AudioBounce.applyEdit` creates a Tape). */

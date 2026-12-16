@@ -82,12 +82,32 @@ describe("judgeBounceEdit", () => {
     expect(judgement.detail).toContain("VaporisateurDeviceBox");
   });
 
-  it("reads differs when another track was touched", () => {
+  it("reads differs when regions of two source units were muted", () => {
     const touched: GraphSnapshot = {
       ...bounced,
       regions: bounced.regions.map((r) => (r.uuid === "ra" ? { ...r, mute: true } : r)),
     };
-    expect(judgeBounceEdit(before, touched).verdict).toBe("differs");
+    const judgement = judgeBounceEdit(before, touched);
+    expect(judgement.verdict).toBe("differs");
+    expect(judgement.detail).toContain("2 units were muted");
+  });
+
+  it("reads differs naming another region that moved", () => {
+    const moved: GraphSnapshot = {
+      ...bounced,
+      regions: bounced.regions.map((r) => (r.uuid === "ra" ? { ...r, position: 960 } : r)),
+    };
+    const judgement = judgeBounceEdit(before, moved);
+    expect(judgement.verdict).toBe("differs");
+    expect(judgement.detail).toContain("region ra changed");
+    expect(judgement.detail).toContain("960");
+  });
+
+  it("reads differs naming another region that was deleted", () => {
+    const deleted: GraphSnapshot = { ...bounced, regions: bounced.regions.filter((r) => r.uuid !== "ra") };
+    const judgement = judgeBounceEdit(before, deleted);
+    expect(judgement.verdict).toBe("differs");
+    expect(judgement.detail).toBe("region ra is gone");
   });
 });
 

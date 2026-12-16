@@ -65,7 +65,7 @@ export const readLanes = (project: Project, units: TwinUnits): LaneRow[] => {
         .sort((a, b) => a.index - b.index)
 }
 
-/** The end of the drawn timeline: the last region's end rounded up to a whole bar, plus one bar. */
+/** The end of the drawn timeline: the last region's end rounded up to a whole bar, plus one bar, and never less than `minimum`. */
 export const timelineEnd = (lanes: readonly LaneRow[], minimum: number): number => {
     const last = lanes.reduce((end, lane) => lane.regions.reduce((e, r) => Math.max(e, r.end), end), 0)
     return Math.max(minimum, (Math.ceil(last / BAR_PPQN) + 1) * BAR_PPQN)

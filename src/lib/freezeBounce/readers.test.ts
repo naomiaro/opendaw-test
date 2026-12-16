@@ -44,6 +44,15 @@ describe("describeSides", () => {
         const gone = withBounce({sourceExists: false, sourceMuted: false, sourceIndex: -1, tapeUnit: null})
         expect(describeSides(base, gone).bounce).toBe("source deleted, no bounced audio")
     })
+    it("reads a deleted freeze unit that came back (undo of the deletion)", () => {
+        const deleted = withFreeze({unitExists: false, frozen: false})
+        expect(describeSides(deleted, withFreeze({unitExists: true, frozen: false})).freeze).toBe("unit back, live")
+        expect(describeSides(deleted, base).freeze).toBe("unit back, frozen")
+    })
+    it("reads a deleted source that came back with its tape present", () => {
+        const deleted = withBounce({sourceExists: false, sourceMuted: false, sourceIndex: -1})
+        expect(describeSides(deleted, base).bounce).toBe("source back")
+    })
 })
 
 describe("bounceTapeLabel", () => {

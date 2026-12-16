@@ -30,6 +30,46 @@ const shifted = (source: Float32Array, frames: number): Float32Array => {
   return out;
 };
 
+/** The pad after 500 frames of silence under a 50 ms linear fade-in: its first sound sits well inside the array. */
+function softPad(length: number): Float32Array {
+  const out = new Float32Array(length);
+  const body = pad(length - 500);
+  const ramp = 0.05 * RATE;
+  for (let i = 0; i < body.length; i++) out[500 + i] = body[i] * Math.min(1, i / ramp);
+  return out;
+}
+
+/**
+ * A candidate that anchors on the same frame as `reference` while the material after the anchor is `lag` frames
+ * later (positive) or earlier (negative): the anchor alone does not absorb the shift, so only the lag can.
+ */
+function lateAfterAnchor(reference: Float32Array, lag: number): Float32Array {
+  const anchor = anchorFrame(reference);
+  if (anchor === null) throw new Error("silent reference");
+  const out = new Float32Array(reference.length);
+  for (let i = anchor; i < out.length; i++) {
+    const source = i - lag;
+    out[i] = source >= 0 && source < reference.length ? reference[source] : 0;
+  }
+  // a positive lag leaves the anchor frame on the reference's silence: mark it so both anchor there
+  if (Math.abs(out[anchor]) <= 0.001) out[anchor] = 0.002;
+  return out;
+}
+
+/** A pass whose samples throw when read outside [0, length). */
+function guarded(samples: Float32Array): Float32Array {
+  return new Proxy(samples, {
+    get(target, prop) {
+      if (typeof prop === "string" && /^-?\d+$/.test(prop)) {
+        const index = Number(prop);
+        if (index < 0 || index >= target.length) throw new Error(`read outside the pass at ${index}`);
+      }
+      const value = Reflect.get(target, prop);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+}
+
 describe("anchorFrame", () => {
   it("finds the first sample that clears the floor", () => {
     const samples = new Float32Array(100);
@@ -52,6 +92,19 @@ describe("comparePasses", () => {
     expect(result.residualDb).toBeLessThan(-120);
     expect(result.firstDifferenceMs).toBeNull();
   });
+
+  for (const lag of [5, -5]) {
+    it(`reads material ${lag > 0 ? "later" : "earlier"} after a shared anchor as offset ${lag} with a null residual`, () => {
+      const soft = softPad(RATE);
+      const candidate = lateAfterAnchor(soft, lag);
+      expect(anchorFrame(candidate)).toBe(anchorFrame(soft));
+      const result = comparePasses(pass(soft), pass(candidate), RATE);
+      if (result.kind !== "measured") throw new Error(result.reason);
+      expect(result.offsetFrames).toBe(lag);   // bestLag: positive = the candidate arrives later
+      expect(result.residualDb).toBeLessThan(-100);
+      expect(result.firstDifferenceMs).toBeNull();
+    });
+  }
 
   it("finds the window where the candidate departs", () => {
     const changed = Float32Array.from(reference);
@@ -151,6 +204,16 @@ describe("differencePeakDbAfter", () => {
     expect(differencePeakDbAfter(pass(reference), pass(candidate), 0, 0, RATE)).toBeCloseTo(-40, 6);
     expect(differencePeakDbAfter(pass(reference), pass(reference), 0, 0, RATE)).toBe(-200);
   });
+  for (const lag of [5, -5]) {
+    it(`reads identical material ${lag} frames on as the floor at lag ${lag}, loud at the flipped lag, inside both passes`, () => {
+      const soft = softPad(RATE);
+      const candidate = lateAfterAnchor(soft, lag);
+      expect(differencePeakDbAfter(pass(guarded(soft)), pass(guarded(candidate)), lag, 0, RATE)).toBe(-200);
+      const flipped = differencePeakDbAfter(pass(guarded(soft)), pass(guarded(candidate)), -lag, 0, RATE);
+      expect(flipped).not.toBeNull();
+      expect(flipped as number).toBeGreaterThan(-40);
+    });
+  }
   it("is null for a silent pass or a start past the end", () => {
     const sound = new Float32Array(100).fill(0.5);
     expect(differencePeakDbAfter(pass(new Float32Array(100)), pass(sound), 0, 0, RATE)).toBeNull();
