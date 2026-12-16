@@ -74,7 +74,7 @@ No console warnings or errors in either run.
 - The bounced file is longer than the region by the audible tail (`tail: true`, cut where it falls under −72 dB,
   `SilenceThreshold`), and the unmerged lanes row shows what that does: a one-bar job's span ends 341 PPQN (48 kHz)
   into the next bar, so the second job goes to lane 1. At 44.1 kHz the same span ends 562 PPQN in, 221 PPQN (about
-  0.25 s) later. Not looked into: Synth C is a default Vaporisateur, not the demo's pad, and both rates put the second
+  0.12 s) later. Not looked into: Synth C is a default Vaporisateur, not the demo's pad, and both rates put the second
   job on lane 1 as `assignLanes` says.
 - After a frozen unit is deleted and the deletion undone, the unit comes back unfrozen. That is the source's design
   (the entry is dropped on deletion, nothing re-adds it on undo), recorded here, not judged.
@@ -83,7 +83,7 @@ No console warnings or errors in either run.
 
 - Freeze's SOUND: a frozen unit's audio exists only in the live engine (`engine.setFrozenAudio`); an offline render of
   a copy plays the live chain. The demo page measures it with its live tap.
-- The sidechain refusal (`hasSidechainDependents`): the spec names it, the row list does not; not exercised.
+- The sidechain refusal: `AudioUnitFreeze.ts:83` refuses it ("Cannot Freeze", sidechain source); not exercised.
 - A partial pre-roll (one that starts after 0, inside the content). Such a render starts with the ~5 ms jump fade and
   misses whatever rang before it (export.md, Accuracy and edges), so it cannot be compared for equality; the page
   only checks the full pre-roll and its cold control.
@@ -136,7 +136,7 @@ silence (the missing part peaks at −83 dBFS). Not filed: both cuts are the doc
 | change baselines (four rebuilds) | 44.1k | 10 % | A frozen 7 % | A frozen + B bounced 1–2 % |
 
 Bounce saves about as much as Freeze: the muted source region produces no notes, and the source unit adds next to
-nothing on silence (measured; the spec read it from source as "keeps running").
+nothing on silence (measured; reading the source alone suggests the unit keeps running).
 
 ### Changes (each from a fresh "A frozen, B bounced" baseline)
 
@@ -152,6 +152,6 @@ Browser checks: the bounce Tape's label equals `bounceTapeLabel(BOUNCE_LABEL)` (
 `bounce-tape`, at the source's index + 1; units after the bounce read `Synth A@0, Synth B@1, Synth B Bounce@2,
 Output@3`), and a deleted unit leaves `rootBoxAdapter.audioUnits.adapters()` (the lanes show only the Tape).
 
-A fresh engine on the page reads an absurd `cpuLoad` for about a second when the old engine's clock lease is
-released first: `debug/2026-12-15-dsp-load-clock-restart/note.md`. The page starts the new engine before it releases
+A fresh engine on the page reads one or more absurd `cpuLoad` figures (a block measured in seconds) when the old
+engine's clock lease is released first: `debug/2026-12-15-dsp-load-clock-restart/note.md`. The page starts the new engine before it releases
 the old one.

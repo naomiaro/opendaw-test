@@ -211,16 +211,18 @@ project (identical Vaporisateur pads into a Reverb, one four-bar region each, 11
   - Deleting the source leaves the bounced Tape in place.
 - **Sound** (live tap on the engine output, two live passes as the control: residual −200 dBFS): inside the region both
   Freeze and Bounce are bit-identical to the live unit. They differ only in the reverb tail, by what the SDK cuts:
-  the frozen render ends where the offline render trims trailing silence (the missing part peaks at −83 dBFS), the
-  bounce ends at −72 dBFS (the missing part peaks at −72.0 dBFS). (upstream: packages/studio/core/src/AudioUnitFreeze.ts
-  renders through `OfflineEngineRenderer.start`, whose render keeps the frames up to its silence tail's cut:
+  the frozen render ends where the offline render trims trailing silence (the missing part peaks at −83 dBFS; the
+  cause read from source, consistent with the −83 dBFS missing part), the bounce ends at −72 dBFS (the missing part
+  peaks at −72.0 dBFS). (upstream: packages/studio/core/src/AudioUnitFreeze.ts renders through
+  `OfflineEngineRenderer.start`, whose render keeps the frames up to its silence tail's cut:
   packages/studio/core-wasm/src/offline-worker.ts and silence-tail.ts at the 0.1.4 tag)
 - **DSP load** (the engine's `cpuLoad`, median of reads 2–4 over 4 s): both live 10–11 % (15 % in one run), Synth A
   frozen 7–8 %, Synth B bounced 7 %, both converted 1–2 %. In the measured run Bounce saved about as much as Freeze:
   the muted source region produces no notes and the source unit adds next to nothing on silence. Measured on one
   machine and one browser (Chrome, 12 hardware threads); other hardware is not measured.
-- A fresh engine reads an absurd `cpuLoad` for about a second when the old engine's clock lease is released first;
-  start the new engine before releasing the old one (a console probe, no repro page yet, nothing filed).
+- A fresh engine reads one or more absurd `cpuLoad` figures (a block measured in seconds) when the old engine's clock
+  lease is released first; start the new engine before releasing the old one (a console probe, no repro page yet,
+  nothing filed).
   (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md)
 - Audit: 12 of 12 rows match the source at both page rates, among them a range's pre-roll cut landing on the frame, a
   range's stem sum, the bounce's edit and undo, and the freeze rules above

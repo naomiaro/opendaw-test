@@ -66,8 +66,8 @@ label, `lanes.ts` / `readers.ts` read the lanes and the freeze flag through the 
 `stereoTap.ts` the live tap and its comparison, `pattern.ts` the notes). SDK rules and measured figures:
 `references/export.md`, Freeze vs Bounce. The demo's own measurements (sound check, CPU, each change, save and
 reopen): `debug/2026-12-15-freeze-vs-bounce/note.md`.
-- The page starts the new engine before it releases the old one: a fresh engine reads an absurd `cpuLoad` for about
-  a second otherwise (`debug/2026-12-15-dsp-load-clock-restart/note.md`).
+- The page starts the new engine before it releases the old one: a fresh engine reads one or more
+  absurd `cpuLoad` figures (a block measured in seconds) otherwise (`debug/2026-12-15-dsp-load-clock-restart/note.md`).
 - Standing check `freeze-bounce-audit-debug-demo.html` (unlisted; `?rate=44100`): 12 rows, each one claim of
   `AudioBounce.ts` / `AudioUnitFreeze.ts` read on the box graph or on offline renders, judges in
   `src/lib/audit/freezeBounce.ts` (`freezeBounce.test.ts`). It does not measure Freeze's sound (a frozen unit's audio
