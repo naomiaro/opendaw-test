@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   crestGains,
+  envelopeMinima,
   envelopePeriod,
   harmonicDb,
   impulsePeaks,
@@ -122,6 +123,12 @@ describe.each(RATES)("readers at %i Hz", rate => {
       const fit = triangleFit(noisy);
       expect(fit.residual).toBeLessThan(0.02);
       expect(Math.abs(fit.riseFrames / (period / 2) - 1)).toBeLessThan(0.05);
+    });
+
+    it("envelopeMinima: the troughs inside the sequence, one period apart, cut-off ends left out", () => {
+      const minima = envelopeMinima(gains);
+      expect(minima.length).toBe(3);
+      minima.forEach((frame, k) => expect(Math.abs(frame - (k + 1) * period)).toBeLessThanOrEqual(rate / 1000));
     });
 
     it("throws without two minima", () => {

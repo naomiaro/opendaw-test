@@ -50,8 +50,10 @@ export class LevelFloorError extends Error {
   }
 }
 
-const fmt = (value: number): string => (Number.isFinite(value) ? value.toFixed(2) : value > 0 ? "+inf" : "−inf");
-const num = (value: number): number | null => (Number.isFinite(value) ? value : null);
+/** A figure for a row's text: two decimals, infinities spelled out */
+export const fmt = (value: number): string => (Number.isFinite(value) ? value.toFixed(2) : value > 0 ? "+inf" : "−inf");
+/** A figure for a row's values: a non-finite number is `null` (JSON has no infinity) */
+export const num = (value: number): number | null => (Number.isFinite(value) ? value : null);
 
 export function requireLevel(channel: Float32Array, from: number, to: number, what: string): void {
   const peak = peakDb(channel, from, to);

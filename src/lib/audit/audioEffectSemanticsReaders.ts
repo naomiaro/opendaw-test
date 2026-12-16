@@ -17,7 +17,7 @@ const assertWindow = (name: string, channel: Float32Array, from: number, to: num
   }
 };
 
-const toDb = (amplitude: number): number => 20 * Math.log10(amplitude);
+export const toDb = (amplitude: number): number => 20 * Math.log10(amplitude);
 
 /** Largest absolute sample in dBFS; silence reads -Infinity. */
 export function peakDb(channel: Float32Array, from: number, to: number): number {
@@ -170,6 +170,11 @@ const localMinima = (gains: readonly CrestGain[]): number[] => {
   }
   return minima;
 };
+
+/** The frames of the gain sequence's local minima (one per low region, as `envelopePeriod` finds them) */
+export function envelopeMinima(gains: readonly CrestGain[]): number[] {
+  return localMinima(gains).map(index => gains[index].frame);
+}
 
 /** Mean distance in frames between successive local minima of the gain sequence. Fewer than two minima throw. */
 export function envelopePeriod(gains: readonly CrestGain[]): number {

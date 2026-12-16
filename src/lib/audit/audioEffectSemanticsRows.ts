@@ -19,11 +19,12 @@ import { EffectFactories, type EffectFactory, type Project } from "@opendaw/stud
 import { intField } from "@/lib/deviceFields";
 import type { AesJudge, AesStatus, AesVerdict } from "./audioEffectSemanticsJudges";
 import type { AesSignal } from "./audioEffectSemanticsSignals";
+import { COLOUR_ROWS, TIDAL_FRACTIONS } from "./audioEffectSemanticsRows/colour";
 import { BARE_UNIT_IDENTITY } from "./audioEffectSemanticsRows/controls";
 import { DYNAMICS_ROWS } from "./audioEffectSemanticsRows/dynamics";
 import { DELAY_FRACTIONS, FILTERS_DELAY_ROWS } from "./audioEffectSemanticsRows/filtersDelay";
 import { insertDevice } from "./audioEffectSemanticsRows/insertDevice";
-export { BARE_UNIT_IDENTITY, DYNAMICS_ROWS, FILTERS_DELAY_ROWS, insertDevice };
+export { BARE_UNIT_IDENTITY, COLOUR_ROWS, DYNAMICS_ROWS, FILTERS_DELAY_ROWS, insertDevice };
 
 export const AES_DEVICES = [
   "compressor", "gate", "maximizer", "revamp", "delay", "crusher", "stereo-tool", "tidal", "fold", "waveshaper",
@@ -280,13 +281,6 @@ const foldOversamplingRow: AesRangeRow = {
 
 const fraction = (label: StringResult): string => `${label.value}${label.unit}`;
 
-/** The Tidal manual's rates (§1 Rate, its table read column by column) */
-const TIDAL_RATES = [
-  "1/1", "1/2", "1/3", "1/4", "3/16",
-  "1/6", "1/8", "3/32", "1/12", "1/16", "3/64", "1/24",
-  "1/32", "1/48", "1/64", "1/96", "1/128",
-];
-
 const compressor = (id: string, field: string, label: string, claim: string, min: number, max: number, unit: string) =>
   rangeRow({ id: `range-compressor-${id}`, device: "compressor", factory: Compressor, label, claim, fields: [field], min, max, unit });
 
@@ -397,7 +391,7 @@ const STEREO_TOOL_RANGES: readonly AesRangeRow[] = [
 const TIDAL_RANGES: readonly AesRangeRow[] = [
   choiceRow({ id: "range-tidal-rate", device: "tidal", factory: Tidal, label: "Rates",
     claim: "Tidal §1 Rate: the tempo-synced fractions of the table, in its order", fields: ["rate"],
-    choices: TIDAL_RATES, read: fraction }),
+    choices: TIDAL_FRACTIONS, read: fraction }),
   rangeRow({ id: "range-tidal-slope", device: "tidal", factory: Tidal, label: "Slope range",
     claim: "Tidal §2 Slope: −100.0% to +100.0%", fields: ["slope"], min: -1, max: 1, unit: "%" }),
   rangeRow({ id: "range-tidal-offset", device: "tidal", factory: Tidal, label: "Offset range",
@@ -433,7 +427,9 @@ export const RANGE_ROWS: readonly AesRangeRow[] = [
 ];
 
 // The device rows (spec order: Compressor … Waveshaper) go between the ranges and the controls as later tasks add them
-export const AES_ROWS: readonly AesRow[] = [BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS, ...FILTERS_DELAY_ROWS];
+export const AES_ROWS: readonly AesRow[] = [
+  BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS, ...FILTERS_DELAY_ROWS, ...COLOUR_ROWS,
+];
 
 const isDevice = (value: string): value is AesDevice => (AES_DEVICES as readonly string[]).includes(value);
 

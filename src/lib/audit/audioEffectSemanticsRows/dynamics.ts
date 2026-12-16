@@ -9,9 +9,9 @@
 import type { AudioUnitBox } from "@opendaw/studio-boxes";
 import { EffectFactories, type EffectBox, type EffectFactory, type Project } from "@opendaw/studio-core";
 import { boolField, floatField } from "@/lib/deviceFields";
-import { crestGains, peakDb, toneDb } from "../audioEffectSemanticsReaders";
+import { crestGains, peakDb, toDb, toneDb } from "../audioEffectSemanticsReaders";
 import {
-  judge, judgeBitIdentical, judgeLevelChange, judgeRenderEqual, judgeRendersDiffer, reported, requireLevel,
+  fmt, judge, judgeBitIdentical, judgeLevelChange, num, judgeRenderEqual, judgeRendersDiffer, reported, requireLevel,
   type AesContext, type AesJudge, type AesStatus,
 } from "../audioEffectSemanticsJudges";
 import {
@@ -84,9 +84,6 @@ export interface Window {
 const framesOf = (window: Window, rate: number, length: number): [number, number] =>
   [Math.round(window.fromSeconds * rate), Math.min(Math.round(window.toSeconds * rate), length)];
 
-const fmt = (db: number): string => (Number.isFinite(db) ? db.toFixed(2) : db > 0 ? "+inf" : "−inf");
-const num = (value: number): number | null => (Number.isFinite(value) ? value : null);
-const toDb = (gain: number): number => 20 * Math.log10(gain);
 
 const floorAll = (channels: readonly Float32Array[], window: Window, rate: number, what: string): void =>
   channels.forEach((channel, index) => {
