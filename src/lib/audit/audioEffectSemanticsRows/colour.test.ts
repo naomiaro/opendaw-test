@@ -81,7 +81,7 @@ describe("the Crusher, Stereo Tool, Tidal, Fold and Waveshaper rows", () => {
     }
   });
 
-  it("the baselines read back at the spec's values", () => {
+  it("the baselines read back at their documented values", () => {
     readBack(chainAfter(crusher())[0], { crush: 0, bits: 16, boost: 0, mix: 1 });
     readBack(chainAfter(stereoTool())[0], {
       volume: 0, panning: 0, stereo: 0, invertL: false, invertR: false, swap: false, panningMixing: Mixing.Linear,
@@ -497,3 +497,22 @@ for (const RATE of RATES) {
     });
   });
 }
+
+describe("tidal-shapes-reported", () => {
+  const RATE = 48_000;
+  const shapes = rowById("tidal-shapes-reported");
+  const input = shapes.signal.make(RATE);
+  const ctx = { rate: RATE, bpm: 120, input } as AesContext;
+  const copies = (frames: number) => shapes.renders.map(() => input.map(channel => channel.slice(0, frames)));
+
+  it("reports a render with no envelope to fit as unreadable (the fit's own refusal)", () => {
+    const verdict = shapes.judge(input, copies(input[0].length), ctx);
+    expect(verdict.status).toBe("reported");
+    expect(verdict.figure).toMatch(/unreadable \(triangleFit: \d+ minima/);
+  });
+
+  it("rethrows any other failure, so the row errors", () => {
+    // Renders shorter than the window: the crest reader refuses the window, which is a fault, not a figure
+    expect(() => shapes.judge(input, copies(Math.round(RATE * 1.5)), ctx)).toThrow(/crestGains: window/);
+  });
+});

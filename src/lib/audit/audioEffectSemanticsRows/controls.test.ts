@@ -2,12 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 import { UUID } from "@opendaw/lib-std";
 import { CaptureAudioBox } from "@opendaw/studio-boxes";
 import type { Project } from "@opendaw/studio-core";
+import { Int32Field } from "@opendaw/lib-box";
+import { PluginBoxes } from "@opendaw/studio-adapters";
 import { audioEffectHostFixture, transact } from "@/lib/testing/boxGraphFixtures";
+import { boolField, floatField, intField, schemaBoxOf, stringField } from "@/lib/deviceFields";
 import { dbToGain, type Stereo } from "../audioEffectSemanticsSignals";
 import {
   judgeBitIdentical, judgeLevelChange, judgeRenderEqual, LevelFloorError, type AesContext, type AesJudge,
 } from "../audioEffectSemanticsJudges";
-import { AES_ROWS, type AesBuild, type AesRenderRow } from "../audioEffectSemanticsRows";
+import { AES_ROWS, type AesBuild, type AesRenderRow, type AesRow } from "../audioEffectSemanticsRows";
 import { CONTROL_ROWS } from "./controls";
 import { SHAPER_HZ, judgeHarmonic, judgeOnGrid, judgeTidalPeriod } from "./colour";
 import { judgeEchoAt } from "./filtersDelay";
@@ -166,4 +169,57 @@ describe("the positive controls", () => {
       });
     });
   }
+});
+
+/** The one device a build inserts, as a box */
+const deviceOf = (build: AesBuild) => {
+  const fx = fixture();
+  build(fx.project, fx.unit);
+  const boxes = fx.unit.audioEffects.pointerHub.incoming().map(pointer => pointer.box);
+  expect(boxes.length).toBe(1);
+  return boxes[0];
+};
+
+/** Each setting read back from the box, by the field's own type */
+const readBack = (box: Parameters<typeof floatField>[0], settings: Readonly<Record<string, number | boolean | string>>) => {
+  for (const [path, value] of Object.entries(settings)) {
+    if (typeof value === "boolean") expect(boolField(box, path).getValue(), path).toBe(value);
+    else if (typeof value === "string") expect(stringField(box, path).getValue(), path).toBe(value);
+    else if (PluginBoxes.fieldAt(schemaBoxOf(box), path) instanceof Int32Field) {
+      expect(intField(box, path).getValue(), path).toBe(value);
+    } else expect(floatField(box, path).getValue(), path).toBeCloseTo(value, 6);
+  }
+};
+
+const rowOf = (id: string): AesRow => {
+  const found = AES_ROWS.find(row => row.id === id);
+  if (found === undefined) throw new Error(`no row ${id}`);
+  return found;
+};
+
+describe("the positive controls' builds and signals", () => {
+  it("each build writes the settings its claim names", () => {
+    readBack(deviceOf(byId("control-sample-exact").renders[0].build), { bits: 4, crush: 0, mix: 1 });
+    readBack(deviceOf(byId("control-grid").renders[0].build), { bits: 16, crush: 0, mix: 1 });
+    readBack(deviceOf(byId("control-level").renders[0].build), { volume: -6 });
+    const [cut6, cut0] = byId("control-render-equal").renders.map(render => deviceOf(render.build));
+    readBack(cut6, { volume: -6 });
+    readBack(cut0, { volume: 0 });
+    readBack(deviceOf(byId("control-lag").renders[0].build), { delayMillis: 100, delayMusical: 0, feedback: 0 });
+    readBack(deviceOf(byId("control-harmonic").renders[0].build), { equation: "asymmetric", inputGain: 12, mix: 1 });
+    // rate index 3 is 1/4 in the Tidal manual's table
+    readBack(deviceOf(byId("control-period").renders[0].build), { rate: 3, depth: 1 });
+  });
+
+  it("a control shares its signal object with the row it guards, where one feeds the same device the same input", () => {
+    const sameSignal = (control: string, guarded: string) => {
+      const row = rowOf(guarded);
+      if (row.kind !== "render") throw new Error(`${guarded} is not a render row`);
+      expect(byId(control).signal, `${control} / ${guarded}`).toBe(row.signal);
+    };
+    sameSignal("control-lag", "delay-ms-100");
+    sameSignal("control-grid", "crusher-bits-4-grid");
+    sameSignal("control-sample-exact", "crusher-bits-4-grid");
+    sameSignal("control-harmonic", "waveshaper-asymmetric-second-harmonic");
+  });
 });

@@ -7,7 +7,7 @@
  * 1..1.9 s (whole cycles of every probe, all multiples of 10 Hz, at both rates). Delay: an impulse at −20 dBFS, 1 s in
  * (past the delay's 0.5 s interpolation), read as echo clusters or as the peak in a slot where an echo is due.
  *
- * A judge a positive control uses (controls.ts) is exported, so the control is built from the same factory.
+ * What controls.ts reuses (judges, signals, builds) is exported.
  */
 import { EffectFactories } from "@opendaw/studio-core";
 import { impulsePeaks, peakDb, sampleExact, toDb, toneDb } from "../audioEffectSemanticsReaders";
@@ -69,9 +69,10 @@ export const REVAMP_BANDS = ["highPass", "lowShelf", "lowBell", "midBell", "high
 const REVAMP_BASELINE: DeviceSettings = Object.fromEntries(REVAMP_BANDS.map(band => [`${band}.enabled`, false]));
 
 /**
- * The spec's Delay baseline: dry at the knob's bottom (the decibel mapping's y(0) = −∞; fields do not clamp; −72 is
- * the lowest finite value, a different setting), wet 0 dB, no feedback, cross, filter or LFO depth, both pre-delays
- * Off at 0 ms, sync Off and 0 ms (a row sets the one it reads: `delayMillis` is "additional" per the schema).
+ * The Delay baseline (static settings, so each row varies one control from it): dry at the knob's bottom (the
+ * decibel mapping's y(0) = −∞; fields do not clamp; −72 is the lowest finite value, a different setting), wet 0 dB,
+ * no feedback, cross, filter or LFO depth, both pre-delays Off at 0 ms, sync Off and 0 ms (a row sets the one it
+ * reads: `delayMillis` is "additional" per the schema).
  */
 export const DELAY_BASELINE: DeviceSettings = {
   dry: Number.NEGATIVE_INFINITY, wet: 0, feedback: 0, cross: 0, filter: 0, lfoDepth: 0,

@@ -119,7 +119,7 @@ describe("the Revamp and Delay rows", () => {
     }
   });
 
-  it("the Revamp slope and cutoff rows set the spec's cutoffs, Q 0.707 and their order index", () => {
+  it("the Revamp slope and cutoff rows set the rows' cutoffs, Q 0.707 and their order index", () => {
     for (const [filter, path, hz] of [["high-pass", "highPass", 2000], ["low-pass", "lowPass", 200]] as const) {
       [12, 24, 36, 48].forEach((slope, order) => {
         const [box] = chainAfter(rowById(`revamp-${filter}-slope-${slope}`).renders[0].build);

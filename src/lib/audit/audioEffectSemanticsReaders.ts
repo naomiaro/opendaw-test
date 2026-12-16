@@ -183,6 +183,14 @@ export function envelopePeriod(gains: readonly CrestGain[]): number {
   return (gains[minima[minima.length - 1]].frame - gains[minima[0]].frame) / (minima.length - 1);
 }
 
+/** A reader's refusal to fit: the gains hold too few minima for the shape (a figure that cannot be read, not a fault) */
+export class NoFitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NoFitError";
+  }
+}
+
 /**
  * Fit a triangle to the gain sequence: from each minimum the line rises to the largest gain before the next minimum
  * and falls to that minimum. `riseFrames` and `fallFrames` are the means over the periods; `residual` is the RMS
@@ -194,7 +202,7 @@ export function triangleFit(gains: readonly CrestGain[]): {
   residual: number;
 } {
   const minima = localMinima(gains);
-  if (minima.length < 2) throw new Error(`triangleFit: ${minima.length} minima in ${gains.length} gains`);
+  if (minima.length < 2) throw new NoFitError(`triangleFit: ${minima.length} minima in ${gains.length} gains`);
   let rise = 0;
   let fall = 0;
   let squares = 0;

@@ -1,16 +1,16 @@
 /**
  * Crusher, Stereo Tool, Tidal, Fold and Waveshaper rows of the audio effect semantics audit. Every prediction is the
  * manual's (packages/app/manual/public/devices/audio/{crusher,stereotool,tidal,fold,waveshaper}.md in the openDAW
- * checkout); where the manual gives no number the row is `reported`. Every judged window starts 1 s into the render
- * (past parameter smoothing) and is whole seconds long, so it holds whole cycles of every tone at both rates.
+ * checkout); where the manual gives no number the row is `reported`. Windows start 1 s in (past parameter smoothing);
+ * where a tone is read by one bin or on a grid, the window is whole seconds so it holds whole cycles at both rates.
  *
- * A judge a positive control uses (controls.ts) is exported, so the control is built from the same factory.
+ * What controls.ts reuses (judges, signals, builds) is exported.
  */
 import { Mixing } from "@opendaw/lib-dsp";
 import { EffectFactories } from "@opendaw/studio-core";
 import {
   crestGains, envelopeMinima, envelopePeriod, lagFrames, meanHoldRun, onGrid, peakDb, toDb, toneDb, triangleFit,
-  harmonicDb, type CrestGain,
+  harmonicDb, NoFitError, type CrestGain,
 } from "../audioEffectSemanticsReaders";
 import {
   LevelFloorError, fmt, judge, judgeLevelChange, num, reported, requireLevel, type AesContext,
@@ -481,7 +481,7 @@ const reportedOver = (window: Window, read: (reference: Float32Array[], renders:
 
 // Crusher ------------------------------------------------------------------------------------------------------
 
-/** Not a multiple of any internal rate (spec): 997 Hz; whole seconds hold whole cycles of it */
+/** 997 Hz: not a multiple of any internal rate, so no hold lines up with the tone; whole seconds hold whole cycles */
 export const CRUSHER_HZ = 997;
 export const NEAR_FULL = sineSignal(CRUSHER_HZ, -1, SECONDS);
 const CRUSHER_MID = sineSignal(CRUSHER_HZ, -6, SECONDS);
@@ -752,7 +752,9 @@ const TIDAL_ROWS: readonly AesRenderRow[] = [
           const fit = triangleFit(gainsOf(renders[index], reference, 0, TIDAL_WINDOW, ctx.rate));
           return { key, rise: fit.riseFrames / (fit.riseFrames + fit.fallFrames), residual: fit.residual, why: "" };
         } catch (error) {
-          return { key, rise: null, residual: null, why: error instanceof Error ? error.message : String(error) };
+          // Only the fit's own refusal is a figure; anything else is a fault, and the row errors
+          if (!(error instanceof NoFitError)) throw error;
+          return { key, rise: null, residual: null, why: error.message };
         }
       });
       return {

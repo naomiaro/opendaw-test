@@ -93,8 +93,8 @@ Maximizer, Revamp, Delay, Crusher, Stereo Tool, Tidal, Fold, Waveshaper?
 
 2026-12-16, Playwright's Chrome (159) on the dev server, a real click on Run audit. The Mac's default output (MacBook
 Pro Speakers) at 44.1 kHz, read after the runs (offline-only: the device rate is not part of the footing, so the two
-page rates are the standing sweep). Summaries in `.verify-output/`: `audio-effect-semantics-summary-1797460810411.json`
-(48 kHz, 18.9 s) and `audio-effect-semantics-summary-1797460837334.json` (44.1 kHz, 18.8 s). Counts (ok / not ok /
+page rates are the standing sweep). Summaries in `.verify-output/`: `audio-effect-semantics-summary-1797461285529.json`
+(48 kHz, 18.9 s) and `audio-effect-semantics-summary-1797461312612.json` (44.1 kHz, 18.8 s). Counts (ok / not ok /
 errored): **193 / 4 / 0** at both rates. Every not-OK row reads the same at both rates.
 
 The full table, grouped by device; "the same" when the 44.1 kHz figure reads like the 48 kHz one. Not-OK statuses in

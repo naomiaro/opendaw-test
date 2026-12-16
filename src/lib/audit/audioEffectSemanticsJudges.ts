@@ -102,6 +102,7 @@ export function judgeLevelChange(
     const toSeconds = window?.toSeconds ?? seconds - 0.25;
     const from = Math.round(fromSeconds * ctx.rate);
     const to = Math.min(Math.round(toSeconds * ctx.rate), reference[0].length);
+    requireChannels(reference, renders[0], "render 0");
     requireAll(reference, from, to, "reference");
     requireAll(renders[0], from, to, "render 0");
     const level = (channel: Float32Array): number =>
@@ -115,6 +116,13 @@ export function judgeLevelChange(
     };
   });
 }
+
+/** A render judged against the reference must have its channels: a missing channel would go unjudged */
+const requireChannels = (reference: readonly Float32Array[], render: readonly Float32Array[], what: string): void => {
+  if (render.length !== reference.length) {
+    throw new Error(`${what} has ${render.length} channel(s), the reference ${reference.length}`);
+  }
+};
 
 const pairFloor = (renders: readonly Float32Array[][], [a, b]: [number, number]): void => {
   for (const index of [a, b]) {
@@ -161,6 +169,7 @@ export function reported(
 ): AesJudge {
   return judge("reported", (reference, renders, ctx) => {
     requireAll(reference, 0, reference[0].length, "reference");
+    renders.forEach((render, index) => requireChannels(reference, render, `render ${index}`));
     return { status: "reported", ...read(reference, renders, ctx) };
   });
 }

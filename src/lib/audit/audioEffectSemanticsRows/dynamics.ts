@@ -2,7 +2,7 @@
  * Compressor, Gate and Maximizer rows of the audio effect semantics audit. Every prediction is the manual's
  * (packages/app/manual/public/devices/audio/{compressor,gate,maximizer}.md in the openDAW checkout); where the manual
  * gives no number the row is `reported`. Levels of the steady sines are read by one DFT bin at 1 kHz over whole
- * cycles (windows of whole milliseconds); the Maximizer's as max |sample|, as the spec says.
+ * cycles (windows of whole milliseconds); the Maximizer's as max |sample| (its manual speaks of peaks and a ceiling).
  */
 import { EffectFactories } from "@opendaw/studio-core";
 import { crestGains, peakDb, toDb, toneDb } from "../audioEffectSemanticsReaders";
@@ -26,14 +26,14 @@ const LEVEL_TOLERANCE_DB = 0.1;
 // ---------------------------------------------------------------------------------------------------------------
 // Builds
 
-/** The spec's Compressor baseline: lookahead and the auto modes off, makeup 0, attack 0, release 250 ms, hard knee,
+/** The Compressor baseline (static settings, so each row varies one control from it): lookahead and the auto modes off, makeup 0, attack 0, release 250 ms, hard knee,
  *  threshold −20 dB, ratio 4 (the rows that need another ratio say so) */
 const COMPRESSOR_BASELINE: DeviceSettings = {
   lookahead: false, automakeup: false, autoattack: false, autorelease: false, makeup: 0, attack: 0, release: 250,
   knee: 0, inputgain: 0, mix: 1, threshold: -20, ratio: 4,
 };
 
-/** The spec's Gate baseline: threshold −20, return 0, attack 0, hold 0, release 1 ms, floor at its minimum. The
+/** The Gate baseline (static settings, so each row varies one control from it): threshold −20, return 0, attack 0, hold 0, release 1 ms, floor at its minimum. The
  *  floor's mapping is decibel(−72, −12, 0), whose y(0) is −∞ (shown "−∞"): the knob at its bottom writes −∞ to the
  *  field (fields do not clamp), the manual's "−∞: Complete silence". −72 is the schema's default, a finite floor. */
 const GATE_BASELINE: DeviceSettings = {

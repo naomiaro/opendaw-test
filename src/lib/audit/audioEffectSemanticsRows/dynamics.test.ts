@@ -65,7 +65,7 @@ describe("the dynamics rows", () => {
     }
   });
 
-  it("the Compressor baseline reads back at the spec's values", () => {
+  it("the Compressor baseline reads back at its documented values", () => {
     const [box] = chainAfter(compressor());
     for (const name of ["lookahead", "automakeup", "autoattack", "autorelease"]) {
       expect(boolField(box, name).getValue(), name).toBe(false);
@@ -74,7 +74,7 @@ describe("the dynamics rows", () => {
     for (const [name, value] of Object.entries(floats)) expect(floatField(box, name).getValue(), name).toBe(value);
   });
 
-  it("the Gate baseline reads back at the spec's values, floor at the knob's bottom (−∞)", () => {
+  it("the Gate baseline reads back at its documented values, floor at the knob's bottom (−∞)", () => {
     const [box] = chainAfter(gate());
     const floats = { threshold: -20, return: 0, attack: 0, hold: 0, release: 1, floor: -Infinity };
     for (const [name, value] of Object.entries(floats)) expect(floatField(box, name).getValue(), name).toBe(value);
@@ -166,7 +166,7 @@ describe("Compressor judges", () => {
       expect(status(id, input => [shaped(input, seconds => steps(ratio)(seconds) + (seconds < 2 ? 0 : 1))]), id)
         .toBe("differs");
     }
-    // At 24:1 the rise is 5/24 against 5/25 dB, 0.008 apart: under the spec's 0.1 dB, so only 2 and 4 can tell
+    // At 24:1 the rise is 5/24 against 5/25 dB, 0.008 apart: under the 0.1 dB level tolerance, so only 2 and 4 can tell
     for (const ratio of [2, 4]) {
       expect(status(`compressor-slope-r${ratio}`, input => [shaped(input, steps(ratio + 1))])).toBe("differs");
     }

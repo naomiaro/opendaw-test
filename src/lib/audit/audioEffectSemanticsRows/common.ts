@@ -14,7 +14,7 @@ import { insertDevice } from "./insertDevice";
 
 export type { Window };
 
-/** Silent means a peak under this (the spec's reading of a manual "complete silence") */
+/** Silent means a peak under this: how the audit reads a manual's "complete silence" (far under 24-bit resolution) */
 export const SILENT_DBFS = -100;
 
 /** Device settings by schema path (camel cased, dotted through a band): booleans, strings, ints (by the field's own

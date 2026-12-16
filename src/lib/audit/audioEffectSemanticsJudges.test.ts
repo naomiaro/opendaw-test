@@ -92,6 +92,10 @@ describe("judgeLevelChange", () => {
     const verdict = judgeLevelChange(-6, 0.1, "peak", undefined, { fromSeconds: 1.5, toSeconds: 2.5 })(loud, [r], ctx);
     expect(verdict.status).toBe("as-claimed");
   });
+  it("throws on a render with fewer channels than the reference, which would otherwise pass on what it has", () => {
+    const half = [scale(ref()[0], 0.5)];
+    expect(() => judgeIt(ref(), [half], ctx)).toThrow(/render 0 has 1 channel\(s\), the reference 2/);
+  });
 });
 
 describe("judgeRenderEqual / judgeRendersDiffer", () => {
@@ -116,5 +120,9 @@ describe("reported", () => {
     expect(j.kind).toBe("reported");
     expect(j(ref(), [ref()], ctx)).toEqual({ status: "reported", figure: "12.00 ms", values: { ms: 12 } });
     expect(() => j(silent(), [ref()], ctx)).toThrow(LevelFloorError);
+  });
+  it("throws on a render whose channel count differs from the reference", () => {
+    const j = reported(() => ({ figure: "", values: {} }));
+    expect(() => j(ref(), [ref(), [ref()[0]]], ctx)).toThrow(/render 1 has 1 channel\(s\), the reference 2/);
   });
 });

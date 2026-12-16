@@ -138,6 +138,7 @@ async function runRenderRow(
     if (cached === undefined) {
       cached = renderWith(boot, row, null);
       bareCache.set(key, cached);
+      // a failed bare render leaves the cache, so a later row renders it anew; the awaiting row rethrows the failure
       cached.catch(() => bareCache.delete(key));
     }
     reference = await cached;
@@ -247,6 +248,9 @@ const App: React.FC = () => {
       schemaVersion: AES_SCHEMA_VERSION, runToken, sdkVersion: OPENDAW_SDK_VERSION, rate: RATE, elapsedMs: elapsed,
       userAgent: navigator.userAgent, counts: tally, rows: out,
     };
+    // the tally first, so a failed upload still leaves the counts readable on #audit-state
+    setElapsedMs(elapsed);
+    setCounts(`${tally.ok},${tally.notOk},${tally.errored}`);
     const fileName = `audio-effect-semantics-summary-${runToken}.json`;
     try {
       await uploadSummary(fileName, summary);
@@ -258,8 +262,6 @@ const App: React.FC = () => {
       console.warn(`[audio-effect-semantics] summary not uploaded: no /__verify sink on this host (${message})`);
       setStatus(`Done (no /__verify sink on this host: ${message})`);
     }
-    setElapsedMs(elapsed);
-    setCounts(`${tally.ok},${tally.notOk},${tally.errored}`);
     setAuditState("done");
   }, []);
 

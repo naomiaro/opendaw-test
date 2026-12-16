@@ -39,11 +39,11 @@ export const BARE_UNIT_IDENTITY: AesRenderRow = {
 
 // ---------------------------------------------------------------------------------------------------------------
 // Positive controls: one per judge kind except `custom`, `renders-differ` and `reported`, each built to fail it on a
-// correct engine. The judge is the SAME exported
-// factory the guarded rows use (imported, never re-implemented), the claim it is held to is wrong by a wide margin, and
-// the output carries signal (a floor failure would read `error`, which proves nothing). A control that reads
-// `as-claimed` means its judge cannot fail. No control for `custom` (many different functions), `renders-differ` (its
-// guarded rows are themselves the controls of a bit-identical claim) or `reported` (it never fails).
+// correct engine. The judge is the same exported factory the guarded rows use (imported, never re-implemented), the
+// claim it is held to is wrong by a wide margin, and the output carries signal (a floor failure would read `error`,
+// which proves nothing). A control that reads `as-claimed` means its judge cannot fail. No control for `custom` (many
+// different functions), `renders-differ` (its guarded rows are themselves the controls of a bit-identical claim) or
+// `reported` (it never fails).
 
 const control = (spec: {
   id: string; device: AesRenderRow["device"]; label: string; claim: string; signal: AesSignal; bpm?: number;
