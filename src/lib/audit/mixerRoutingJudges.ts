@@ -1,0 +1,126 @@
+// Plain Node must load this file: no SDK value imports.
+import type { Stereo } from "./audioEffectSemanticsSignals";
+import { peakDb } from "./audioEffectSemanticsReaders";
+import { fmt, num, requireLevel } from "./audioEffectSemanticsJudges";
+import { impulseOnsets } from "./mixerRoutingSignals";
+
+export type MrStatus = "as-claimed" | "as-source" | "differs" | "reported";
+export interface MrVerdict {
+  status: MrStatus;
+  figure: string;
+  values: Record<string, number | null>;
+}
+
+export const SILENCE_DB = -120;
+export const LEVEL_TOLERANCE_DB = 0.1;
+export const LAG_TOLERANCE_FRAMES = 1;
+export const SUM_TOLERANCE_ABS = 1e-6;
+
+const pick = (holds: MrStatus, ok: boolean): MrStatus => (ok ? holds : "differs");
+
+export function judgeGainDb(
+  holds: MrStatus,
+  out: Float32Array,
+  input: Float32Array,
+  expectedDb: number,
+  window: [number, number]
+): MrVerdict {
+  const [from, to] = window;
+  requireLevel(out, from, to, "output");
+  requireLevel(input, from, to, "input");
+  const gainDb = peakDb(out, from, to) - peakDb(input, from, to);
+  return {
+    status: pick(holds, Math.abs(gainDb - expectedDb) <= LEVEL_TOLERANCE_DB),
+    figure: `${fmt(gainDb)} dB, expected ${fmt(expectedDb)} dB`,
+    values: { gainDb: num(gainDb), expectedDb }
+  };
+}
+
+export function judgeSilent(
+  holds: MrStatus,
+  out: Float32Array,
+  companion: Float32Array,
+  window: [number, number]
+): MrVerdict {
+  const [from, to] = window;
+  requireLevel(companion, from, to, "companion");
+  const outDb = peakDb(out, from, to);
+  return {
+    status: pick(holds, outDb <= SILENCE_DB),
+    figure: `${fmt(outDb)} dBFS against the ${fmt(SILENCE_DB)} dBFS silence line`,
+    values: { outDb: num(outDb), companionDb: num(peakDb(companion, from, to)) }
+  };
+}
+
+export function judgeSum(
+  holds: MrStatus,
+  whole: Stereo,
+  parts: readonly Stereo[],
+  window: [number, number]
+): MrVerdict {
+  const [from, to] = window;
+  whole.forEach((channel, c) => requireLevel(channel, from, to, `whole, channel ${c}`));
+  let worst = 0;
+  for (let c = 0; c < 2; c++) {
+    for (let i = from; i < to; i++) {
+      let sum = 0;
+      for (const part of parts) sum += part[c][i];
+      worst = Math.max(worst, Math.abs(whole[c][i] - sum));
+    }
+  }
+  return {
+    status: pick(holds, worst <= SUM_TOLERANCE_ABS),
+    figure: `largest difference ${worst.toExponential(2)} against ${SUM_TOLERANCE_ABS.toExponential(0)}`,
+    values: { maxDiff: num(worst) }
+  };
+}
+
+export function judgeLagFrames(
+  holds: MrStatus,
+  reference: Float32Array,
+  candidate: Float32Array,
+  expectedFrames: number,
+  threshold: number
+): MrVerdict {
+  requireLevel(reference, 0, reference.length, "reference");
+  requireLevel(candidate, 0, candidate.length, "candidate");
+  const first = (channel: Float32Array): number | null => impulseOnsets(channel, threshold, 1)[0] ?? null;
+  const ref = first(reference);
+  const cand = first(candidate);
+  if (ref === null || cand === null) {
+    return {
+      status: "differs",
+      figure: `no onset above ${threshold} in the ${ref === null ? "reference" : "candidate"}`,
+      values: { lagFrames: null, expectedFrames }
+    };
+  }
+  const lag = cand - ref;
+  return {
+    status: pick(holds, Math.abs(lag - expectedFrames) <= LAG_TOLERANCE_FRAMES),
+    figure: `${lag} frames, expected ${expectedFrames}`,
+    values: { lagFrames: lag, expectedFrames }
+  };
+}
+
+/** Samples above `threshold` are peaks: exactly one, of the expected amplitude, holds. */
+export function judgeSinglePeak(
+  holds: MrStatus,
+  out: Float32Array,
+  expectedAmplitude: number,
+  threshold: number
+): MrVerdict {
+  requireLevel(out, 0, out.length, "output");
+  let peaks = 0;
+  let amplitude = 0;
+  for (let i = 0; i < out.length; i++) {
+    const v = Math.abs(out[i]);
+    if (v > threshold) peaks++;
+    amplitude = Math.max(amplitude, v);
+  }
+  const amplitudeOk = Math.abs(amplitude - expectedAmplitude) <= expectedAmplitude * 1e-3;
+  return {
+    status: pick(holds, peaks === 1 && amplitudeOk),
+    figure: `${peaks} peak${peaks === 1 ? "" : "s"}, amplitude ${fmt(amplitude)}, expected ${fmt(expectedAmplitude)}`,
+    values: { peaks, amplitude: num(amplitude), expectedAmplitude }
+  };
+}
