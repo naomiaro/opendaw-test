@@ -79,7 +79,7 @@ export function stereoProbeSignal(seconds: number): AesSignal; // L 440 Hz −12
 **Interfaces — Produces** (all pure; windows in frames `[from, to)`; throw on an empty or outside window):
 ```ts
 export function peakDb(channel: Float32Array, from: number, to: number): number;      // max |x|, dBFS; silence −Infinity
-export function rmsDb(channel: Float32Array, from: number, to: number): number;       // re-export from fxContainers
+export { rmsDb, sampleExact, maxAbsDiff, type SampleExactRead } from "./signalCompare"; // moved out of fxContainers.ts (see Step 3)
 export function toneDb(channel: Float32Array, from: number, to: number, hz: number, rate: number): number; // single-bin DFT amplitude, dBFS peak-equivalent
 export function harmonicDb(channel: Float32Array, from: number, to: number, hz: number, harmonic: number, rate: number): number; // relative to the fundamental
 export function crestGains(output: Float32Array, input: Float32Array, from: number, to: number): { frame: number; gain: number }[]; // out/in at input's local |max| per cycle
@@ -92,19 +92,21 @@ export function lagFrames(input: Float32Array, output: Float32Array, around: num
 ```
 - [ ] **Step 1: Write failing tests**, each at 48000 and 44100, on synthesized arrays: `toneDb` of a 1 kHz sine at −12 dBFS over 0.1 s reads −12 within 0.01; `harmonicDb` of `sin + 0.001·sin(2ω)` reads −60 within 0.1 and of a pure sine < −120; `crestGains` of output = 0.5·input reads 0.5 at every crest; `impulsePeaks` finds echoes at known frames and values; `onGrid` on `round(x·15)/15` is true with `distinct ≤ 31`, false on the raw sine; `meanHoldRun` of a sample-and-hold of a 997 Hz sine at `r/20` reads `r/20` within 1 %; `envelopePeriod`/`triangleFit` on a synthesized triangle-AM sine (period 0.5 s) read the period within 0.5 % and residual < 0.5 %; `lagFrames` finds a 240-frame shift.
 - [ ] **Step 2:** run the file — FAIL.
-- [ ] **Step 3:** Implement. `toneDb` over whole cycles only (`to − from` a multiple of `rate/hz` when integral; the test windows are chosen so); `lagFrames` calls `bestLag` from `./lagEstimate`.
+- [ ] **Step 3:** First move `SampleExactRead`, `sampleExact`, `maxAbsDiff`, `rmsDb` (and the private `assertSameShape`) verbatim from `src/lib/audit/fxContainers.ts` into a new pure module `src/lib/audit/signalCompare.ts` (no SDK imports), and have `fxContainers.ts` import and re-export them so its callers and tests are unchanged (`npx vitest run src/lib/audit/fxContainers.test.ts` still passes). Then implement. `toneDb` over whole cycles only (`to − from` a multiple of `rate/hz` when integral; the test windows are chosen so); `lagFrames` calls `bestLag` from `./lagEstimate`.
 - [ ] **Step 4:** PASS. **Step 5:** Commit `feat(audit): audio effect semantics readers`.
 
 ### Task 3: Judges and verdicts
 
 **Files:** Create `src/lib/audit/audioEffectSemanticsJudges.ts`, Test `…Judges.test.ts`
 
-**Interfaces — Consumes:** Task 2 readers, `sampleExact` from `./fxContainers`. **Produces:**
+**Interfaces — Consumes:** Task 2 readers, `sampleExact` from `./signalCompare`. **Produces:**
 ```ts
 export type AesStatus = "as-claimed" | "differs" | "reported";
 export interface AesVerdict { status: AesStatus; figure: string; values: Record<string, number | null> }
 export interface AesContext { rate: number; bpm: number; input: Stereo }
-export type AesJudge = (reference: Float32Array[], renders: readonly Float32Array[][], ctx: AesContext) => AesVerdict;
+export type AesJudgeKind = "sample-exact" | "level" | "lag" | "grid" | "harmonic" | "period" | "render-equal" | "renders-differ" | "reported" | "custom";
+export type AesJudge = ((reference: Float32Array[], renders: readonly Float32Array[][], ctx: AesContext) => AesVerdict) & { readonly kind: AesJudgeKind };
+export function judge(kind: AesJudgeKind, fn: (reference: Float32Array[], renders: readonly Float32Array[][], ctx: AesContext) => AesVerdict): AesJudge; // tags a judge; later tasks build their judges with it
 export const LEVEL_FLOOR_DB = -60;                 // any judged channel's peak below this → throws LevelFloorError
 export class LevelFloorError extends Error {}
 export function requireLevel(channel: Float32Array, from: number, to: number, what: string): void;
@@ -187,7 +189,7 @@ Notes the spec fixes: Crusher 997 Hz; grid rows judge the manual's formula, dist
 
 **Interfaces — Produces:** `export const CONTROL_ROWS: readonly AesRenderRow[]` — `control-sample-exact`, `control-level`, `control-lag`, `control-grid`, `control-harmonic`, `control-period`, each built as in the spec's "Positive controls" and using the SAME judge function as the rows it guards (import it, do not re-implement), `expected: "differs"`.
 
-- [ ] **Step 1: Failing test:** every control's judge is (by identity, `toBe`) a judge used by at least one non-control row of its kind; on synthetic output shaped like the control's build (e.g. 16-bit output judged on the 4-bit grid), each reads `differs`.
+- [ ] **Step 1: Failing test:** every control's judge `kind` is the kind of at least one non-control row's judge, and each control is built by the same exported factory function as those rows (the device modules export their judge factories; the controls import them); on synthetic output shaped like the control's build (e.g. 16-bit output judged on the 4-bit grid), each reads `differs`.
 - [ ] **Step 2–4:** FAIL, implement, PASS.
 - [ ] **Step 5:** Commit `feat(audit): positive controls`.
 
