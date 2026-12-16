@@ -7,7 +7,7 @@ Documented bugs and open questions from working with the OpenDAW SDK. Each inves
 Drafts that are written and not posted. Find them at any time with `ls debug/*/drafts/TO-REVIEW-*`.
 
 
-- [Gate and Crusher manuals, and Fold's oversampling description, disagree with the devices — openDAW](./2026-12-16-audio-effect-semantics/drafts/TO-REVIEW-opendaw-manual-ranges.md): from the audio effect semantics audit (0.1.7); item 3 (Crusher level counts) is cosmetic, keep or cut.
+- [Gate and Crusher manuals, and Fold's oversampling description, disagree with the devices — openDAW](./2026-12-16-audio-effect-semantics/drafts/TO-REVIEW-opendaw-manual-ranges.md): from the audio effect semantics audit (0.1.7); item 3 is the Crusher level counts.
 - [Delay: the first echo is 0.35 dB under Wet; the manual places the 0.96 gain in the feedback loop only — openDAW](./2026-12-16-audio-effect-semantics/drafts/TO-REVIEW-opendaw-delay-wet.md): from the same audit; asks which side is meant.
 - [`cpuLoad` reads seconds-long blocks after the DSP-load clock restarts — openDAW, NOT READY TO POST](./2026-12-15-dsp-load-clock-restart/drafts/TO-REVIEW-opendaw.md): console probe only; a repro page comes first.
 

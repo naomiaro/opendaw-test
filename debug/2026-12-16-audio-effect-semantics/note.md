@@ -462,7 +462,7 @@ is not meant to carry it. Which one is the maintainer's choice. Draft: `TO-REVIE
   the crate's own test expects {−1, 0, 1} at one bit (`:187-201`).
 
 Read: **the engine follows the manual's formula; the level counts in the text are wrong for a bipolar signal.**
-Cosmetic. Included as the third item of `TO-REVIEW-opendaw-manual-ranges.md`, for the user to keep or cut.
+Cosmetic, kept on the user's read as the third item of `TO-REVIEW-opendaw-manual-ranges.md`.
 
 ## Not covered
 

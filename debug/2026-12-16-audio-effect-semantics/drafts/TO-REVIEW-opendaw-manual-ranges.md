@@ -1,7 +1,6 @@
 Not posted. Target: https://github.com/andremichelle/openDAW/issues. Title: **Gate and Crusher manuals, and Fold's
 oversampling description, disagree with the devices**
 
-Item 3 (Crusher) is cosmetic: keep or cut it on the read.
 
 ---
 
