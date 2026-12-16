@@ -133,3 +133,22 @@ export function judgeSinglePeak(
     values: { peaks, amplitude: num(amplitude), expectedAmplitude }
   };
 }
+
+/** Every channel's peak over the whole render lies in [minDb, maxDb]: the project's own level, so no row passes on near-silence */
+export function judgePeakRange(
+  holds: MrStatus,
+  channels: readonly Float32Array[],
+  minDb: number,
+  maxDb: number
+): MrVerdict {
+  channels.forEach((channel, c) => requireLevel(channel, 0, channel.length, `channel ${c}`));
+  const peaks = channels.map((channel) => peakDb(channel, 0, channel.length));
+  const ok = peaks.every((db) => db >= minDb && db <= maxDb);
+  const values: Record<string, number | null> = { minDb, maxDb };
+  peaks.forEach((db, c) => (values[`peakDb${c}`] = num(db)));
+  return {
+    status: pick(holds, ok),
+    figure: `peaks ${peaks.map(fmt).join(" / ")} dBFS, expected ${fmt(minDb)} to ${fmt(maxDb)}`,
+    values
+  };
+}

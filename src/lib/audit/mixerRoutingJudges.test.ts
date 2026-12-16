@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dbToGain, sineSignal } from "./audioEffectSemanticsSignals";
 import { LevelFloorError } from "./audioEffectSemanticsJudges";
-import { judgeGainDb, judgeLagFrames, judgeSilent, judgeSinglePeak, judgeSum } from "./mixerRoutingJudges";
+import { judgeGainDb, judgeLagFrames, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum } from "./mixerRoutingJudges";
 
 const RATE = 48000;
 const sine = sineSignal(1000, -6, 0.5).make(RATE)[0];
@@ -89,5 +89,20 @@ describe("judgeSinglePeak", () => {
     const v = judgeSinglePeak("as-claimed", out, 1.0, 0.1);
     expect(v.status).toBe("differs");
     expect(v.values.peaks).toBe(2);
+  });
+});
+
+describe("judgePeakRange", () => {
+  const at = (amp: number): Float32Array[] => [impulseAt(1000, 10, amp), impulseAt(1000, 20, amp)];
+  it("holds when every channel peaks inside the range", () => {
+    expect(judgePeakRange("as-source", at(0.5), -20, -1).status).toBe("as-source");
+  });
+  it("differs above or below the range, on either channel", () => {
+    expect(judgePeakRange("as-source", at(0.99), -20, -1).status).toBe("differs");
+    expect(judgePeakRange("as-source", at(0.05), -20, -1).status).toBe("differs");
+    expect(judgePeakRange("as-source", [impulseAt(1000, 10, 0.5), impulseAt(1000, 10, 0.05)], -20, -1).status).toBe("differs");
+  });
+  it("refuses a channel under the level floor", () => {
+    expect(() => judgePeakRange("as-source", [impulseAt(1000, 10, 0.5), new Float32Array(1000)], -20, -1)).toThrow(LevelFloorError);
   });
 });

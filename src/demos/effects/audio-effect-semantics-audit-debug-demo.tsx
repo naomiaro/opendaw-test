@@ -29,7 +29,7 @@ import { placeSource } from "@/lib/audit/placeSource";
 import { schemaBoxOf } from "@/lib/deviceFields";
 import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
-import { sourceUuid } from "@/lib/audit/exportRegressionProject";
+import { registerSource } from "@/lib/audit/exportRegressionProject";
 import { prepareRenderCopy } from "@/lib/audit/fxContainers";
 import {
   AES_DEVICES, insertDevice, resolveRows, type AesBuild, type AesDevice, type AesRangeRow, type AesRenderRow, type AesRow,
@@ -156,13 +156,7 @@ const App: React.FC = () => {
       const sources = new Map<string, UUID.Bytes>();
       for (const row of ROWS) {
         if (row.kind !== "render" || sources.has(row.signal.key)) continue;
-        const samples = row.signal.make(RATE);
-        const uuid = await sourceUuid(RATE, samples);
-        const buffer = audioContext.createBuffer(2, samples[0].length, RATE);
-        buffer.getChannelData(0).set(samples[0]);
-        buffer.getChannelData(1).set(samples[1]);
-        buffersRef.current.set(UUID.toString(uuid), buffer);
-        sources.set(row.signal.key, uuid);
+        sources.set(row.signal.key, await registerSource(audioContext, buffersRef.current, RATE, row.signal.make(RATE)));
       }
       const { audioUnitBox, trackBox } = project.editing
         .modify(() => project.api.createInstrument(InstrumentFactories.Tape))

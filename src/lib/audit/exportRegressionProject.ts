@@ -107,18 +107,27 @@ export const sourceUuid = (sourceRate: number, [left, right]: readonly [Float32A
   return UUID.sha256(bytes.buffer);
 };
 
-/** Content-addressed: a fixed uuid could find a stale sample in OPFS when another page being open has skipped the sweep. */
+/**
+ * A stereo signal as a local sample: an AudioBuffer under its content-addressed uuid in the page's `localAudioBuffers`
+ * (a fixed uuid could find a stale sample in OPFS when another page being open has skipped the sweep).
+ */
+export const registerSource = async (
+  audioContext: BaseAudioContext, buffers: Map<string, AudioBuffer>, sourceRate: number,
+  samples: readonly [Float32Array, Float32Array],
+): Promise<UUID.Bytes> => {
+  const uuid = await sourceUuid(sourceRate, samples);
+  const buffer = audioContext.createBuffer(2, samples[0].length, sourceRate);
+  buffer.getChannelData(0).set(samples[0]);
+  buffer.getChannelData(1).set(samples[1]);
+  buffers.set(UUID.toString(uuid), buffer);
+  return uuid;
+};
+
 export const prepareSources = async (
   harness: HarnessProject, rows: readonly ExportRow[], audioContext: BaseAudioContext, buffers: Map<string, AudioBuffer>,
 ): Promise<void> => {
   for (const id of distinctSources(rows)) {
-    const samples = sourceSamples(id);
-    const uuid = await sourceUuid(id.sourceRate, samples);
-    const buffer = audioContext.createBuffer(2, samples[0].length, id.sourceRate);
-    buffer.getChannelData(0).set(samples[0]);
-    buffer.getChannelData(1).set(samples[1]);
-    buffers.set(UUID.toString(uuid), buffer);
-    harness.sources.set(sourceKey(id), uuid);
+    harness.sources.set(sourceKey(id), await registerSource(audioContext, buffers, id.sourceRate, sourceSamples(id)));
   }
 };
 
