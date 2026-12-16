@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { UUID } from "@opendaw/lib-std";
+import { UUID, ValueMapping } from "@opendaw/lib-std";
 import { CaptureAudioBox } from "@opendaw/studio-boxes";
 import { SchemaParameters } from "@opendaw/studio-adapters";
 import { EffectFactories, type Project } from "@opendaw/studio-core";
 import { audioEffectHostFixture as bareHostFixture, transact } from "@/lib/testing/boxGraphFixtures";
-import { floatField, schemaBoxOf } from "@/lib/deviceFields";
+import { floatField, intField, schemaBoxOf } from "@/lib/deviceFields";
 import { stereoProbeSignal } from "./audioEffectSemanticsSignals";
 import type { AesContext } from "./audioEffectSemanticsJudges";
 import {
@@ -32,11 +32,25 @@ const rangeRow = (id: string): AesRangeRow => {
   return row;
 };
 
-/** The row's check on the descriptions of a freshly inserted device of its factory */
-const runRange = (row: AesRangeRow) => {
+/** A freshly inserted device of the row's factory and its descriptions */
+const installed = (row: AesRangeRow) => {
   const fx = fixture();
-  const box = insertDevice(fx.project, fx.unit, row.factory, () => {});
-  return row.check(SchemaParameters.describe(schemaBoxOf(box)));
+  const box = schemaBoxOf(insertDevice(fx.project, fx.unit, row.factory, () => {}));
+  return { box, descriptions: SchemaParameters.describe(box) };
+};
+
+/** The row's check on a freshly inserted device of its factory */
+const runRange = (row: AesRangeRow) => {
+  const { box, descriptions } = installed(row);
+  return row.check(descriptions, box);
+};
+
+/** The row's check with the named field's value mapping replaced */
+const withMapping = (row: AesRangeRow, fieldName: string, valueMapping: ValueMapping<number>) => {
+  const { box, descriptions } = installed(row);
+  const changed = descriptions.map(description =>
+    description.type === "number" && description.field.fieldName === fieldName ? { ...description, valueMapping } : description);
+  return row.check(changed, box);
 };
 
 describe("insertDevice", () => {
@@ -69,7 +83,8 @@ describe("the row table", () => {
     const ids = AES_ROWS.map(row => row.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(AES_ROWS[0]).toBe(BARE_UNIT_IDENTITY);
-    expect(AES_ROWS.slice(1, 1 + RANGE_ROWS.length)).toEqual(RANGE_ROWS);
+    expect(AES_ROWS.length).toBeGreaterThanOrEqual(1 + RANGE_ROWS.length);
+    RANGE_ROWS.forEach((row, index) => expect(AES_ROWS[1 + index]).toBe(row));
   });
 
   it("resolves all rows, one row, one device, and both together", () => {
@@ -79,10 +94,12 @@ describe("the row table", () => {
     const gate = resolveRows(null, "gate");
     expect(gate.length).toBeGreaterThan(0);
     expect(gate.every(row => row.device === "gate")).toBe(true);
-    expect(gate).toEqual(AES_ROWS.filter(row => row.device === "gate"));
+    const expected = AES_ROWS.filter(row => row.device === "gate");
+    expect(gate).toHaveLength(expected.length);
+    expected.forEach((row, index) => expect(gate[index]).toBe(row));
     expect(resolveRows("range-gate-threshold", null).map(row => row.id)).toEqual(["range-gate-threshold"]);
     expect(resolveRows("range-gate-threshold", "gate").map(row => row.id)).toEqual(["range-gate-threshold"]);
-    expect(resolveRows("range-gate-threshold", "fold")).toEqual([]);
+    expect(() => resolveRows("range-gate-threshold", "fold")).toThrow(/select nothing/);
   });
 
   it("throws on an unknown row or device, naming the valid ones", () => {
@@ -102,10 +119,7 @@ describe("range rows", () => {
 
   it("reads the known mismatches as not OK, and only those", () => {
     const notOk = RANGE_ROWS.filter(row => runRange(row).status !== row.expected).map(row => row.id);
-    expect(notOk.sort()).toEqual([
-      "range-delay-dry", "range-delay-wet", "range-fold-oversampling", "range-gate-attack", "range-gate-threshold",
-      "range-stereo-tool-volume",
-    ]);
+    expect(notOk.sort()).toEqual(["range-fold-oversampling", "range-gate-attack", "range-gate-threshold"]);
   });
 
   it("Gate threshold: manual −60, schema −80", () => {
@@ -120,16 +134,37 @@ describe("range rows", () => {
     expect(verdict.values).toMatchObject({ manualMax: 50, schemaMax: 1000 });
   });
 
-  it("Gate floor: the manual's −∞ matches the mapping's −Infinity exactly", () => {
-    const verdict = runRange(rangeRow("range-gate-floor"));
+  it("Gate floor: the manual's −∞ is judged on the silent bottom, the finite minimum reported", () => {
+    const row = rangeRow("range-gate-floor");
+    const verdict = runRange(row);
     expect(verdict.status).toBe("as-claimed");
-    expect(verdict.values).toMatchObject({ manualMin: -Infinity, schemaMin: -Infinity });
+    expect(verdict.values).toMatchObject({ manualMin: -Infinity, schemaMin: -Infinity, schemaFiniteMin: -72 });
+    expect(withMapping(row, "floor", ValueMapping.linear(-72, 0)).status, "no silent bottom").toBe("differs");
   });
 
-  it("Fold oversampling cannot be read through describe and says so", () => {
+  it("a decibel mapping's finite minimum is judged against a finite manual minimum", () => {
+    const row = rangeRow("range-delay-dry");
+    const verdict = runRange(row);
+    expect(verdict.status).toBe("as-claimed");
+    expect(verdict.values).toMatchObject({ manualMin: -72, schemaMin: -Infinity, schemaFiniteMin: -72 });
+    const moved = withMapping(row, "dry", ValueMapping.decibel(-60, -12, 0));
+    expect(moved.status).toBe("differs");
+    expect(moved.values).toMatchObject({ manualMin: -72, schemaFiniteMin: -60 });
+    expect(runRange(rangeRow("range-stereo-tool-volume")).values).toMatchObject({ schemaFiniteMin: -72, schemaMax: 12 });
+  });
+
+  it("Fold oversampling reads count and default from the box; without labels it stays reported", () => {
     const verdict = runRange(rangeRow("range-fold-oversampling"));
+    expect(verdict.values).toMatchObject({ manualCount: 3, schemaCount: 3, manualDefaultIndex: 0, schemaDefaultIndex: 0 });
     expect(verdict.status).toBe("reported");
-    expect(verdict.figure).toMatch(/not exposed/);
+    expect(verdict.figure).toMatch(/labels are not readable/);
+  });
+
+  it("Fold oversampling reads a changed default as differs", () => {
+    const row = rangeRow("range-fold-oversampling");
+    const { box, descriptions } = installed(row);
+    transact(box.graph as Parameters<typeof transact>[0], () => intField(box, "overSampling").setValue(1));
+    expect(row.check(descriptions, box).status).toBe("differs");
   });
 
   it("choice rows read their labels: Revamp order, Delay and Tidal fractions", () => {
@@ -141,17 +176,17 @@ describe("range rows", () => {
 
   it("a choice row reads a changed label as differs", () => {
     const row = rangeRow("range-revamp-order");
-    const fx = fixture();
-    const box = insertDevice(fx.project, fx.unit, row.factory, () => {});
-    const descriptions = SchemaParameters.describe(schemaBoxOf(box)).map(description =>
+    const { box, descriptions: installedDescriptions } = installed(row);
+    const descriptions = installedDescriptions.map(description =>
       description.type === "number" && description.field.fieldName === "order"
         ? { ...description, stringMapping: { ...description.stringMapping, x: () => ({ value: "6", unit: "db" }) } }
         : description);
-    expect(row.check(descriptions).status).toBe("differs");
+    expect(row.check(descriptions, box).status).toBe("differs");
   });
 
   it("a range row whose field is gone throws, so the page records an error", () => {
-    expect(() => rangeRow("range-gate-threshold").check([])).toThrow(/threshold/);
+    const row = rangeRow("range-gate-threshold");
+    expect(() => row.check([], installed(row).box)).toThrow(/threshold/);
   });
 });
 

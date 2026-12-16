@@ -7,15 +7,18 @@
  *   unit) and each of its renders go through `prepareRenderCopy`, the build running on the copy's own unit; `judge`
  *   receives them in order, with the row's signal as `ctx.input`.
  * - A range row renders nothing: the page inserts the row's factory and hands `check` the device's parameter
- *   descriptions as the installed SDK gives them (`SchemaParameters.describe`). The manual's numbers are constants
+ *   descriptions as the installed SDK gives them (`SchemaParameters.describe`) and the device box itself (for a field
+ *   `describe` leaves out, read through the box's run-time schema). The manual's numbers are constants
  *   here; the schema's are read at run time, never from the crates' schema.json.
  */
 import type { StringResult } from "@opendaw/lib-std";
+import { Constraints, SchemaFields, type SchemaBox } from "@opendaw/lib-box";
 import type { AudioUnitBox } from "@opendaw/studio-boxes";
 import type { SchemaParameters } from "@opendaw/studio-adapters";
 import { EffectFactories, type EffectBox, type EffectFactory, type Project } from "@opendaw/studio-core";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
 import { insertEffectAt } from "@/lib/fxContainers";
+import { intField } from "@/lib/deviceFields";
 import type { AesJudge, AesStatus, AesVerdict } from "./audioEffectSemanticsJudges";
 import type { AesSignal } from "./audioEffectSemanticsSignals";
 import { BARE_UNIT_IDENTITY } from "./audioEffectSemanticsRows/controls";
@@ -55,7 +58,7 @@ export interface AesRangeRow extends AesRowBase {
   readonly kind: "range";
   readonly factory: EffectFactory;
   /** Throws when a field it needs is missing: the page records `error` */
-  readonly check: (descriptions: ReadonlyArray<SchemaParameters.Description>) => AesVerdict;
+  readonly check: (descriptions: ReadonlyArray<SchemaParameters.Description>, box: SchemaBox) => AesVerdict;
 }
 
 export type AesRow = AesRenderRow | AesRangeRow;
@@ -119,7 +122,23 @@ interface RangeSpec {
   readonly integer?: boolean;
 }
 
-/** min = `valueMapping.y(0)`, max = `valueMapping.y(1)` of every field, compared with the manual's numbers exactly */
+/**
+ * The lowest finite value of a mapping. A decibel mapping's y(0) is −∞ by definition (silence at knob 0, whatever its
+ * minimum: lib-std `Decibel.y`), and it keeps its minimum private (`#min`), so the curve is read just above 0:
+ * y(Number.MIN_VALUE) is its limit a − b/c, which lands on the minimum within float noise (measured on the installed
+ * lib-std: −72 exactly for decibel(−72, −12, 0), −60.000000000000014 for decibel(−60, −12, 0)); rounded to 1e-9.
+ * Any other mapping's minimum is y(0) itself.
+ */
+function finiteMinimum(mapping: NumberDescription["valueMapping"]): number {
+  const bottom = mapping.y(0);
+  if (bottom !== Number.NEGATIVE_INFINITY) return bottom;
+  return Math.round(mapping.y(Number.MIN_VALUE) * 1e9) / 1e9;
+}
+
+/**
+ * max = `valueMapping.y(1)`; min = `y(0)` (the silent bottom, −∞ on a decibel mapping) when the manual says "−∞",
+ * else the mapping's finite minimum (`finiteMinimum`). Compared with the manual's numbers exactly.
+ */
 function rangeRow(spec: RangeSpec): AesRangeRow {
   const { id, device, factory, label, claim, fields, min, max, unit } = spec;
   return {
@@ -127,23 +146,28 @@ function rangeRow(spec: RangeSpec): AesRangeRow {
     check: descriptions => {
       const read = numberFields(descriptions, fields, spec.count ?? fields.length).map(description => {
         const schemaMin = description.valueMapping.y(0);
+        const schemaFiniteMin = finiteMinimum(description.valueMapping);
         const schemaMax = description.valueMapping.y(1);
         const integer = !description.valueMapping.floating();
-        const ok = schemaMin === min && schemaMax === max && (spec.integer !== true || integer);
-        return { description, schemaMin, schemaMax, integer, ok };
+        const judgedMin = min === Number.NEGATIVE_INFINITY ? schemaMin : schemaFiniteMin;
+        const ok = judgedMin === min && schemaMax === max && (spec.integer !== true || integer);
+        return { description, schemaMin, schemaFiniteMin, schemaMax, integer, ok };
       });
       const bad = read.filter(entry => !entry.ok);
       const shown = bad[0] ?? read[0];
       const manual = `${show(min, unit)}..${show(max, unit)} ${unit}${spec.integer === true ? " integer" : ""}`.trim();
       const schemaOf = (entry: (typeof read)[number]): string =>
-        `${show(entry.schemaMin, unit)}..${show(entry.schemaMax, unit)}${spec.integer === true && !entry.integer ? " continuous" : ""}`;
+        `${entry.schemaMin === entry.schemaFiniteMin ? show(entry.schemaMin, unit)
+          : `${show(entry.schemaMin, unit)} (lowest finite ${show(entry.schemaFiniteMin, unit)})`}`
+        + `..${show(entry.schemaMax, unit)}${spec.integer === true && !entry.integer ? " continuous" : ""}`;
       return {
         status: bad.length === 0 ? "as-claimed" : "differs",
         figure: bad.length === 0
-          ? `${manual} (${read.length} field${read.length === 1 ? "" : "s"})`
+          ? `${manual} (${read.length} field${read.length === 1 ? "" : "s"}; schema ${schemaOf(read[0])})`
           : `manual ${manual}; ${bad.map(entry => `${entry.description.name} ${schemaOf(entry)}`).join("; ")}`,
         values: {
-          manualMin: min, schemaMin: shown.schemaMin, manualMax: max, schemaMax: shown.schemaMax,
+          manualMin: min, schemaMin: shown.schemaMin, schemaFiniteMin: shown.schemaFiniteMin, manualMax: max,
+          schemaMax: shown.schemaMax,
           ...(spec.integer === true ? { integer: shown.integer ? 1 : 0 } : {}),
         },
       };
@@ -216,6 +240,54 @@ function unreadableRow(spec: {
     },
   };
 }
+
+/**
+ * Fold §1 Oversampling: "2x, 4x or 8x", "2x ... (default)". `overSampling` is no automatable parameter, so `describe`
+ * leaves it out; the box's run-time schema gives its choice count (constraints) and labels (if the schema has any),
+ * the live field its default. The manual lists 2x first and calls it the default, so its default index is 0. Without
+ * labels a matching count and default cannot tell 2x from another first choice: then the row is `reported`, with the
+ * schema's own description of the field quoted.
+ */
+const FOLD_OVERSAMPLING_CHOICES = ["2x", "4x", "8x"];
+const FOLD_OVERSAMPLING_DEFAULT = 0;
+
+const foldOversamplingRow: AesRangeRow = {
+  kind: "range", id: "range-fold-oversampling", device: "fold", factory: Fold,
+  label: "Oversampling choices", claim: "Fold §1 Oversampling: 2x, 4x or 8x, 2x the default", expected: "as-claimed",
+  check: (descriptions, box) => {
+    if (descriptions.some(description => description.field.fieldName === "overSampling")) {
+      throw new Error("the SDK now describes overSampling: judge its labels through the description");
+    }
+    const schema = Object.values(box.schema.class.fields)
+      .find(field => SchemaFields.identifierOf(field.name) === "overSampling");
+    if (schema === undefined || schema.type !== "int32") throw new Error("Fold has no int32 field overSampling");
+    const kind = Constraints.int32Kind(schema.constraints);
+    const count = kind.type === "length" ? kind.length : kind.type === "values" ? kind.values.length
+      : kind.type === "range" ? kind.max - kind.min + 1 : null;
+    const defaultIndex = intField(box, "overSampling").getValue();
+    const labels = schema.parameter?.labels;
+    const described = schema.parameter?.description ?? schema.description;
+    const values = {
+      ...NO_RANGE, manualCount: FOLD_OVERSAMPLING_CHOICES.length, schemaCount: count,
+      manualDefaultIndex: FOLD_OVERSAMPLING_DEFAULT, schemaDefaultIndex: defaultIndex,
+    };
+    const read = `${count ?? "an open number of"} choices, default index ${defaultIndex}`;
+    if (count !== FOLD_OVERSAMPLING_CHOICES.length || defaultIndex !== FOLD_OVERSAMPLING_DEFAULT) {
+      return { status: "differs", figure: `manual 3 choices, default index 0 (2x); schema ${read}`, values };
+    }
+    if (labels !== undefined) {
+      const same = labels.length === FOLD_OVERSAMPLING_CHOICES.length
+        && labels.every((text, index) => text.toLowerCase() === FOLD_OVERSAMPLING_CHOICES[index]);
+      return { status: same ? "as-claimed" : "differs", figure: `schema ${read}, labels ${labels.join(", ")}`, values };
+    }
+    return {
+      status: "reported",
+      figure: `schema ${read} as the manual; its labels are not readable at run time, so whether index 0 is 2x is open`
+        + (described === undefined ? "" : ` (the schema describes the field as "${described}")`),
+      values,
+    };
+  },
+};
 
 const fraction = (label: StringResult): string => `${label.value}${label.unit}`;
 
@@ -357,11 +429,7 @@ const TIDAL_RANGES: readonly AesRangeRow[] = [
 ];
 
 const FOLD_RANGES: readonly AesRangeRow[] = [
-  // A known finding (the schema reads 0 = off, 1 = 2x, 2 = 4x, default 0), kept not OK though it cannot be read here
-  unreadableRow({ id: "range-fold-oversampling", device: "fold", factory: Fold, label: "Oversampling choices",
-    claim: "Fold §1 Oversampling: 2x, 4x or 8x, 2x the default", expected: "as-claimed",
-    described: descriptions => descriptions.some(description => description.field.fieldName === "overSampling"),
-    why: "overSampling is not an automatable parameter, so its choices and default cannot be read" }),
+  foldOversamplingRow,
   rangeRow({ id: "range-fold-drive", device: "fold", factory: Fold, label: "Drive range",
     claim: "Fold §2 Drive: 0 dB to 30 dB", fields: ["drive"], min: 0, max: 30, unit: "dB" }),
   rangeRow({ id: "range-fold-volume", device: "fold", factory: Fold, label: "Volume range",
@@ -398,5 +466,7 @@ export function resolveRows(row: string | null, device: string | null): readonly
     throw new Error(`unknown device '${device}'; valid: all, ${AES_DEVICES.join(", ")}`);
   }
   if (allRows && allDevices) return AES_ROWS;
-  return AES_ROWS.filter(candidate => (allRows || candidate.id === row) && (allDevices || candidate.device === device));
+  const rows = AES_ROWS.filter(candidate => (allRows || candidate.id === row) && (allDevices || candidate.device === device));
+  if (rows.length === 0) throw new Error(`row '${row}' is not a ${device} row: the two select nothing together`);
+  return rows;
 }
