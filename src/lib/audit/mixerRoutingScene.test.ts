@@ -123,17 +123,23 @@ describe("applyScene", () => {
     expect(track.regions.pointerHub.incoming()).toHaveLength(0);
   });
 
-  it.each<[string, SceneSpec]>([
-    ["an unknown route target", { regions: { A: "tone" }, routes: { A: "nowhere" } }],
-    ["an unknown send target", { regions: { A: "tone" }, sends: [{ from: "A", to: "nowhere" }] }],
-    ["an unknown strip key", { regions: { A: "tone" }, strips: { nowhere: { mute: true } } }],
-    ["an unknown into", { regions: { A: "tone" }, buses: [{ key: "g", kind: "bus", into: "nowhere" }] }],
-    ["an unknown signal", { regions: { A: "silence" } }],
-    ["a duplicate bus key", { regions: { A: "tone" }, buses: [{ key: "g", kind: "bus" }, { key: "g", kind: "aux" }] }],
-    ["a bus key shadowing a unit", { regions: { A: "tone" }, buses: [{ key: "A", kind: "bus" }] }],
-  ])("throws on %s", (_, spec) => {
-    const { target, rig } = sceneFixture();
-    expect(() => applyScene(target, rig, spec, SOURCES, 1)).toThrow();
+  it.each<[string, SceneSpec, RegExp]>([
+    ["an unknown route target", { regions: { A: "tone" }, routes: { A: "nowhere" } }, /names bus "nowhere".*does not declare/],
+    ["an unknown send target", { regions: { A: "tone" }, sends: [{ from: "A", to: "nowhere" }] }, /send from A names bus "nowhere"/],
+    ["an unknown strip key", { regions: { A: "tone" }, strips: { nowhere: { mute: true } } }, /strip names bus "nowhere"/],
+    ["an unknown into", { regions: { A: "tone" }, buses: [{ key: "g", kind: "bus", into: "nowhere" }] }, /bus g's into names bus "nowhere"/],
+    ["an unknown signal", { regions: { A: "silence" } }, /signal "silence", which has no source/],
+    ["a duplicate bus key", { regions: { A: "tone" }, buses: [{ key: "g", kind: "bus" }, { key: "g", kind: "aux" }] }, /"g" is declared twice/],
+    ["a bus key shadowing a unit", { regions: { A: "tone" }, buses: [{ key: "A", kind: "bus" }] }, /"A" is reserved/],
+    ["a bus with an into and a route", {
+      regions: { A: "tone" }, buses: [{ key: "g", kind: "bus", into: "h" }, { key: "h", kind: "bus" }], routes: { g: "master" },
+    }, /bus g has both an into and a route/],
+  ])("throws on %s, before any bus is created", (_, spec, message) => {
+    const { target, rig, boxGraph } = sceneFixture();
+    const busCount = (): number => boxGraph.boxes().filter((box) => box instanceof AudioBusBox).length;
+    const before = busCount();
+    expect(() => applyScene(target, rig, spec, SOURCES, 1)).toThrow(message);
+    expect(busCount()).toBe(before);
   });
 });
 

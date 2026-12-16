@@ -33,7 +33,7 @@ import { effectiveUnit } from "@/lib/fxBundlerMacros";
 import { assertSameShape, maxAbsDiff, rmsDb, sampleExact, type SampleExactRead } from "./signalCompare";
 export { maxAbsDiff, rmsDb, sampleExact, type SampleExactRead };
 import { bestLag } from "./lagEstimate";
-import { removeMasterMaximizer } from "./midiEffectChain";
+import { removeCopyMaximizer } from "./midiEffectChain";
 import { probeSource, sweepSource } from "./exportRegressionSignals";
 
 export type FxRowId =
@@ -681,10 +681,7 @@ export function resolveRows(param: string | null): readonly FxRow[] {
  * levels must be the devices' own), then runs `build` (if any) on the copy's own unit, found by `unitUuid`.
  */
 export function prepareRenderCopy(copy: Project, unitUuid: UUID.Bytes, build: FxBuild | null): void {
-  const master = copy.rootBoxAdapter.audioUnits.adapters().find(unit => unit.isOutput);
-  if (master === undefined) throw new Error("the copy has no master unit");
-  const removed = removeMasterMaximizer(copy.editing, master.audioEffects.unwrap("the master hosts no audio effects").adapters());
-  if (removed !== 1) throw new Error(`expected one master Maximizer, removed ${removed}`);
+  removeCopyMaximizer(copy);
   if (build === null) return;
   const unit = asInstanceOf(copy.boxGraph.findBox(unitUuid).unwrap("the unit is not on the copy"), AudioUnitBox);
   build(copy, unit);

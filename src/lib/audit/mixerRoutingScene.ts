@@ -2,8 +2,8 @@
  * The mixer routing audit's rig and scenes.
  *
  * The live project holds three Tapes (A, B, C) and nothing else the audit adds: `buildLiveRig` creates them once at
- * boot and compiles each latency script once on a muted holder Tape, keeps the headered code, and deletes the holder
- * again (a muted unit's declared latency still counts toward compensation, so it must not reach a render copy).
+ * boot and compiles each latency script once on a holder Tape, keeps the headered code, and deletes the holder
+ * again (even a muted unit's declared latency counts toward compensation, so it must not reach a render copy).
  * A row's scene goes on its render copy only, inside `renderOfflineSlice`'s `mutateCopy`: `buildScene` removes the
  * master Maximizer (exactly one, or it throws), `applyScene` builds the buses and writes regions, routes, strips and
  * sends, and `buildScene` inserts the devices.
@@ -25,7 +25,7 @@ import { AudioSendRouting, AudioUnitType, Colors, IconSymbol } from "@opendaw/st
 import { EffectFactories, type Project } from "@opendaw/studio-core";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
 import { floatField } from "@/lib/deviceFields";
-import { removeMasterMaximizer } from "./midiEffectChain";
+import { removeCopyMaximizer } from "./midiEffectChain";
 import { placeSourceRegion } from "./placeSource";
 
 export type UnitKey = "A" | "B" | "C";
@@ -235,7 +235,10 @@ export function applyScene(
   return { buses };
 }
 
-/** The headered form ScriptCompiler writes (`// @werkstatt js <version> <update>`): headerless code never loads */
+/**
+ * The headered form ScriptCompiler writes (`// @werkstatt js <version> <update>`): headerless code never loads.
+ * Mirrors upstream `createHeaderPattern` (packages/studio/adapters/src/ScriptCompiler.ts).
+ */
 const WERKSTATT_HEADER = /^\/\/ @werkstatt \w+ \d+ \d+\n/;
 
 /**
@@ -247,10 +250,7 @@ const WERKSTATT_HEADER = /^\/\/ @werkstatt \w+ \d+ \d+\n/;
 export function buildScene(
   copy: Project, rig: LiveRig, spec: SceneSpec, sources: ReadonlyMap<string, UUID.Bytes>, seconds: number,
 ): void {
-  const master = copy.rootBoxAdapter.audioUnits.adapters().find((unit) => unit.isOutput);
-  if (master === undefined) throw new Error("the copy has no master unit");
-  const removed = removeMasterMaximizer(copy.editing, master.audioEffects.unwrap("the master hosts no audio effects").adapters());
-  if (removed !== 1) throw new Error(`expected one master Maximizer, removed ${removed}`);
+  removeCopyMaximizer(copy);
 
   const { buses } = applyScene({ boxGraph: copy.boxGraph, editing: copy.editing, skeleton: copy.skeleton }, rig, spec, sources, seconds);
   const hostOf = (key: UnitKey | BusKey): AudioUnitBox => {
@@ -294,7 +294,7 @@ const werkstattCompiler = ScriptCompiler.create({
 });
 
 /**
- * Boot-time rig on the live project: three Tapes A, B, C, and each script compiled once on a muted holder Tape
+ * Boot-time rig on the live project: three Tapes A, B, C, and each script compiled once on a holder Tape
  * (compiled outside any transaction, after the insert committed), its headered code kept by script key. The holder
  * and its Werkstatts are deleted afterwards, so no declared latency stays on the live project.
  */
@@ -306,7 +306,7 @@ export async function buildLiveRig(project: Project, scripts: ReadonlyMap<string
   if (scripts.size > 0) {
     const holder = createTape().audioUnitBox;
     const holderUuid = holder.address.uuid;
-    editing.modify(() => holder.mute.setValue(true));
+    let pending: unknown = undefined;
     try {
       for (const [key, script] of scripts) {
         const field = audioEffectsFieldOf(project, holder);
@@ -318,9 +318,17 @@ export async function buildLiveRig(project: Project, scripts: ReadonlyMap<string
         if (!WERKSTATT_HEADER.test(code)) throw new Error(`script "${key}" compiled without a Werkstatt header`);
         latencyCode.set(key, code);
       }
+    } catch (cause) {
+      pending = cause;
+      throw cause;
     } finally {
       editing.modify(() => api.deleteAudioUnit(holder));
-      if (boxGraph.findBox(holderUuid).nonEmpty()) throw new Error("the holder Tape is still on the project after its delete");
+      // a failed compile's error stays the one thrown: a holder left behind is then logged, not thrown over it
+      if (boxGraph.findBox(holderUuid).nonEmpty()) {
+        const left = new Error("the holder Tape is still on the project after its delete");
+        if (pending === undefined) throw left;
+        console.error(`[mixer-routing] ${left.message}`);
+      }
     }
   }
   return {
