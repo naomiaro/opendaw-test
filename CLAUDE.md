@@ -356,11 +356,12 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   dBFS) where the manual says bit-identical. A figure past that, any other row not OK or an errored row is the finding.
   Rows and judges `src/lib/audit/fxContainers.ts`, note `debug/2026-12-15-fx-containers/note.md`.
 - After SDK upgrades, also run the Freeze vs Bounce audit: `freeze-bounce-audit-debug-demo.html` then `?rate=44100` — a
-  real click on Run once "Ready" shows, offline, silent, no hardware, about 13 seconds. Each of its 12 rows is one claim of
-  the SDK's `AudioBounce.ts` / `AudioUnitFreeze.ts` (a range's pre-roll and its cold control, a range summing the
+  real click on Run once "Ready" shows, offline, silent, no hardware, about 13 seconds. Its 13 rows are the project's own
+  level (rendered offline, the peak between −20 and −1 dBFS, so no comparison can pass on near-silence) and twelve claims
+  of the SDK's `AudioBounce.ts` / `AudioUnitFreeze.ts` (a range's pre-roll and its cold control, a range summing the
   units' stems, the bounce's edit and its one undo step, the bounced file played back frame for frame, lane assignment,
   the freeze flag, a bpm or tempo-automation change unfreezing, a deleted unit dropping its entry, a Sink refusing the
-  freeze). Expect every row `as-source` (12 of 12 at both rates); a `differs` row is the finding (a changed edit, a
+  freeze). Expect every row `as-source` (13 of 13 at both rates); a `differs` row is the finding (a changed edit, a
   frame off, a freeze rule changed) and an `error` row is a harness failure. Rows and judges
   `src/lib/audit/freezeBounce.ts`, note `debug/2026-12-15-freeze-vs-bounce/note.md`. The demo page's own figures (sound
   check, DSP load) are measured in the same note, not part of the sweep.

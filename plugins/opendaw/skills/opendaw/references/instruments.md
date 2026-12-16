@@ -107,6 +107,13 @@ Subtractive synth, no external files.
   (upstream: crates/stock-devices/device-vaporisateur/schema.json; packages/lib/box/src/primitive.ts)
 - Through the parameters, `SchemaParameters.knob(parameters, "cutoff").setUnitValue(x)` etc. stays inside each
   field's mapping.
+- The filter divides its Q (`resonance`, the field holds Q itself, 0.01–10) by `filterOrder^1.25` before it cascades
+  the sections, so the default resonance 0.1 at order 4 runs each section at Q ≈ 0.018: an overdamped lowpass that
+  starts rolling off a long way below the cutoff. Measured on a five-voice unison pad at 2400 Hz: order 4 at the
+  default resonance read about 40 dB quieter than order 1 (−42 against −4 dBFS RMS); order 2 at resonance 0.707
+  (Q ≈ 0.30 per section) read −6 dBFS RMS. Set `resonance` with the order, not the order alone.
+  (upstream: crates/dsp/src/biquad.rs, `ModulatedBiquad::process`; crates/stock-devices/device-vaporisateur/schema.json;
+  measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-freeze-vs-bounce/note.md)
 - Sustained notes make filter or volume modulation audible; a decaying arpeggio hides it.
 
 ## Nano

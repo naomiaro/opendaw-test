@@ -66,9 +66,16 @@ label, `lanes.ts` / `readers.ts` read the lanes and the freeze flag through the 
 `stereoTap.ts` the live tap and its comparison, `pattern.ts` the notes). SDK rules and measured figures:
 `references/export.md`, Freeze vs Bounce. The demo's own measurements (sound check, CPU, each change, save and
 reopen): `debug/2026-12-15-freeze-vs-bounce/note.md`.
+- The pad sounds through `filterOrder` 2 at `resonance` 0.707 and each unit's fader at −14 dB (`UNIT_VOLUME_DB`): the
+  mix peaks near −4 dBFS. The sound check reads a comparison "too quiet to judge" when its reference pass peaks under
+  −30 dBFS (`QUIET_REFERENCE_DB`, `guardLevel` in `soundCheck.ts`): two quiet passes agree whatever they hold, which
+  is how the near-silent first version passed every check (the note, "Near-silent before the level fix").
+- The Bounce options default to the SDK's pre-fader tap, which leaves the −14 dB fader out of the file while the new
+  Tape sits at 0 dB: the default sound check reads the bounce row `differs` (+6.0 dB). With `post-fader` the region reads as live.
 - The page starts the new engine before it releases the old one: a fresh engine reads one or more
   absurd `cpuLoad` figures (a block measured in seconds) otherwise (`debug/2026-12-15-dsp-load-clock-restart/note.md`).
-- Standing check `freeze-bounce-audit-debug-demo.html` (unlisted; `?rate=44100`): 12 rows, each one claim of
+- Standing check `freeze-bounce-audit-debug-demo.html` (unlisted; `?rate=44100`): 13 rows, a level row (the project
+  rendered offline must peak between −20 and −1 dBFS) and twelve claims of
   `AudioBounce.ts` / `AudioUnitFreeze.ts` read on the box graph or on offline renders, judges in
   `src/lib/audit/freezeBounce.ts` (`freezeBounce.test.ts`). It does not measure Freeze's sound (a frozen unit's audio
   exists only in the live engine; the demo's live tap does), the sidechain refusal, partial pre-rolls, `loop: true`,

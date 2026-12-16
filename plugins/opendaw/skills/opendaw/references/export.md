@@ -186,7 +186,8 @@ peaks against that. (upstream crate: crates/stock-devices/device-maximizer/src/l
 ## Freeze vs Bounce
 
 Two ways to turn a unit into audio, with different effects on the project and the engine. Measured on a two-synth
-project (identical Vaporisateur pads into a Reverb, one four-bar region each, 112 bpm, master Maximizer removed), at
+project (identical Vaporisateur pads into a Reverb, one four-bar region each, 112 bpm, each unit's fader at −14 dB,
+master Maximizer removed; the mix peaks at −4.2 dBFS and reads −18.4 dBFS RMS over the region, offline at 48 kHz), at
 48 000 and 44 100 Hz. (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-freeze-vs-bounce/note.md)
 
 - **Freeze** (`project.audioUnitFreeze`) is engine-only. It renders the unit and the engine plays that audio in its
@@ -198,7 +199,7 @@ project (identical Vaporisateur pads into a Reverb, one four-bar region each, 11
     drops its entry, and undoing the deletion brings the unit back unfrozen. A unit holding a Sink is refused through
     `RuntimeNotifier.info` ("Cannot Freeze"). (upstream: packages/studio/core/src/AudioUnitFreeze.ts)
   - A note moved on a frozen unit is not heard: the mix recorded after the move is bit-identical to the one before it,
-    and after Unfreeze it differs (residual −58.2 / −57.3 dB at 48 kHz); the frozen audio keeps the old note.
+    and after Unfreeze it differs (residual −28.8 / −28.8 dB at 48 kHz); the frozen audio keeps the old note.
 - **Bounce** (`AudioBounce.bounce(project, sampleService, regions, options)`) is a box edit: one `editing.modify`, so
   one undo step. It adds a Tape unit at the source's index + 1 labelled `<source label> Bounce`, one audio region at
   the job's start, and mutes the source's regions. The Tape plays the bounced file bit for bit (max diff 0 against the
@@ -209,22 +210,33 @@ project (identical Vaporisateur pads into a Reverb, one four-bar region each, 11
   - With `tail: true` the file runs past the region to where the tail falls under −72 dB (`SilenceThreshold`). The
     next job's span can start inside that tail and go to the next lane.
   - Deleting the source leaves the bounced Tape in place.
-- **Sound** (live tap on the engine output, two live passes as the control: residual −200 dBFS): inside the region both
-  Freeze and Bounce are bit-identical to the live unit. They differ only in the reverb tail, by what the SDK cuts:
-  the frozen render ends where the offline render trims trailing silence (the missing part peaks at −83 dBFS; the
-  cause read from source, consistent with the −83 dBFS missing part), the bounce ends at −72 dBFS (the missing part
-  peaks at −72.0 dBFS). (upstream: packages/studio/core/src/AudioUnitFreeze.ts renders through
-  `OfflineEngineRenderer.start`, whose render keeps the frames up to its silence tail's cut:
-  packages/studio/core-wasm/src/offline-worker.ts and silence-tail.ts at the 0.1.4 tag)
-- **DSP load** (the engine's `cpuLoad`, median of reads 2–4 over 4 s): both live 10–11 % (15 % in one run), Synth A
-  frozen 7–8 %, Synth B bounced 7 %, both converted 1–2 %. In the measured run Bounce saved about as much as Freeze:
-  the muted source region produces no notes and the source unit adds next to nothing on silence. Measured on one
-  machine and one browser (Chrome, 12 hardware threads); other hardware is not measured.
+  - The default tap is `"pre-fader"` (`skipChannelStrip`): the file holds the unit before its fader and pan, and the
+    new Tape is created at 0 dB, centre; nothing carries the source's fader over. A source whose fader is not at 0 dB
+    therefore plays at a different level once bounced: with the faders at −14 dB, Synth B came back 14 dB louder (the
+    file peaks at +3.8 dBFS, float, not clipped) and the mix read a residual of +6.0 dB against the one before.
+    `tap: "post-fader"` writes the fader into the file and the region matched bit for bit. (upstream:
+    packages/studio/core/src/AudioBounce.ts, `stemConfiguration` and `applyEdit`)
+- **Sound** (live tap on the engine output at 48 kHz, from bar 1 to 2 s past the region; two live passes as the
+  control: residual −200 dB): Freeze is bit-identical to the live unit over the region and those 2 s of tail. Its
+  render (`OfflineEngineRenderer.start` on the unit's stem, channel strip skipped, the engine applying the fader on
+  playback) ends 2.51 s after the region (11.08 s at 48 kHz, 11.16 s at 44.1 kHz), where it trims trailing silence; the
+  part it leaves out peaks at −98.8 dBFS in the mix (−84.8 before the fader). A post-fader Bounce is bit-identical over
+  the region and differs from 2.00 s after it (the difference peaks at −74.8 dBFS). The default pre-fader bounce file
+  ends 2.26 s after the region (10.83 s at 48 kHz, 10.91 s at 44.1 kHz), where its tail falls under −72 dB
+  (`SilenceThreshold`, before the fader); the part it leaves out peaks at −86.1 dBFS in the mix. (upstream:
+  packages/studio/core/src/AudioUnitFreeze.ts renders through `OfflineEngineRenderer.start`, whose render keeps the
+  frames up to its silence tail's cut: packages/studio/core-wasm/src/offline-worker.ts and silence-tail.ts at the 0.1.4
+  tag)
+- **DSP load** (the engine's `cpuLoad`, median of reads 2–4 over 4 s, 48 kHz): both live 9–12 %, Synth A frozen
+  5–6 %, Synth B bounced 7 %, both converted 1–2 %. In the measured runs Bounce saved about as much as Freeze: the
+  muted source region produces no notes and the source unit adds next to nothing on silence. Measured on one machine
+  and one browser (Chrome, 12 hardware threads); other hardware is not measured.
 - A fresh engine reads one or more absurd `cpuLoad` figures (a block measured in seconds) when the old engine's clock
   lease is released first; start the new engine before releasing the old one (a console probe, no repro page yet,
   nothing filed).
   (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md)
-- Audit: 12 of 12 rows match the source at both page rates, among them a range's pre-roll cut landing on the frame, a
+- Audit: 13 of 13 rows read `as-source` at both page rates, among them a level row (the project rendered offline
+  peaks between −20 and −1 dBFS, so the comparisons cannot pass on near-silence), a range's pre-roll cut landing on the frame, a
   range's stem sum, the bounce's edit and undo, and the freeze rules above
   (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-freeze-vs-bounce/note.md).
 
