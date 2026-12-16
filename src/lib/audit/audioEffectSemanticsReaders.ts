@@ -141,10 +141,32 @@ export function meanHoldRun(channel: Float32Array, from: number, to: number): nu
   return used.reduce((sum, run) => sum + run, 0) / used.length;
 }
 
+/**
+ * One minimum per low region: a region opens when the gain enters the lower quarter of the swing and closes only
+ * when it climbs past the middle (so ripple at the edge cannot split it); it yields its lowest index, so ripple on the
+ * way up or down is not a minimum. A region touching either end of the sequence is cut off and left out.
+ */
 const localMinima = (gains: readonly CrestGain[]): number[] => {
+  if (gains.length === 0) return [];
+  const values = gains.map(g => g.gain);
+  const low = Math.min(...values);
+  const swing = Math.max(...values) - low;
+  const limit = low + 0.25 * swing;
+  const release = low + 0.5 * swing;
   const minima: number[] = [];
-  for (let i = 1; i + 1 < gains.length; i++) {
-    if (gains[i].gain <= gains[i - 1].gain && gains[i].gain < gains[i + 1].gain) minima.push(i);
+  let i = 0;
+  while (i < gains.length) {
+    if (gains[i].gain > limit) {
+      i++;
+      continue;
+    }
+    const start = i;
+    let lowest = i;
+    while (i < gains.length && gains[i].gain <= release) {
+      if (gains[i].gain < gains[lowest].gain) lowest = i;
+      i++;
+    }
+    if (start > 0 && i < gains.length) minima.push(lowest);
   }
   return minima;
 };

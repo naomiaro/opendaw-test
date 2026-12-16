@@ -112,6 +112,18 @@ describe.each(RATES)("readers at %i Hz", rate => {
       expect(fit.residual).toBeLessThan(0.005);
     });
 
+    it("still reads the period and fit through 1 % ripple on the gains", () => {
+      let seed = 3;
+      const noisy = gains.map(g => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return { frame: g.frame, gain: g.gain + (seed / 2 ** 32 - 0.5) * 0.02 * 0.8 };
+      });
+      expect(Math.abs(envelopePeriod(noisy) / period - 1)).toBeLessThan(0.005);
+      const fit = triangleFit(noisy);
+      expect(fit.residual).toBeLessThan(0.02);
+      expect(Math.abs(fit.riseFrames / (period / 2) - 1)).toBeLessThan(0.05);
+    });
+
     it("throws without two minima", () => {
       expect(() => envelopePeriod(gains.slice(0, 3))).toThrow();
     });
