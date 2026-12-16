@@ -50,11 +50,14 @@ export const COMPRESSOR_BASELINE: DeviceSettings = {
   knee: 0, inputgain: 0, mix: 1, threshold: -20, ratio: 4,
 };
 
-/** The spec's Gate baseline: threshold −20, return 0, attack 0, hold 0, release 1 ms, floor at the schema's minimum
- *  (−72; the decibel mapping's own bottom is −∞, which the box field cannot be set to by a knob value here) */
+/** The spec's Gate baseline: threshold −20, return 0, attack 0, hold 0, release 1 ms, floor at its minimum. The
+ *  floor's mapping is decibel(−72, −12, 0), whose y(0) is −∞ (shown "−∞"): the knob at its bottom writes −∞ to the
+ *  field (fields do not clamp), the manual's "−∞: Complete silence". −72 is the schema's default, a finite floor. */
 export const GATE_BASELINE: DeviceSettings = {
-  threshold: -20, return: 0, attack: 0, hold: 0, release: 1, floor: -72, inverse: false,
+  threshold: -20, return: 0, attack: 0, hold: 0, release: 1, floor: Number.NEGATIVE_INFINITY, inverse: false,
 };
+/** The Gate floor's schema default (and its mapping's lowest finite value) */
+export const GATE_DEFAULT_FLOOR = -72;
 
 /** Lookahead on (the manual's default), threshold 0 */
 export const MAXIMIZER_BASELINE: DeviceSettings = { lookahead: true, threshold: 0 };
@@ -249,7 +252,8 @@ export function openSpan(output: Float32Array, input: Float32Array, fromSeconds:
 /**
  * Gate §2.2 Hold, "stays open for at least the specified duration after opening": opened by a burst at
  * `burstAtSeconds`, the pilot after it stays at unity until at least `holdMs` after the opening, and in `tail` it sits
- * at the floor (`floorDb` against the input, 0.1 dB; any deeper attenuation passes).
+ * at the floor (`floorDb` against the input, 0.1 dB; any deeper attenuation passes). A floor of −∞ means silence:
+ * the tail must peak under SILENT_DBFS.
  */
 export function judgeHoldOpen(holdMs: number, burstAtSeconds: number, burstSeconds: number, tail: Window, floorDb: number): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
@@ -260,17 +264,20 @@ export function judgeHoldOpen(holdMs: number, burstAtSeconds: number, burstSecon
     const read = renders[0].map((channel, index) => {
       const span = openSpan(channel, ctx.input[index], burstAtSeconds, ctx.rate);
       const openMs = span === null ? 0 : (((span.close ?? channel.length) - span.open) / ctx.rate) * 1000;
-      const tailDb = peakIn(channel, tail, ctx.rate) - peakIn(reference[index], tail, ctx.rate);
+      const tailPeak = peakIn(channel, tail, ctx.rate);
+      const tailDb = tailPeak - peakIn(reference[index], tail, ctx.rate);
       const held = span !== null && (span.close ?? channel.length) - span.open >= holdFrames;
-      return { span, openMs, tailDb, ok: held && tailDb <= floorDb + LEVEL_TOLERANCE_DB };
+      const atFloor = floorDb === Number.NEGATIVE_INFINITY ? tailPeak < SILENT_DBFS : tailDb <= floorDb + LEVEL_TOLERANCE_DB;
+      return { span, openMs, tailDb, tailPeak, ok: held && atFloor };
     });
     const shown = read.find(entry => !entry.ok) ?? read[0];
     return {
       status: read.every(entry => entry.ok) ? "as-claimed" : "differs",
       figure: shown.span === null ? "the gate never opened"
         : `at unity for ${shown.openMs.toFixed(1)} ms after opening (at least ${holdMs} expected, one-cycle resolution);`
-          + ` tail ${fmt(shown.tailDb)} dB (floor ${floorDb})`,
-      values: { openMs: shown.openMs, holdMs, tailDb: num(shown.tailDb), floorDb },
+          + ` tail ${fmt(shown.tailDb)} dB, peak ${fmt(shown.tailPeak)} dBFS (floor ${fmt(floorDb)}`
+          + `${floorDb === Number.NEGATIVE_INFINITY ? `: silent under ${SILENT_DBFS} dBFS` : ""})`,
+      values: { openMs: shown.openMs, holdMs, tailDb: num(shown.tailDb), tailPeakDbfs: num(shown.tailPeak), floorDb: num(floorDb) },
     };
   });
 }
@@ -333,10 +340,9 @@ export function judgeImpulseLag(expectedFrames: number): AesJudge {
  * render is quieter than the off render (0.1 dB at least, every channel), so its gain reduction began early.
  */
 export function judgeReductionBeforeStep(stepSeconds: number, aheadMs: number): AesJudge {
-  return judge("renders-differ", (_reference, renders, ctx) => {
+  return judge("level", (_reference, renders, ctx) => {
     const before: Window = { fromSeconds: stepSeconds - aheadMs / 1000, toSeconds: stepSeconds };
-    const whole: Window = { fromSeconds: 0, toSeconds: renders[0][0].length / ctx.rate };
-    floorAll(renders[0], whole, ctx.rate, "render 0");
+    floorAll(renders[0], before, ctx.rate, "render 0 before the step");
     floorAll(renders[1], before, ctx.rate, "render 1 before the step");
     const drops = renders[0].map((channel, index) =>
       peakIn(renders[1][index], before, ctx.rate) - peakIn(channel, before, ctx.rate));
@@ -397,10 +403,12 @@ const COMPRESSOR_ROWS: readonly AesRenderRow[] = [
   ...RATIOS.map(ratio => row({
     id: `compressor-slope-r${ratio}`, device: "compressor", label: `Slope over the threshold, ${ratio}:1`,
     claim: `Compressor §2.2 Ratio: "signal 10 dB over threshold becomes 5 dB over" at 2:1 — well over the threshold the`
-      + ` output rises 1/R dB per input dB (ratio ${ratio}, a sine stepping −10 → −5 dBFS, 0.1 dB on the rise)`,
-    signal: stepsSignal(HZ, [{ seconds: 1.5, dbfs: -10 }, { seconds: 1.5, dbfs: -5 }]),
+      + ` output rises 1/R dB per input dB (ratio ${ratio}, a sine stepping −10 → −5 dBFS, each step read after 1 s,`
+      + ` 0.1 dB on the rise)${ratio === 24 ? "; at 0.1 dB this ratio cannot tell 1/R from 1/(R+1) (5/24 against 5/25"
+        + " dB, 0.008 apart)" : ""}`,
+    signal: stepsSignal(HZ, [{ seconds: 2, dbfs: -10 }, { seconds: 2, dbfs: -5 }]),
     reference: null, renders: [{ label: `ratio ${ratio}`, build: compressor({ ratio }) }],
-    judge: judgeSlope(1 / ratio, LEVEL_TOLERANCE_DB, { fromSeconds: 0.5, toSeconds: 1.45 }, { fromSeconds: 2, toSeconds: 2.95 }),
+    judge: judgeSlope(1 / ratio, LEVEL_TOLERANCE_DB, { fromSeconds: 1, toSeconds: 1.95 }, { fromSeconds: 3, toSeconds: 3.95 }),
   })),
   row({
     id: "compressor-offset-reported", device: "compressor", label: "Level against T + (in − T)/R",
@@ -533,10 +541,12 @@ function autoTimingRows(name: "attack" | "release", auto: string, low: number, h
 
 // Gate: open on a −10 dBFS tone, then below the threshold
 const GATE_OPEN: Window = { fromSeconds: 0.25, toSeconds: 0.95 };
-const GATE_CLOSED: Window = { fromSeconds: 1.5, toSeconds: 2.9 };
-/** −22 dBFS under a −72 dB floor reads −94 dBFS: above SILENT_DBFS, so a floor of −72 cannot pass as −∞ */
-const OPEN_THEN_UNDER = stepsSignal(HZ, [{ seconds: 1, dbfs: -10 }, { seconds: 2, dbfs: -22 }]);
-const HYSTERESIS = stepsSignal(HZ, [{ seconds: 1.5, dbfs: -10 }, { seconds: 1.5, dbfs: -24 }]);
+/** 1 s after the drop */
+const GATE_CLOSED: Window = { fromSeconds: 2, toSeconds: 3.4 };
+/** −22 dBFS under a −72 dB floor would read −94 dBFS: above SILENT_DBFS, so a −72 floor cannot pass as −∞ */
+const OPEN_THEN_UNDER = stepsSignal(HZ, [{ seconds: 1, dbfs: -10 }, { seconds: 2.5, dbfs: -22 }]);
+const HYSTERESIS = stepsSignal(HZ, [{ seconds: 1.5, dbfs: -10 }, { seconds: 2, dbfs: -24 }]);
+const HYSTERESIS_LOW: Window = { fromSeconds: 2.5, toSeconds: 3.4 };
 /** A measurable closed level for the rows that read one: the minimum would put a −24 dBFS tone under the level
  *  floor (−60 dBFS), and so would −40 */
 const MEASURABLE_FLOOR = -30;
@@ -568,10 +578,25 @@ const GATE_ROWS: readonly AesRenderRow[] = [
   }),
   row({
     id: "gate-floor-minimum-silent", device: "gate", label: "Floor at its minimum: silence",
-    claim: "Gate §3.3 Floor: \"−∞: Complete silence when closed\" — with the floor at its minimum (the schema's −72)"
-      + " a −22 dBFS tone under the threshold is under −100 dBFS; the figure says whether the minimum is −∞ or −72 dB",
-    signal: OPEN_THEN_UNDER, reference: null, renders: [{ label: "floor minimum", build: gate() }],
+    claim: "Gate §3.3 Floor: \"−∞: Complete silence when closed\" — with the floor at its minimum (−∞, the knob's"
+      + " bottom) a −22 dBFS tone under the threshold is under −100 dBFS",
+    signal: OPEN_THEN_UNDER, reference: null, renders: [{ label: "floor −∞", build: gate() }],
     judge: judgeSilent(GATE_OPEN, GATE_CLOSED),
+  }),
+  row({
+    id: "gate-floor-default-reported", device: "gate", label: "Floor at its default (−72)",
+    claim: "Gate §3.3 Floor: the schema's default floor −72 dB (its mapping's lowest finite value) — the attenuation of"
+      + " a −22 dBFS tone under the threshold is reported",
+    expected: "reported", signal: OPEN_THEN_UNDER, reference: null,
+    renders: [{ label: "floor −72", build: gate({ floor: GATE_DEFAULT_FLOOR }) }],
+    judge: reportedLevel("gate", (reference, renders, ctx) => {
+      const peak = Math.max(...renders[0].map(channel => peakIn(channel, GATE_CLOSED, ctx.rate)));
+      const attenuation = peak - Math.max(...reference.map(channel => peakIn(channel, GATE_CLOSED, ctx.rate)));
+      return {
+        figure: `closed: peak ${fmt(peak)} dBFS, ${fmt(attenuation)} dB against the input`,
+        values: { peakDbfs: num(peak), attenuationDb: num(attenuation) },
+      };
+    }),
   }),
   row({
     id: "gate-floor-0-bypass", device: "gate", label: "Floor 0 dB: bypass",
@@ -592,7 +617,7 @@ const GATE_ROWS: readonly AesRenderRow[] = [
       + " opened at −10 dBFS, a fall to −24 (over −26) stays at unity (floor −30 so a closed gate is measurable)",
     signal: HYSTERESIS, reference: null,
     renders: [{ label: "return 6", build: gate({ return: 6, floor: MEASURABLE_FLOOR }) }],
-    judge: judgeLevelChange(0, LEVEL_TOLERANCE_DB, "tone", HZ, { fromSeconds: 2, toSeconds: 2.9 }),
+    judge: judgeLevelChange(0, LEVEL_TOLERANCE_DB, "tone", HZ, HYSTERESIS_LOW),
   }),
   row({
     id: "gate-hysteresis-return-0", device: "gate", label: "Return 0: closes 4 dB under",
@@ -600,16 +625,17 @@ const GATE_ROWS: readonly AesRenderRow[] = [
       + " a fall to −24 is attenuated to the floor (−30 here, so the closed level is measurable)",
     signal: HYSTERESIS, reference: null,
     renders: [{ label: "return 0", build: gate({ floor: MEASURABLE_FLOOR }) }],
-    judge: judgeLevelChange(MEASURABLE_FLOOR, LEVEL_TOLERANCE_DB, "tone", HZ, { fromSeconds: 2, toSeconds: 2.9 }),
+    judge: judgeLevelChange(MEASURABLE_FLOOR, LEVEL_TOLERANCE_DB, "tone", HZ, HYSTERESIS_LOW),
   }),
   row({
     id: "gate-hold", device: "gate", label: `Hold ${HOLD_MS} ms`,
     claim: `Gate §2.2 Hold: "It ensures the gate stays open for at least the specified duration after opening" — a`
       + ` 50 ms burst at −10 dBFS, then a −40 dBFS pilot (under Threshold − Return): the pilot passes at unity until at`
-      + ` least ${HOLD_MS} ms after the opening, then sits at the floor`,
+      + ` least ${HOLD_MS} ms after the opening, then sits at the floor (−∞: silent under −100 dBFS from 1 s after the`
+      + ` burst)`,
     signal: burstThenPilotSignal(HZ, HOLD_BURST, -40, 3), reference: null,
     renders: [{ label: `hold ${HOLD_MS}`, build: gate({ hold: HOLD_MS }) }],
-    judge: judgeHoldOpen(HOLD_MS, HOLD_BURST.atSeconds, HOLD_BURST.seconds, { fromSeconds: 2, toSeconds: 2.9 },
+    judge: judgeHoldOpen(HOLD_MS, HOLD_BURST.atSeconds, HOLD_BURST.seconds, { fromSeconds: 2.05, toSeconds: 2.95 },
       GATE_BASELINE.floor as number),
   }),
   row({
@@ -624,11 +650,11 @@ const GATE_ROWS: readonly AesRenderRow[] = [
     id: "gate-inverse", device: "gate", label: "Inverse",
     claim: "Gate §4 Inverse: \"Gate opens when signal is below threshold\" — a −10 dBFS tone is attenuated to the floor"
       + " (−30 here), a −30 dBFS tone passes at unity",
-    signal: stepsSignal(HZ, [{ seconds: 1.5, dbfs: -10 }, { seconds: 1.5, dbfs: -30 }]), reference: null,
+    signal: stepsSignal(HZ, [{ seconds: 2, dbfs: -10 }, { seconds: 2, dbfs: -30 }]), reference: null,
     renders: [{ label: "inverse", build: gate({ inverse: true, floor: MEASURABLE_FLOOR }) }],
     judge: judgeLevelWindows([
-      { fromSeconds: 0.5, toSeconds: 1.45, expectedDb: MEASURABLE_FLOOR },
-      { fromSeconds: 2, toSeconds: 2.9, expectedDb: 0 },
+      { fromSeconds: 1, toSeconds: 1.95, expectedDb: MEASURABLE_FLOOR },
+      { fromSeconds: 3, toSeconds: 3.95, expectedDb: 0 },
     ], LEVEL_TOLERANCE_DB),
   }),
   row({
@@ -661,7 +687,8 @@ const MAXIMIZER_ROWS: readonly AesRenderRow[] = [
   row({
     id: "maximizer-lookahead-ceiling", device: "maximizer", label: "Lookahead: nothing over 0 dBFS",
     claim: "Maximizer §0 / §3 Lookahead: \"prevents audio from exceeding 0 dB (with lookahead enabled)\", \"No"
-      + " overshoots\" — transients peaking at +6 dBFS (a Stereo Tool at +12 in front), threshold 0",
+      + " overshoots\" — transients peaking at +6 dBFS (a Stereo Tool at +12 in front), threshold 0; the comparison is"
+      + " exact: one sample over 1.0 differs",
     signal: MAXIMIZER_TRANSIENTS, reference: null,
     renders: [
       { label: "drive only (Stereo Tool +12)", build: driveOnly(MAXIMIZER_DRIVE_DB) },

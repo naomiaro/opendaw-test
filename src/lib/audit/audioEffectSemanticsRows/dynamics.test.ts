@@ -74,9 +74,9 @@ describe("the dynamics rows", () => {
     for (const [name, value] of Object.entries(floats)) expect(floatField(box, name).getValue(), name).toBe(value);
   });
 
-  it("the Gate baseline reads back at the spec's values, floor at the schema's minimum", () => {
+  it("the Gate baseline reads back at the spec's values, floor at the knob's bottom (−∞)", () => {
     const [box] = chainAfter(gate());
-    const floats = { threshold: -20, return: 0, attack: 0, hold: 0, release: 1, floor: -72 };
+    const floats = { threshold: -20, return: 0, attack: 0, hold: 0, release: 1, floor: -Infinity };
     for (const [name, value] of Object.entries(floats)) expect(floatField(box, name).getValue(), name).toBe(value);
     expect(boolField(box, "inverse").getValue()).toBe(false);
   });
@@ -90,7 +90,9 @@ describe("the dynamics rows", () => {
   it("a row's own settings land on top of the baseline", () => {
     const [hold] = chainAfter(rowById("gate-hold").renders[0].build);
     expect(floatField(hold, "hold").getValue()).toBe(200);
-    expect(floatField(hold, "floor").getValue()).toBe(-72);
+    expect(floatField(hold, "floor").getValue()).toBe(-Infinity);
+    const [defaultFloor] = chainAfter(rowById("gate-floor-default-reported").renders[0].build);
+    expect(floatField(defaultFloor, "floor").getValue()).toBe(-72);
     const [mix] = chainAfter(rowById("compressor-mix-0").renders[0].build);
     expect(floatField(mix, "mix").getValue()).toBe(0);
     expect(boolField(mix, "automakeup").getValue()).toBe(false);
@@ -146,11 +148,11 @@ describe("Compressor judges", () => {
   });
 
   it("the slope: output rising 1/R dB per dB passes, 1/(R+1) differs; 1 dB off the rise differs", () => {
-    const steps = (ratio: number) => (seconds: number) => compressorGain(seconds < 1.5 ? -10 : -5, ratio);
+    const steps = (ratio: number) => (seconds: number) => compressorGain(seconds < 2 ? -10 : -5, ratio);
     for (const ratio of [2, 4, 24]) {
       const id = `compressor-slope-r${ratio}`;
       expect(status(id, input => [shaped(input, steps(ratio))]), id).toBe("as-claimed");
-      expect(status(id, input => [shaped(input, seconds => steps(ratio)(seconds) + (seconds < 1.5 ? 0 : 1))]), id)
+      expect(status(id, input => [shaped(input, seconds => steps(ratio)(seconds) + (seconds < 2 ? 0 : 1))]), id)
         .toBe("differs");
     }
     // At 24:1 the rise is 5/24 against 5/25 dB, 0.008 apart: under the spec's 0.1 dB, so only 2 and 4 can tell
@@ -241,6 +243,12 @@ describe("Gate judges", () => {
     expect(() => verdict(id, input => [scaled(input, -Infinity)])).toThrow(/floor/);
   });
 
+  it("the default floor's attenuation is reported", () => {
+    const read = verdict("gate-floor-default-reported", input => [shaped(input, seconds => (seconds < 1 ? 0 : -72))]);
+    expect(read.status).toBe("reported");
+    expect(read.values.attenuationDb).toBeCloseTo(-72, 1);
+  });
+
   it("floor 0 is the input bit for bit", () => {
     expect(status("gate-floor-0-bypass", input => [copy(input)])).toBe("as-claimed");
     expect(status("gate-floor-0-bypass", input => [scaled(input, -0.01)])).toBe("differs");
@@ -269,13 +277,14 @@ describe("Gate judges", () => {
     expect(held.values.openMs).toBeLessThan(212);
     expect(status("gate-hold", open(150))).toBe("differs");
     expect(status("gate-hold", open(210, 0))).toBe("differs");
-    expect(status("gate-hold", open(210, -Infinity)), "a floor of −∞ is at least the floor").toBe("as-claimed");
+    expect(status("gate-hold", open(210, -Infinity))).toBe("as-claimed");
+    expect(status("gate-hold", open(210, -50)), "a tail at −90 dBFS is not the −∞ floor's silence").toBe("differs");
     expect(status("gate-hold", input => [scaled(input, -6)]), "never at unity").toBe("differs");
     expect(() => verdict("gate-hold", input => [scaled(input, -72)]), "never opened: no signal in the burst").toThrow(/floor/);
   });
 
   it("inverse: the loud part at the floor and the quiet part at unity passes, 1 dB off differs", () => {
-    const inverse = (loud: number) => (input: Stereo) => [shaped(input, seconds => (seconds < 1.5 ? loud : 0))];
+    const inverse = (loud: number) => (input: Stereo) => [shaped(input, seconds => (seconds < 2 ? loud : 0))];
     expect(status("gate-inverse", inverse(-30))).toBe("as-claimed");
     expect(status("gate-inverse", inverse(-29))).toBe("differs");
     expect(status("gate-inverse", inverse(0))).toBe("differs");
