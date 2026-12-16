@@ -225,13 +225,24 @@ function FreezeBounceDemo() {
     if (old === null || tap === null) throw new Error("the page has not booted");
     old.project.engine.stop(true);
     const project = Project.new(old.project.env);
-    const units = buildFreezeBounceProject(project);
-    const worklet = project.startAudioWorklet();
-    worklet.connect(tap.input, 0);
-    await withDeadline(project.engine.isReady(), BOOT_DEADLINE_MS, "engine boot");
-    project.engine.preferences.settings.debug.dspLoadMeasurement = true;
-    // Released only now, after the new engine has leased the DSP-load clock: releasing first ends the last lease, the
-    // SDK restarts its clock worker, and the first reading after that can be seconds long (see the debug note).
+    let units: TwinUnits;
+    let worklet: ReturnType<Project["startAudioWorklet"]> | null = null;
+    try {
+      units = buildFreezeBounceProject(project);
+      worklet = project.startAudioWorklet();
+      worklet.connect(tap.input, 0);
+      await withDeadline(project.engine.isReady(), BOOT_DEADLINE_MS, "engine boot");
+      project.engine.preferences.settings.debug.dspLoadMeasurement = true;
+    } catch (reason) {
+      // the new project must not stay wired to the tap beside a stopped old session
+      try { worklet?.disconnect(tap.input); } catch { /* not connected to the tap */ }
+      project.engine.releaseWorklet();
+      project.terminate();
+      throw reason;
+    }
+    // Released only now, after the new engine has leased the DSP-load clock: a fresh engine reads one or more absurd
+    // `cpuLoad` figures (a block measured in seconds) when the old engine's clock lease is released first
+    // (debug/2026-12-15-dsp-load-clock-restart/note.md).
     old.project.engine.releaseWorklet();
     old.project.terminate();
     const next = { project, units, generation: old.generation + 1 };
@@ -547,8 +558,13 @@ function FreezeBounceDemo() {
     const s = sessionRef.current;
     const context = contextRef.current;
     if (s === null || context === null || busyRef.current) return;
-    if (context.state !== "running") await context.resume();
-    s.project.engine.play();
+    try {
+      if (context.state !== "running") await context.resume();
+      s.project.engine.play();
+    } catch (reason) {
+      console.error("[freeze-bounce] play: " + message(reason));
+      setError(message(reason));
+    }
   }, []);
   const onStop = useCallback(() => sessionRef.current?.project.engine.stop(true), []);
 

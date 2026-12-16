@@ -9,7 +9,7 @@
 //   range-preroll             AudioBounce.renderRange on Synth A, a range half a bar into the reverb tail with a pre-roll
 //                             back to 0: its first 4096 frames equal the same frames of a render from 0
 //   range-no-preroll-control  the same range with preRoll 0: its head must differ (the effect starts cold)
-//   range-two-units           a range over A and B equals A's stem plus B's; with only A's track in range, B is silent
+//   range-two-units           a range over A and B equals A's stem plus B's; with only A's track in range, the sum equals A's stem alone
 //   bounce-edit               AudioBounce.bounce on Synth B's region, {tap pre-fader, tail}: one Tape unit (its input a TapeDeviceBox) at B's index + 1,
 //                             one region at the job's start, B's region muted, nothing else touched
 //   bounce-undo-redo          one undo restores the snapshot before; redo restores the bounce
@@ -158,6 +158,20 @@ const merge = (...judgements: Judgement[]): Judgement => ({
   verdict: judgements.some((j) => j.verdict === "error") ? "error" : judgements.some((j) => j.verdict === "differs") ? "differs" : "as-source",
   detail: judgements.map((j) => j.detail).join(" · "),
 });
+
+/** The most undo steps a row's cleanup takes to get back to its starting graph. */
+const CLEANUP_UNDO_CAP = 8;
+
+/** Undoes until the graph reads as `target` again (or nothing is left to undo); throws when it cannot get there. */
+function undoBackTo(project: Project, target: GraphSnapshot, what: string): void {
+  let steps = 0;
+  let back = judgeRestored(target, snapshot(project));
+  while (back.verdict !== "as-source" && steps < CLEANUP_UNDO_CAP && project.editing.undo()) {
+    steps++;
+    back = judgeRestored(target, snapshot(project));
+  }
+  if (back.verdict !== "as-source") throw new Error(`cleanup after ${what} did not restore the graph after ${steps} undo(s): ${back.detail}`);
+}
 
 /** The notifier bar showing a headline, if any (src/lib/runtimeNotifier.ts). */
 function noticeBar(headline: string): HTMLElement | null {
@@ -318,9 +332,9 @@ const App: React.FC = () => {
       // the same region moved to bar 2: a PPQN-to-frame placement error cannot show at position 0
       const bouncedBefore = snapshot(project);
       editing.modify(() => region.box.position.setValue(BAR_PPQN as ppqn));
-      if (region.position !== BAR_PPQN) throw new Error(`the region reads ${region.position} after the move to ${BAR_PPQN}`);
       let moved: Judgement;
       try {
+        if (region.position !== BAR_PPQN) throw new Error(`the region reads ${region.position} after the move to ${BAR_PPQN}`);
         moved = await playsAt();
       } finally {
         editing.undo();
@@ -334,57 +348,63 @@ const App: React.FC = () => {
     });
     await row("bounce-lanes", async () => {
       footing();
-      // Synth C: two one-bar regions back to back, a chord each; the first one's tail runs into the second.
-      const { audioUnitBox, trackBox } = editing.modify(() => project.api.createInstrument(InstrumentFactories.Vaporisateur, { name: "Synth C" }))
-        .unwrap("Synth C was not created");
-      const effects = audioEffectsFieldOf(project, audioUnitBox);
-      const sources = editing.modify(() => {
-        project.api.insertEffect(effects, EffectFactories.AudioNamed.Reverb);
-        return [0, BAR_PPQN].map((position) => {
-          const regionBox = project.api.createNoteRegion({
-            trackBox, position: position as ppqn, duration: BAR_PPQN as ppqn, loopDuration: BAR_PPQN as ppqn, name: `C${position === 0 ? 1 : 2}`,
+      // Synth C and both bounces are undone in the finally, so the later rows start from the graph before the row
+      const beforeC = snapshot(project);
+      try {
+        // Synth C: two one-bar regions back to back, a chord each; the first one's tail runs into the second.
+        const { audioUnitBox, trackBox } = editing.modify(() => project.api.createInstrument(InstrumentFactories.Vaporisateur, { name: "Synth C" }))
+          .unwrap("Synth C was not created");
+        const effects = audioEffectsFieldOf(project, audioUnitBox);
+        const sources = editing.modify(() => {
+          project.api.insertEffect(effects, EffectFactories.AudioNamed.Reverb);
+          return [0, BAR_PPQN].map((position) => {
+            const regionBox = project.api.createNoteRegion({
+              trackBox, position: position as ppqn, duration: BAR_PPQN as ppqn, loopDuration: BAR_PPQN as ppqn, name: `C${position === 0 ? 1 : 2}`,
+            });
+            for (const note of PAD_NOTES.filter((n) => n.position === 0)) {
+              project.api.createNoteEvent({ owner: regionBox, position: 0 as ppqn, duration: (BAR_PPQN / 2) as ppqn, pitch: note.pitch, velocity: note.velocity });
+            }
+            return regionBox;
           });
-          for (const note of PAD_NOTES.filter((n) => n.position === 0)) {
-            project.api.createNoteEvent({ owner: regionBox, position: 0 as ppqn, duration: (BAR_PPQN / 2) as ppqn, pitch: note.pitch, velocity: note.velocity });
-          }
-          return regionBox;
-        });
-      }).unwrap("Synth C's regions were not created");
-      const adapters = () => sources.map((box) => project.boxAdapters.adapterFor(box, NoteRegionBoxAdapter));
-      const withC = snapshot(project);
+        }).unwrap("Synth C's regions were not created");
+        const adapters = () => sources.map((box) => project.boxAdapters.adapterFor(box, NoteRegionBoxAdapter));
+        const withC = snapshot(project);
 
-      // unmerged: two jobs on one unit
-      await withDeadline(AudioBounce.bounce(project, sampleService, adapters(), BOUNCE_OPTIONS), RENDER_DEADLINE_MS, "bounce (unmerged)");
-      const tape = addedUnit(project, withC);
-      const tracks = tracksOf(tape);
-      const placed = tracks.flatMap((track, lane) => track.regions.collection.asArray().map((r) => ({ lane, start: r.position, end: r.complete })))
-        .sort((x, y) => x.start - y.start);
-      const expected = AudioBounce.assignLanes(placed);
-      const lanes = judgeLanes(placed.map((p) => p.lane), expected);
-      const starts = placed.map((p) => p.start).join(", ");
-      const sourcesMuted = adapters().every((r) => r.box.mute.getValue());
-      // judgeLanes reads error first when no span went to lane 1: without an overlap the row tests one lane only
-      const unmerged: Judgement = lanes.verdict === "error" ? lanes
-        : !sourcesMuted ? { verdict: "differs", detail: "a source region was left unmuted" }
-        : starts !== `0, ${BAR_PPQN}` ? { verdict: "differs", detail: `bounced regions start at ${starts}, expected 0, ${BAR_PPQN}` }
-        : lanes;
-      const spans = placed.map((p) => `${p.start}–${Math.round(p.end)}`).join(", ");
-      editing.undo();
-      const restored = judgeRestored(withC, snapshot(project));
+        // unmerged: two jobs on one unit
+        await withDeadline(AudioBounce.bounce(project, sampleService, adapters(), BOUNCE_OPTIONS), RENDER_DEADLINE_MS, "bounce (unmerged)");
+        const tape = addedUnit(project, withC);
+        const tracks = tracksOf(tape);
+        const placed = tracks.flatMap((track, lane) => track.regions.collection.asArray().map((r) => ({ lane, start: r.position, end: r.complete })))
+          .sort((x, y) => x.start - y.start);
+        const expected = AudioBounce.assignLanes(placed);
+        const lanes = judgeLanes(placed.map((p) => p.lane), expected);
+        const starts = placed.map((p) => p.start).join(", ");
+        const sourcesMuted = adapters().every((r) => r.box.mute.getValue());
+        // judgeLanes reads error first when no span went to lane 1: without an overlap the row tests one lane only
+        const unmerged: Judgement = lanes.verdict === "error" ? lanes
+          : !sourcesMuted ? { verdict: "differs", detail: "a source region was left unmuted" }
+          : starts !== `0, ${BAR_PPQN}` ? { verdict: "differs", detail: `bounced regions start at ${starts}, expected 0, ${BAR_PPQN}` }
+          : lanes;
+        const spans = placed.map((p) => `${p.start}–${Math.round(p.end)}`).join(", ");
+        editing.undo();
+        const restored = judgeRestored(withC, snapshot(project));
 
-      // merged: one job spanning both
-      await withDeadline(AudioBounce.bounce(project, sampleService, adapters(), { ...BOUNCE_OPTIONS, merge: true }), RENDER_DEADLINE_MS, "bounce (merged)");
-      const mergedJudgement = judgeBounceEdit(withC, snapshot(project));
-      const mergedTape = addedUnit(project, withC);
-      const mergedTracks = tracksOf(mergedTape).length;
-      editing.undo();
-      const mergedRestored = judgeRestored(withC, snapshot(project));
-      return merge(
-        { ...unmerged, detail: `unmerged: spans ${spans} PPQN on ${tracks.length} lane(s); ${unmerged.detail}` },
-        { ...restored, detail: `undo: ${restored.detail}` },
-        { ...mergedJudgement, detail: `merged (${mergedTracks} lane): ${mergedJudgement.detail}` },
-        { ...mergedRestored, detail: `undo: ${mergedRestored.detail}` },
-      );
+        // merged: one job spanning both
+        await withDeadline(AudioBounce.bounce(project, sampleService, adapters(), { ...BOUNCE_OPTIONS, merge: true }), RENDER_DEADLINE_MS, "bounce (merged)");
+        const mergedJudgement = judgeBounceEdit(withC, snapshot(project));
+        const mergedTape = addedUnit(project, withC);
+        const mergedTracks = tracksOf(mergedTape).length;
+        editing.undo();
+        const mergedRestored = judgeRestored(withC, snapshot(project));
+        return merge(
+          { ...unmerged, detail: `unmerged: spans ${spans} PPQN on ${tracks.length} lane(s); ${unmerged.detail}` },
+          { ...restored, detail: `undo: ${restored.detail}` },
+          { ...mergedJudgement, detail: `merged (${mergedTracks} lane): ${mergedJudgement.detail}` },
+          { ...mergedRestored, detail: `undo: ${mergedRestored.detail}` },
+        );
+      } finally {
+        undoBackTo(project, beforeC, "bounce-lanes");
+      }
     });
 
     // ---- freeze rows ----
@@ -398,10 +418,17 @@ const App: React.FC = () => {
     const unfreezeRow = (what: string, change: () => void): Promise<Judgement> => (async () => {
       await freezeA();
       notified.length = 0;
-      change();
-      const frozen = freeze.isFrozenUuid(synthA.uuid);
-      const named = notified.includes(uuidA);
-      editing.undo();
+      let changed = false;
+      let frozen: boolean;
+      let named: boolean;
+      try {
+        change();
+        changed = true;
+        frozen = freeze.isFrozenUuid(synthA.uuid);
+        named = notified.includes(uuidA);
+      } finally {
+        if (changed) editing.undo();
+      }
       return frozen ? { verdict: "differs", detail: `A still frozen after ${what}` }
         : !named ? { verdict: "differs", detail: `A unfrozen after ${what}, but subscribe was not told (${notified.length} notice(s))` }
         : { verdict: "as-source", detail: `A unfrozen after ${what}; subscribe named A (${notified.length} notice(s))` };
@@ -449,23 +476,32 @@ const App: React.FC = () => {
         const unitB = unitByUuid(project, uuidB);
         const effects = audioEffectsFieldOf(project, unitB.box);
         editing.modify(() => { project.api.insertEffect(effects, EffectFactories.AudioNamed.Sink); });
-        const hasSink = freeze.hasSink(unitByUuid(project, uuidB));
-        const stale = noticeBar("Cannot Freeze");
-        if (stale !== null) stale.querySelector("button")?.click();
-        notified.length = 0;
-        await withDeadline(freeze.freeze(unitByUuid(project, uuidB)), STEP_DEADLINE_MS, "audioUnitFreeze.freeze (Sink)");
-        const frozen = freeze.isFrozenUuid(UUID.parse(uuidB));
-        const bar = noticeBar("Cannot Freeze");
-        const message = bar?.getAttribute("aria-label") ?? "";
-        const button = bar?.querySelector("button") ?? null;
-        button?.click();
-        const dismissed = noticeBar("Cannot Freeze") === null;
-        editing.undo();
+        let hasSink: boolean;
+        let frozen: boolean;
+        let message: string;
+        let button: HTMLButtonElement | null;
+        let dismissed: boolean;
+        try {
+          hasSink = freeze.hasSink(unitByUuid(project, uuidB));
+          const stale = noticeBar("Cannot Freeze");
+          if (stale !== null) stale.querySelector("button")?.click();
+          notified.length = 0;
+          await withDeadline(freeze.freeze(unitByUuid(project, uuidB)), STEP_DEADLINE_MS, "audioUnitFreeze.freeze (Sink)");
+          frozen = freeze.isFrozenUuid(UUID.parse(uuidB));
+          const bar = noticeBar("Cannot Freeze");
+          message = bar?.getAttribute("aria-label") ?? "";
+          button = bar?.querySelector("button") ?? null;
+          button?.click();
+          dismissed = noticeBar("Cannot Freeze") === null;
+        } finally {
+          editing.undo();
+          noticeBar("Cannot Freeze")?.querySelector("button")?.click();
+        }
         const sinkGone = !freeze.hasSink(unitByUuid(project, uuidB));
         const figures = `hasSink ${hasSink}; notice "${message}"; button ${button === null ? "none" : `"${button.textContent}"`}, dismissed ${dismissed}; Sink removed by undo ${sinkGone}`;
         if (!hasSink) return { verdict: "error", detail: `the Sink was not seen on B: ${figures}` };
         if (frozen) return { verdict: "differs", detail: `B froze with a Sink; ${figures}` };
-        if (bar === null || !message.includes("Sink")) return { verdict: "differs", detail: `refused without the Sink notice; ${figures}` };
+        if (message === "" || !message.includes("Sink")) return { verdict: "differs", detail: `refused without the Sink notice; ${figures}` };
         if (notified.length > 0) return { verdict: "differs", detail: `refused, but subscribe was told (${notified.length}); ${figures}` };
         return { verdict: "as-source", detail: `refused through the notifier, not frozen; ${figures}` };
       });
