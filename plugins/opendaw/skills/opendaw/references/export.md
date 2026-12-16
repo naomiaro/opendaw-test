@@ -202,7 +202,8 @@ project (identical Vaporisateur pads into a Reverb, one four-bar region each, 11
 - **Bounce** (`AudioBounce.bounce(project, sampleService, regions, options)`) is a box edit: one `editing.modify`, so
   one undo step. It adds a Tape unit at the source's index + 1 labelled `<source label> Bounce`, one audio region at
   the job's start, and mutes the source's regions. The Tape plays the bounced file bit for bit (max diff 0 against the
-  rendered `AudioData`). It survives save and reopen: the source stays muted and the Tape and its region are there.
+  rendered `AudioData`, measured at bar 1 and with the region moved to bar 2, which at 48 kHz falls between two frames
+  and plays from the rounded one; other positions and tempo changes not measured). It survives save and reopen: the source stays muted and the Tape and its region are there.
   `collectJobs` / `assignLanes` give each job's lane (greedy, first lane free at its start); `merge` makes one job.
   (upstream: packages/studio/core/src/AudioBounce.ts)
   - With `tail: true` the file runs past the region to where the tail falls under −72 dB (`SilenceThreshold`). The
@@ -211,7 +212,9 @@ project (identical Vaporisateur pads into a Reverb, one four-bar region each, 11
 - **Sound** (live tap on the engine output, two live passes as the control: residual −200 dBFS): inside the region both
   Freeze and Bounce are bit-identical to the live unit. They differ only in the reverb tail, by what the SDK cuts:
   the frozen render ends where the offline render trims trailing silence (the missing part peaks at −83 dBFS), the
-  bounce ends at −72 dBFS (the missing part peaks at −72.0 dBFS).
+  bounce ends at −72 dBFS (the missing part peaks at −72.0 dBFS). (upstream: packages/studio/core/src/AudioUnitFreeze.ts
+  renders through `OfflineEngineRenderer.start`, whose render keeps the frames up to its silence tail's cut:
+  packages/studio/core-wasm/src/offline-worker.ts and silence-tail.ts at the 0.1.4 tag)
 - **DSP load** (the engine's `cpuLoad`, median of reads 2–4 over 4 s): both live 10–11 % (15 % in one run), Synth A
   frozen 7–8 %, Synth B bounced 7 %, both converted 1–2 %. In the measured run Bounce saved about as much as Freeze:
   the muted source region produces no notes and the source unit adds next to nothing on silence. Measured on one

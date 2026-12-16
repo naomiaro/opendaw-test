@@ -29,10 +29,10 @@ Each row is one claim of the source, read on the box graph or on offline renders
 | `range-preroll` | `renderRange` starts at `start − preRoll` and skips the pre-roll frames (`AudioBounce.ts:381`, `:409`) | Synth A, a one-bar range from half a bar after the region ends (17280–21120 PPQN, inside the reverb tail), pre-roll back to 0; its first 4096 frames against the same frames of a range from 0 |
 | `range-no-preroll-control` | the positive control: without a pre-roll the effect starts cold | the same range with `preRoll: 0`; its head must differ |
 | `range-two-units` | a range sums the units' stems (`sumStems`); `prepareRangeCopy` disables the bounced units' tracks outside the range (`:364`) | range over A and B against A's stem + B's stem; range over A and B with only A's track against A's stem |
-| `bounce-edit` | `applyEdit` (`:297`): a Tape unit placed at the source's index + 1 (`:308`), one region at the job's start, the source regions muted (`:333`) | box-graph snapshot before and after: units (uuid, label, index), regions (uuid, unit, position, mute); every other region and the other units' order untouched |
+| `bounce-edit` | `applyEdit` (`:297`): a Tape unit (its input a `TapeDeviceBox`) placed at the source's index + 1 (`:308`), one region at the job's start, the source regions muted (`:333`) | box-graph snapshot before and after: units (uuid, label, index, the input adapter's box name), regions (uuid, unit, position, mute); every other region and the other units' order untouched |
 | `bounce-undo-redo` | the edit is one `editing.modify`, so one undo step | undo against the snapshot before; redo against the snapshot after |
-| `bounced-plays-as-rendered` | the bounce's region is not stretched and starts at the job's start | the project rendered offline from 0 with every unit but the bounce's Tape muted (on the copy) against the bounced file's own `AudioData` (`region.file.audioData`), frame for frame from the region's position |
-| `bounce-lanes` | `assignLanes` (`:153`): greedy, each span on the first lane free at its start; `merge` makes one job | Synth C, two one-bar regions back to back (a chord each); unmerged, each bounced region's lane against `assignLanes` over the placed spans; merged, the `bounce-edit` judge; each undone |
+| `bounced-plays-as-rendered` | the bounce's region is not stretched and starts at the job's start | the project rendered offline from 0 with every unit but the bounce's Tape muted (on the copy) against the bounced file's own `AudioData` (`region.file.audioData`), frame for frame from the region's position; then the same region moved to bar 2 (3840 PPQN: frame 102857.14 at 48 kHz, 94500 at 44.1 kHz) and rendered again, compared from the rounded frame, the move undone |
+| `bounce-lanes` | `assignLanes` (`:153`): greedy, each span on the first lane free at its start; `merge` makes one job | Synth C, two one-bar regions back to back (a chord each), the first one's bounced tail overlapping the second; `error` unless `assignLanes` puts a span on lane 1 (no overlap, one lane only); unmerged, each bounced region's lane against `assignLanes` over the placed spans; merged, the `bounce-edit` judge; each undone |
 | `freeze-flag` | `freeze` sets the entry and notifies the unit (`AudioUnitFreeze.ts:152` onward) | `isFrozen(A)`; `subscribe` named A; B and the Tape not frozen |
 | `freeze-bpm-unfreezes` | a bpm change unfreezes all (`:25`) | A frozen, bpm 112 → 128, `isFrozenUuid(A)` and the notice; undone |
 | `freeze-tempo-automation-unfreezes` | a tempo automation change unfreezes all (`:26`) | A frozen, one tempo event created; undone |
@@ -44,17 +44,19 @@ Each row is one claim of the source, read on the box graph or on offline renders
 Chrome 159 (Playwright-launched), macOS, MacBook Pro speakers as the default output at 48 kHz (offline-only page, so
 the device rate is not part of its footing; the page rates are). One run per page rate on the final code; an earlier
 48 kHz run, before the control row's judge was fixed (see below), read the same figures on every other row.
+The runs before the final review's fixes (1797375841064, 1797375860461) read the same figures on every row they
+shared; the fixes added the bar-2 placement, the Tape check and the lanes overlap precondition.
 
-| Row | 48 000 Hz (run 1797375841064) | 44 100 Hz (run 1797375860461) |
+| Row | 48 000 Hz (run 1797379362149) | 44 100 Hz (run 1797379380349) |
 |---|---|---|
 | `range-preroll` | as-source: 4096 frames at frame 462857, max diff 0, head peak −53.9 dBFS | as-source: 4096 frames at frame 425250, max diff 0, head peak −53.6 dBFS |
 | `range-no-preroll-control` | as-source: the cold head is silent (−∞) where the warm one peaks at −53.9 dBFS; first difference at frame 0 | as-source: cold −∞ against warm −53.6 dBFS; first difference at frame 0 |
 | `range-two-units` | as-source: A+B range = A stem + B stem, 617143 frames, max diff 0 (peak 0.0253); only A's track in range = A's stem, max diff 0 (peak 0.0126) | as-source: 567000 frames, max diff 0 both (peaks 0.0249 / 0.0125) |
-| `bounce-edit` | as-source: 'Synth B Bounce' at index 2 (Synth B at 1), one region at 0, one source region muted | as-source, the same |
+| `bounce-edit` | as-source: a `TapeDeviceBox` unit 'Synth B Bounce' at index 2 (Synth B at 1), one region at 0, one source region muted | as-source, the same |
 | `bounce-undo-redo` | as-source: undo gives back 3 units and 2 regions; redo 4 units and 3 regions, same uuids | as-source, the same |
-| `bounced-plays-as-rendered` | as-source: the file is 477851 frames (9.955 s: 8.571 s of region plus the audible tail), max diff 0 from frame 0, peak 0.0126 | as-source: 439269 frames (9.961 s), max diff 0, peak 0.0125 |
-| `bounce-lanes` | as-source: spans 0–4181 and 3840–8021 PPQN on lanes 0, 1; merged, one region at 0 on one lane, both sources muted; each undo exact | as-source: spans 0–4402 and 3840–8242 PPQN on lanes 0, 1; merged as at 48 kHz |
-| `freeze-flag` | as-source: frozen, notified, others not frozen; the freeze render took 731 ms | as-source; 680 ms |
+| `bounced-plays-as-rendered` | as-source: the file is 477851 frames (9.955 s: 8.571 s of region plus the audible tail), max diff 0 from frame 0, peak 0.0126; moved to bar 2 (frame 102857.143), max diff 0 from frame 102857; the move's undo exact | as-source: 439269 frames (9.961 s), max diff 0, peak 0.0125; moved to bar 2 (frame 94500), max diff 0 from frame 94500 |
+| `bounce-lanes` | as-source: spans 0–4181 and 3840–8021 PPQN on lanes 0, 1; merged, one region (a `TapeDeviceBox` unit) at 0 on one lane, both sources muted; each undo exact | as-source: spans 0–4402 and 3840–8242 PPQN on lanes 0, 1; merged as at 48 kHz |
+| `freeze-flag` | as-source: frozen, notified, others not frozen; the freeze render took 757 ms | as-source; 712 ms |
 | `freeze-bpm-unfreezes` | as-source: unfrozen, one notice naming A | as-source |
 | `freeze-tempo-automation-unfreezes` | as-source: unfrozen, one notice naming A | as-source |
 | `freeze-delete-drops` | as-source: dropped, notified; the undo restores A, unfrozen | as-source, the same |
@@ -66,7 +68,9 @@ No console warnings or errors in either run.
 
 - Every comparison that should be exact is exact (max diff 0): a range's pre-roll cut lands on the frame, the range's
   stem sum is the SDK's own float sum, and the bounce's Tape plays its file back bit for bit through a Tape at 0 dB,
-  centre, through the master without the Maximizer.
+  centre, through the master without the Maximizer, at two positions: bar 1 (frame 0) and bar 2, which at 48 kHz falls
+  between two frames (102857.143) and plays from the rounded frame, 102857; at 44.1 kHz bar 2 is a whole frame (94500).
+  Positions other than these two, and a tempo map that is not constant, are not measured.
 - The bounced file is longer than the region by the audible tail (`tail: true`, cut where it falls under −72 dB,
   `SilenceThreshold`), and the unmerged lanes row shows what that does: a one-bar job's span ends 341 PPQN (48 kHz)
   into the next bar, so the second job goes to lane 1. At 44.1 kHz the same span ends 562 PPQN in, 221 PPQN (about
@@ -83,15 +87,17 @@ No console warnings or errors in either run.
 - A partial pre-roll (one that starts after 0, inside the content). Such a render starts with the ~5 ms jump fade and
   misses whatever rang before it (export.md, Accuracy and edges), so it cannot be compared for equality; the page
   only checks the full pre-roll and its cold control.
+- The bounced region at positions other than bar 1 and bar 2, and under a tempo change (the placement row reads two
+  positions at one constant bpm).
 - `loop: true` bounces, taps other than pre-fader, audio-region sources, abort and the "Bounce failed." path.
 - Firefox and Safari; other machines.
 
 ## The judges
 
 `judgeBounceEdit`, `judgeRestored`, `judgeSameFrames`, `judgeWarmStart`, `judgeLanes` in
-`src/lib/audit/freezeBounce.ts`, each pinned in Node (`freezeBounce.test.ts`, 20 tests: a misplaced unit, an unmuted
+`src/lib/audit/freezeBounce.ts`, each pinned in Node (`freezeBounce.test.ts`, 22 tests: a new unit that is not a Tape, a misplaced unit, an unmuted
 source, a region off the job start, a touched track, a missing unmute after undo, one frame off by 1e-3 named by its
-index, a cold head). A comparison reads `error` only when BOTH sides are silent (what a dead harness reads too); a
+index, a cold head, lanes with no overlap reading `error`). A comparison reads `error` only when BOTH sides are silent (what a dead harness reads too); a
 silent side against a sounding one is a difference. The first 48 kHz run read the control row `error` because the
 judge then required the reference side to sound; that run is superseded by the two above.
 

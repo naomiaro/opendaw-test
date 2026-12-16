@@ -173,7 +173,7 @@ Follow the repo skill `/sdk-issue` for the page and the note. Unlisted page, rea
 
 - [ ] **Step 1: Layout as the spec's diagram** (the approved mockup, layout A decluttered): transport + CPU line;
   the command strip (Freeze/Unfreeze for Synth A; Bounce with the tap and tail drop-down for Synth B, and the line
-  "the source stays live until you remove it"); lanes drawn from the box graph with the state word under each name;
+  "the source stays in the project until you remove it"); lanes drawn from the box graph with the state word under each name;
   the changes row and its table; the sound-check table. Console design language, Radix Theme, GitHubCorner,
   BackLink, MoisesLogo.
 - [ ] **Step 2: Baseline**: `rebuildBaseline()` builds a fresh project (Task 1), records the live CPU baseline over

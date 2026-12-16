@@ -137,7 +137,7 @@ demo). From top to bottom:
   even if it's to let you know there isn't much"). Read in the source, not measured: Freeze replaces the synth and
   its Reverb with frozen PCM playback (`crates/engine/src/frozen.rs`), so both stop running; Bounce only mutes the
   source regions, the source unit and its Reverb keep running on silence, and the new Tape adds a strip. So Bounce
-  may save little or nothing; the Bounce half of the command strip says that the source stays live until removed.
+  may save little or nothing; the Bounce half of the command strip says that the source stays in the project until removed.
   The page adds no step of its own to make Bounce cheaper. Meter: `engine.cpuLoad` (integer percent of the block budget, the worst block of the last second),
   engine-wide, with "was N % live" remembered from before the first action. The synth must cost enough to show:
   several Vaporisateur voices (a chordal pad) and a heavy effect with a tail (Reverb), the same on both tracks.
