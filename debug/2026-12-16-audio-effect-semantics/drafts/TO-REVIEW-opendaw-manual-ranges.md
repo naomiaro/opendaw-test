@@ -38,15 +38,15 @@ and the editor labels the choices 2, 4, 8 (`device-fold/editor/FoldEditor.tsx:44
 description in `device-fold/schema.json:20` says "0 = off, 1 = 2x, 2 = 4x". The same text is in the installed
 `@opendaw/stock-plugins/dist/plugins/opendaw.fold/types.d.ts:8` and in the scripting API
 (`packages/studio/scripting/src/PluginApi.ts:412`). `SchemaParameters.describe` gives no labels for this field, so this
-description is the only text an SDK host or a script gets about the three values.
+description is the only text in the schema and the types about the three values (the editor's labels are 2, 4, 8).
 Measured, alias energy (power off the harmonics, a −6 dBFS 1250 Hz sine at drive +18 dB): index 0 −29.4 dB, index 1
 −35.5 dB, index 2 −34.2 dB (48 kHz). Index 0 is oversampled here, which fits 2x and not "off". That figure alone does
 not prove the factor.
 
 **3. Crusher level counts.** The manual's formula, `round(sample × (2^bits - 1)) / (2^bits - 1)` (`crusher.md:78`),
 gives `2·(2^bits − 1) + 1` values on a bipolar signal: 3 at 1 bit, 31 at 4, 511 at 8. The crate does exactly that
-(`crates/dsp/src/crusher.rs:72-73`, `:88-89`), and its own test expects {−1, 0, 1} at one bit (`:187-189`). The
-manual's counts (2 / 15 / 255) are the count for one polarity.
+(`crates/dsp/src/crusher.rs:72-73`, `:88-89`), and its own test expects {−1, 0, 1} at one bit (`:187-201`). The
+manual's counts (2 / 15 / 255 / 65 535) do not follow from the formula.
 
 Not run: live playback (these are offline renders of fixed settings), and any value outside the manual's ranges
 rendered through the Gate (the range rows read the schema only).

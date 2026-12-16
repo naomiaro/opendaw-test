@@ -147,6 +147,17 @@ describe("Compressor judges", () => {
     }
   });
 
+  it("just over the threshold: each band edge carries the 0.1 dB level tolerance", () => {
+    for (const ratio of [2, 4, 24]) {
+      const id = `compressor-above-threshold-r${ratio}`;
+      const per = 1 - 1 / ratio;
+      expect(status(id, input => [scaled(input, -4 * per - 0.05)]), id).toBe("as-claimed");
+      expect(status(id, input => [scaled(input, -4 * per - 0.2)]), id).toBe("differs");
+      expect(status(id, input => [scaled(input, -per + 0.05)]), id).toBe("as-claimed");
+      expect(status(id, input => [scaled(input, -per + 0.2)]), id).toBe("differs");
+    }
+  });
+
   it("the slope: output rising 1/R dB per dB passes, 1/(R+1) differs; 1 dB off the rise differs", () => {
     const steps = (ratio: number) => (seconds: number) => compressorGain(seconds < 2 ? -10 : -5, ratio);
     for (const ratio of [2, 4, 24]) {

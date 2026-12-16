@@ -52,7 +52,8 @@ Maximizer, Revamp, Delay, Crusher, Stereo Tool, Tidal, Fold, Waveshaper?
   straight-line fit (Tidal); sample-exact comparison (first differing frame, largest |Δ|).
 - **Judges and statuses:** `as-claimed`, `differs`, `reported`; a throw (build, render or judge) or a failed level
   floor is an `error` row. A row is OK when its status is its `expected`. Tolerances: levels 0.1 dB unless the row
-  states one (shelves 0.5 dB, pass-filter slopes 0.5 dB × order, the Maximizer ceiling 0.2 dB), times one frame,
+  states one (shelves 0.5 dB, pass-filter slopes 0.5 dB × order, the Maximizer ceiling 0.2 dB; a band of levels, as
+  in the Compressor's above-threshold rows, widened by 0.1 dB at each edge), times one frame,
   "bit-identical" exact.
 - **Level floors on both sides:** every judged channel, of the reference AND of the output, must peak at −60 dBFS or
   more (`LEVEL_FLOOR_DB`), or the row errors; a claim of silence on one channel is floored on the other. No row of the
@@ -90,8 +91,8 @@ Maximizer, Revamp, Delay, Crusher, Stereo Tool, Tidal, Fold, Waveshaper?
 
 2026-12-16, Playwright's Chrome (159) on the dev server, a real click on Run audit. The Mac's default output (MacBook
 Pro Speakers) at 44.1 kHz, read after the runs (offline-only: the device rate is not part of the footing, so the two
-page rates are the standing sweep). Summaries in `.verify-output/`: `audio-effect-semantics-summary-1797459443203.json`
-(48 kHz, 19.0 s) and `audio-effect-semantics-summary-1797459474810.json` (44.1 kHz, 18.7 s). Counts (ok / not ok /
+page rates are the standing sweep). Summaries in `.verify-output/`: `audio-effect-semantics-summary-1797460237246.json`
+(48 kHz, 19.0 s) and `audio-effect-semantics-summary-1797460264381.json` (44.1 kHz, 18.8 s). Counts (ok / not ok /
 errored): **193 / 4 / 0** at both rates. Every not-OK row reads the same at both rates.
 
 The full table, grouped by device; "the same" when the 44.1 kHz figure reads like the 48 kHz one. Not-OK statuses in
@@ -119,9 +120,9 @@ bold; `reported` rows and the controls name their status.
 | compressor-below-threshold-r2 | as-claimed | 0.00 dB (expected 0.00 ± 0.10) | the same |
 | compressor-below-threshold-r4 | as-claimed | 0.00 dB (expected 0.00 ± 0.10) | the same |
 | compressor-below-threshold-r24 | as-claimed | 0.00 dB (expected 0.00 ± 0.10) | the same |
-| compressor-above-threshold-r2 | as-claimed | reduced by 2.00 dB (expected 0.50..2.00) | the same |
-| compressor-above-threshold-r4 | as-claimed | reduced by 3.00 dB (expected 0.75..3.00) | reduced by 2.99 dB (expected 0.75..3.00) |
-| compressor-above-threshold-r24 | as-claimed | reduced by 3.83 dB (expected 0.96..3.83) | reduced by 3.82 dB (expected 0.96..3.83) |
+| compressor-above-threshold-r2 | as-claimed | reduced by 2.00 dB (expected 0.50..2.00, ±0.1 dB at each edge) | the same |
+| compressor-above-threshold-r4 | as-claimed | reduced by 3.00 dB (expected 0.75..3.00, ±0.1 dB at each edge) | reduced by 2.99 dB (expected 0.75..3.00, ±0.1 dB at each edge) |
+| compressor-above-threshold-r24 | as-claimed | reduced by 3.83 dB (expected 0.96..3.83, ±0.1 dB at each edge) | reduced by 3.82 dB (expected 0.96..3.83, ±0.1 dB at each edge) |
 | compressor-slope-r2 | as-claimed | output rose 2.50 dB for 5.00 dB in (0.5001 dB/dB; expected 0.5000, ±0.1 dB on the rise) | the same |
 | compressor-slope-r4 | as-claimed | output rose 1.25 dB for 5.00 dB in (0.2501 dB/dB; expected 0.2500, ±0.1 dB on the rise) | the same |
 | compressor-slope-r24 | as-claimed | output rose 0.21 dB for 5.00 dB in (0.0418 dB/dB; expected 0.0417, ±0.1 dB on the rise) | the same |
@@ -361,7 +362,7 @@ None of these is judged; each is the figure where the manual gives none, kept so
 - **Compressor:** 0.00 dB (48 kHz) / 0.01 dB (44.1 kHz) from `T + (in − T)/R` with the input read as PEAK level, so on a
   steady sine the detector behaves as a peak detector. That is also why `compressor-above-threshold-r2/r4/r24` read at
   the top of their bands (1.999 / 2.998 / 3.831 dB against 2 / 3 / 3.833 at 48 kHz): the band's top is the peak
-  prediction. Knee 12 dB: 1.12 dB of reduction at the threshold (ratio 4; hard knee 0.00). Mix 50 %: a linear amplitude
+  prediction, and the 0.1 dB edge tolerance keeps a sub-0.1 dB change there from failing a claim the engine meets. Knee 12 dB: 1.12 dB of reduction at the threshold (ratio 4; hard knee 0.00). Mix 50 %: a linear amplitude
   blend of dry and wet (−0.00 dB from it).
 - **Gate:** the schema's default Floor, −72 dB, attenuates a closed gate by 72.00 dB (a peak of −94 dBFS from a −22
   dBFS input), not to silence; the bottom of the Floor mapping is −∞ and silent (`gate-floor-minimum-silent`, −891
@@ -451,11 +452,12 @@ is not meant to carry it. Which one is the maintainer's choice. Draft: `TO-REVIE
   (15 levels)", "1 bit … (2 levels)"; `crusher.md:78`: "Quantization formula: `round(sample × (2^bits - 1)) / (2^bits -
   1)`".
 - On a bipolar signal that formula has `2·(2^bits − 1) + 1` values (−1 … 0 … +1): 3 at 1 bit, 31 at 4, 511 at 8. The
-  manual's counts are those of one polarity (`2^bits − 1`), or of `2^bits` levels.
+  manual's counts follow neither `2^bits − 1` nor `2^bits` throughout (2 at 1 bit is `2^bits`, 15 / 255 / 65 535 are
+  `2^bits − 1`).
 - Measured: every output sample lies on the formula's grid at 1, 4, 8 and 16 bits (distance ≤ 7.4e-8, `crusher-bits-*-
   grid`, as-claimed); distinct values 3 / 27 / 455 (a sine at about −1 dBFS does not reach every step).
 - Crate: `crates/dsp/src/crusher.rs:72-73` (`steps = 2^bits − 1`), `:88-89` (`clamp(round(x · steps) / steps, −1, 1)`);
-  the crate's own test expects {−1, 0, 1} at one bit (`:187-189`).
+  the crate's own test expects {−1, 0, 1} at one bit (`:187-201`).
 
 Read: **the engine follows the manual's formula; the level counts in the text are wrong for a bipolar signal.**
 Cosmetic. Included as the third item of `TO-REVIEW-opendaw-manual-ranges.md`, for the user to keep or cut.
@@ -474,5 +476,6 @@ dB / 0..50 ms against −80..0 / 0..1000), `range-fold-oversampling` (`reported`
 `delay-wet-minus-6` (`differs`, −6.35 dB). Any other row not OK, or an errored row, is the finding. A finding row that
 turns OK is a fix landing (a manual corrected, a schema description relabelled, a Delay output without the 0.96):
 change the row's note here and its draft or issue. The Compressor's above-threshold rows sit within 0.01 dB under the
-top of their bands (the peak-detector prediction): a figure just over the top is the detector changing, not noise.
+top of their bands (the peak-detector prediction), inside the 0.1 dB edge tolerance: a figure that reads `differs`
+past the top is a detector reducing more than any peak or RMS reading of the claim allows, not rounding.
 The expectations are the manuals' claims, not a register of a previous run, so there is nothing to accept.

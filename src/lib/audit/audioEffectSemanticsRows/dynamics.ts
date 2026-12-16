@@ -120,19 +120,22 @@ export function requireDrive(reference: readonly Float32Array[], drive: readonly
   });
 }
 
-/** The 1 kHz level of render 0 falls by between `minDb` and `maxDb` against the reference, every channel */
+/**
+ * The 1 kHz level of render 0 falls by between `minDb` and `maxDb` against the reference, every channel, each edge
+ * widened by the 0.1 dB level tolerance
+ */
 export function judgeReductionBetween(minDb: number, maxDb: number, window: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(renders[0], window, ctx.rate, "render 0");
     const reductions = renders[0].map((channel, index) =>
       toneIn(reference[index], window, ctx.rate) - toneIn(channel, window, ctx.rate));
-    const outside = reductions.find(r => !(r >= minDb && r <= maxDb));
+    const outside = reductions.find(r => !(r >= minDb - LEVEL_TOLERANCE_DB && r <= maxDb + LEVEL_TOLERANCE_DB));
     const shown = outside ?? reductions[0];
     return {
       status: outside === undefined ? "as-claimed" : "differs",
-      figure: `reduced by ${fmt(shown)} dB (expected ${fmt(minDb)}..${fmt(maxDb)})`,
-      values: { reductionDb: num(shown), minDb, maxDb },
+      figure: `reduced by ${fmt(shown)} dB (expected ${fmt(minDb)}..${fmt(maxDb)}, ±${LEVEL_TOLERANCE_DB} dB at each edge)`,
+      values: { reductionDb: num(shown), minDb, maxDb, toleranceDb: LEVEL_TOLERANCE_DB },
     };
   });
 }
@@ -392,7 +395,7 @@ const COMPRESSOR_ROWS: readonly AesRenderRow[] = [
       id: `compressor-above-threshold-r${ratio}`, device: "compressor", label: `Just over the threshold, ${ratio}:1`,
       claim: `Compressor §2.1/§2.2: over the threshold the signal is compressed by the ratio (hard knee, threshold −20,`
         + ` ratio ${ratio}, a −16 dBFS peak / −19 RMS sine: 1 to 4 dB over, whichever the detector, so reduced by`
-        + ` 1·(1 − 1/R) to 4·(1 − 1/R) dB)`,
+        + ` 1·(1 − 1/R) to 4·(1 − 1/R) dB, 0.1 dB at each edge)`,
       signal: sineSignal(HZ, -16, 3), reference: null, renders: [{ label: `ratio ${ratio}`, build: compressor({ ratio }) }],
       judge: judgeReductionBetween(per, 4 * per, SETTLED),
     });
