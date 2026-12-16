@@ -12,7 +12,7 @@ installed schemas. Three texts disagree with the device. In each case the device
 this is about the text.
 
 **Measured** (offline renders through `renderOfflineSlice` with the master Maximizer removed, Chrome 159, page rates
-48 kHz and 44.1 kHz, 2026-12-16; identical at both rates; 193 of 197 rows read as the manuals say):
+48 kHz and 44.1 kHz, 2026-12-16; identical at both rates; 193 of 197 rows OK, the seven controls reading `differs` and the `reported` rows included):
 
 | row | manual | installed SDK |
 |---|---|---|

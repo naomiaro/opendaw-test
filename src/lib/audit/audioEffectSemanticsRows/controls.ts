@@ -12,7 +12,7 @@ import {
 import { judgeEchoAt, ms, MS_SIGNAL } from "./filtersDelay";
 
 /** Per-sample tolerance of the bare unit against its source (a float32 round trip through the engine) */
-export const BARE_UNIT_TOLERANCE = 1e-6;
+const BARE_UNIT_TOLERANCE = 1e-6;
 
 /** Every device row's reference is the bare unit: it must play the source as generated, each channel its own */
 export const BARE_UNIT_IDENTITY: AesRenderRow = {
@@ -38,10 +38,12 @@ export const BARE_UNIT_IDENTITY: AesRenderRow = {
 };
 
 // ---------------------------------------------------------------------------------------------------------------
-// Positive controls: one per judge kind, each built to fail it on a correct engine. The judge is the SAME exported
+// Positive controls: one per judge kind except `custom`, `renders-differ` and `reported`, each built to fail it on a
+// correct engine. The judge is the SAME exported
 // factory the guarded rows use (imported, never re-implemented), the claim it is held to is wrong by a wide margin, and
 // the output carries signal (a floor failure would read `error`, which proves nothing). A control that reads
-// `as-claimed` means its judge cannot fail. `custom` judges are many different functions, so none has a control.
+// `as-claimed` means its judge cannot fail. No control for `custom` (many different functions), `renders-differ` (its
+// guarded rows are themselves the controls of a bit-identical claim) or `reported` (it never fails).
 
 const control = (spec: {
   id: string; device: AesRenderRow["device"]; label: string; claim: string; signal: AesSignal; bpm?: number;

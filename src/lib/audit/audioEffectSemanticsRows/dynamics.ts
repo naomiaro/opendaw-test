@@ -3,22 +3,20 @@
  * (packages/app/manual/public/devices/audio/{compressor,gate,maximizer}.md in the openDAW checkout); where the manual
  * gives no number the row is `reported`. Levels of the steady sines are read by one DFT bin at 1 kHz over whole
  * cycles (windows of whole milliseconds); the Maximizer's as max |sample|, as the spec says.
- *
- * The judges built here are exported: the positive controls (controls.ts) build their rows from the same factories.
  */
-import type { AudioUnitBox } from "@opendaw/studio-boxes";
-import { EffectFactories, type EffectBox, type EffectFactory, type Project } from "@opendaw/studio-core";
-import { boolField, floatField } from "@/lib/deviceFields";
+import { EffectFactories } from "@opendaw/studio-core";
 import { crestGains, peakDb, toDb, toneDb } from "../audioEffectSemanticsReaders";
 import {
-  fmt, judge, judgeBitIdentical, judgeLevelChange, num, judgeRenderEqual, judgeRendersDiffer, reported, requireLevel,
+  fmt, judge, judgeBitIdentical, judgeLevelChange, num, judgeRenderEqual, judgeRendersDiffer, reported,
   type AesContext, type AesJudge, type AesStatus,
 } from "../audioEffectSemanticsJudges";
 import {
   burstThenPilotSignal, impulseSignal, sineSignal, stepsSignal, transientSignal,
 } from "../audioEffectSemanticsSignals";
 import type { AesBuild, AesRenderRow } from "../audioEffectSemanticsRows";
-import { insertDevice } from "./insertDevice";
+import {
+  SILENT_DBFS, argMax, deviceBuild, floorAll, framesOf, type DeviceSettings, type Window,
+} from "./common";
 
 const { Compressor, Gate, Maximizer, StereoTool } = EffectFactories.AudioNamed;
 
@@ -28,24 +26,9 @@ const LEVEL_TOLERANCE_DB = 0.1;
 // ---------------------------------------------------------------------------------------------------------------
 // Builds
 
-/** Device settings by schema field name (camel cased): a boolean writes a boolean field, a number a float field */
-export type DeviceSettings = Readonly<Record<string, number | boolean>>;
-
-const apply = (box: EffectBox, settings: DeviceSettings): void => {
-  for (const [name, value] of Object.entries(settings)) {
-    if (typeof value === "boolean") boolField(box, name).setValue(value);
-    else floatField(box, name).setValue(value);
-  }
-};
-
-const device = (factory: EffectFactory, baseline: DeviceSettings) => (settings: DeviceSettings = {}): AesBuild =>
-  (project: Project, unit: AudioUnitBox) => {
-    insertDevice(project, unit, factory, box => apply(box, { ...baseline, ...settings }));
-  };
-
 /** The spec's Compressor baseline: lookahead and the auto modes off, makeup 0, attack 0, release 250 ms, hard knee,
  *  threshold −20 dB, ratio 4 (the rows that need another ratio say so) */
-export const COMPRESSOR_BASELINE: DeviceSettings = {
+const COMPRESSOR_BASELINE: DeviceSettings = {
   lookahead: false, automakeup: false, autoattack: false, autorelease: false, makeup: 0, attack: 0, release: 250,
   knee: 0, inputgain: 0, mix: 1, threshold: -20, ratio: 4,
 };
@@ -53,21 +36,21 @@ export const COMPRESSOR_BASELINE: DeviceSettings = {
 /** The spec's Gate baseline: threshold −20, return 0, attack 0, hold 0, release 1 ms, floor at its minimum. The
  *  floor's mapping is decibel(−72, −12, 0), whose y(0) is −∞ (shown "−∞"): the knob at its bottom writes −∞ to the
  *  field (fields do not clamp), the manual's "−∞: Complete silence". −72 is the schema's default, a finite floor. */
-export const GATE_BASELINE: DeviceSettings = {
+const GATE_BASELINE: DeviceSettings = {
   threshold: -20, return: 0, attack: 0, hold: 0, release: 1, floor: Number.NEGATIVE_INFINITY, inverse: false,
 };
 /** The Gate floor's schema default (and its mapping's lowest finite value) */
-export const GATE_DEFAULT_FLOOR = -72;
+const GATE_DEFAULT_FLOOR = -72;
 
 /** Lookahead on (the manual's default), threshold 0 */
-export const MAXIMIZER_BASELINE: DeviceSettings = { lookahead: true, threshold: 0 };
+const MAXIMIZER_BASELINE: DeviceSettings = { lookahead: true, threshold: 0 };
 
-export const compressor = device(Compressor, COMPRESSOR_BASELINE);
-export const gate = device(Gate, GATE_BASELINE);
-export const maximizer = device(Maximizer, MAXIMIZER_BASELINE);
+export const compressor = deviceBuild(Compressor, COMPRESSOR_BASELINE);
+export const gate = deviceBuild(Gate, GATE_BASELINE);
+export const maximizer = deviceBuild(Maximizer, MAXIMIZER_BASELINE);
 
 /** A Stereo Tool at `db` in front of the build: the input hotter than the signal itself may be (signals stay ±1) */
-export const driveOnly = (db: number): AesBuild => device(StereoTool, {})({ volume: db });
+const driveOnly = (db: number): AesBuild => deviceBuild(StereoTool, {})({ volume: db });
 export const driven = (db: number, build: AesBuild): AesBuild => (project, unit) => {
   driveOnly(db)(project, unit);
   build(project, unit);
@@ -75,21 +58,6 @@ export const driven = (db: number, build: AesBuild): AesBuild => (project, unit)
 
 // ---------------------------------------------------------------------------------------------------------------
 // Judges
-
-export interface Window {
-  readonly fromSeconds: number;
-  readonly toSeconds: number;
-}
-
-const framesOf = (window: Window, rate: number, length: number): [number, number] =>
-  [Math.round(window.fromSeconds * rate), Math.min(Math.round(window.toSeconds * rate), length)];
-
-
-const floorAll = (channels: readonly Float32Array[], window: Window, rate: number, what: string): void =>
-  channels.forEach((channel, index) => {
-    const [from, to] = framesOf(window, rate, channel.length);
-    requireLevel(channel, from, to, `${what}, channel ${index}`);
-  });
 
 const toneIn = (channel: Float32Array, window: Window, rate: number): number => {
   const [from, to] = framesOf(window, rate, channel.length);
@@ -109,7 +77,7 @@ const worstOf = (figures: readonly number[], target: number): number =>
  * The drive stage of a driven row must raise the level by `db` (0.1 dB) — `drive` is the render of the Stereo Tool
  * alone. Otherwise the row cannot say what the device was fed: it throws, and the page records `error`.
  */
-export function requireDrive(reference: readonly Float32Array[], drive: readonly Float32Array[] | undefined, db: number, rate: number): void {
+function requireDrive(reference: readonly Float32Array[], drive: readonly Float32Array[] | undefined, db: number, rate: number): void {
   if (drive === undefined) throw new Error("the drive-only render is missing");
   const whole: Window = { fromSeconds: 0, toSeconds: reference[0].length / rate };
   drive.forEach((channel, index) => {
@@ -124,7 +92,7 @@ export function requireDrive(reference: readonly Float32Array[], drive: readonly
  * The 1 kHz level of render 0 falls by between `minDb` and `maxDb` against the reference, every channel, each edge
  * widened by the 0.1 dB level tolerance
  */
-export function judgeReductionBetween(minDb: number, maxDb: number, window: Window): AesJudge {
+function judgeReductionBetween(minDb: number, maxDb: number, window: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(renders[0], window, ctx.rate, "render 0");
@@ -144,7 +112,7 @@ export function judgeReductionBetween(minDb: number, maxDb: number, window: Wind
  * Render 0's level rises by `slope` dB per input dB between two windows of a stepped input (`toleranceDb` on the
  * output's rise). The input's rise is read on the reference.
  */
-export function judgeSlope(slope: number, toleranceDb: number, low: Window, high: Window): AesJudge {
+function judgeSlope(slope: number, toleranceDb: number, low: Window, high: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     for (const window of [low, high]) {
       floorAll(reference, window, ctx.rate, "reference");
@@ -166,7 +134,7 @@ export function judgeSlope(slope: number, toleranceDb: number, low: Window, high
 }
 
 /** Render `index`'s 1 kHz level against render `against`'s, 0 dB (0.1) every channel */
-export function judgeRendersLevelEqual(index: number, against: number, window: Window): AesJudge {
+function judgeRendersLevelEqual(index: number, against: number, window: Window): AesJudge {
   return judge("level", (_reference, renders, ctx) => {
     floorAll(renders[index], window, ctx.rate, `render ${index}`);
     floorAll(renders[against], window, ctx.rate, `render ${against}`);
@@ -182,7 +150,7 @@ export function judgeRendersLevelEqual(index: number, against: number, window: W
 }
 
 /** Compressor input gain against a drive stage: renders [drive only, driven device, device with input gain] */
-export function judgeInputGainEqualsDrive(db: number, window: Window): AesJudge {
+function judgeInputGainEqualsDrive(db: number, window: Window): AesJudge {
   const equal = judgeRendersLevelEqual(2, 1, window);
   return judge("level", (reference, renders, ctx) => {
     requireDrive(reference, renders[0], db, ctx.rate);
@@ -191,7 +159,7 @@ export function judgeInputGainEqualsDrive(db: number, window: Window): AesJudge 
 }
 
 /** Render 0's 1 kHz change against the reference in each window, each with its own expected change */
-export function judgeLevelWindows(windows: readonly (Window & { expectedDb: number })[], toleranceDb: number): AesJudge {
+function judgeLevelWindows(windows: readonly (Window & { expectedDb: number })[], toleranceDb: number): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     const read = windows.map(window => {
       floorAll(reference, window, ctx.rate, "reference");
@@ -211,14 +179,12 @@ export function judgeLevelWindows(windows: readonly (Window & { expectedDb: numb
   });
 }
 
-/** Silent means a peak under this (the spec's reading of a manual "complete silence") */
-export const SILENT_DBFS = -100;
 
 /**
  * Render 0 is silent (every sample under SILENT_DBFS) in `silent`; it must carry signal in `open`, so a dead output
  * cannot pass.
  */
-export function judgeSilent(open: Window, silent: Window): AesJudge {
+function judgeSilent(open: Window, silent: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     floorAll(reference, silent, ctx.rate, "reference");
     floorAll(renders[0], open, ctx.rate, "render 0 while open");
@@ -240,7 +206,7 @@ const isUnity = (gain: number): boolean => Math.abs(toDb(gain)) <= LEVEL_TOLERAN
  * When the gate opened (the first crest at unity from `fromSeconds`) and when it stopped being at unity (the first
  * crest after that which is not), in frames; `null` when it never opened. Crest resolution: one cycle of the tone.
  */
-export function openSpan(output: Float32Array, input: Float32Array, fromSeconds: number, rate: number):
+function openSpan(output: Float32Array, input: Float32Array, fromSeconds: number, rate: number):
   { open: number; close: number | null } | null {
   const gains = crestGains(output, input, Math.round(fromSeconds * rate), input.length);
   const opened = gains.findIndex(gain => isUnity(gain.gain));
@@ -255,7 +221,7 @@ export function openSpan(output: Float32Array, input: Float32Array, fromSeconds:
  * at the floor (`floorDb` against the input, 0.1 dB; any deeper attenuation passes). A floor of −∞ means silence:
  * the tail must peak under SILENT_DBFS.
  */
-export function judgeHoldOpen(holdMs: number, burstAtSeconds: number, burstSeconds: number, tail: Window, floorDb: number): AesJudge {
+function judgeHoldOpen(holdMs: number, burstAtSeconds: number, burstSeconds: number, tail: Window, floorDb: number): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, tail, ctx.rate, "reference");
     floorAll(renders[0], { fromSeconds: burstAtSeconds, toSeconds: burstAtSeconds + burstSeconds }, ctx.rate,
@@ -283,7 +249,7 @@ export function judgeHoldOpen(holdMs: number, burstAtSeconds: number, burstSecon
 }
 
 /** Render 0's largest |sample| in `window` is `dbfs` (`toleranceDb`) */
-export function judgePeakAt(dbfs: number, toleranceDb: number, window: Window): AesJudge {
+function judgePeakAt(dbfs: number, toleranceDb: number, window: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(renders[0], window, ctx.rate, "render 0");
@@ -297,7 +263,7 @@ export function judgePeakAt(dbfs: number, toleranceDb: number, window: Window): 
 }
 
 /** Renders [drive only, driven device]: no sample of the device's output over `ceilingDbfs` */
-export function judgeCeiling(ceilingDbfs: number, driveDb: number): AesJudge {
+function judgeCeiling(ceilingDbfs: number, driveDb: number): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     requireDrive(reference, renders[0], driveDb, ctx.rate);
     const whole: Window = { fromSeconds: 0, toSeconds: renders[1][0].length / ctx.rate };
@@ -312,15 +278,8 @@ export function judgeCeiling(ceilingDbfs: number, driveDb: number): AesJudge {
   });
 }
 
-/** The frame of the largest |sample| */
-const argMax = (channel: Float32Array): number => {
-  let at = 0;
-  for (let i = 1; i < channel.length; i++) if (Math.abs(channel[i]) > Math.abs(channel[at])) at = i;
-  return at;
-};
-
 /** Render 0's impulse lags the input's by `expectedFrames` (one frame), every channel (an impulse signal) */
-export function judgeImpulseLag(expectedFrames: number): AesJudge {
+function judgeImpulseLag(expectedFrames: number): AesJudge {
   return judge("lag", (reference, renders, ctx) => {
     const whole: Window = { fromSeconds: 0, toSeconds: reference[0].length / ctx.rate };
     floorAll(reference, whole, ctx.rate, "reference");
@@ -339,7 +298,7 @@ export function judgeImpulseLag(expectedFrames: number): AesJudge {
  * Renders [lookahead on, lookahead off] on a step up at `stepSeconds`: in the `aheadMs` before the step the on
  * render is quieter than the off render (0.1 dB at least, every channel), so its gain reduction began early.
  */
-export function judgeReductionBeforeStep(stepSeconds: number, aheadMs: number): AesJudge {
+function judgeReductionBeforeStep(stepSeconds: number, aheadMs: number): AesJudge {
   return judge("level", (_reference, renders, ctx) => {
     const before: Window = { fromSeconds: stepSeconds - aheadMs / 1000, toSeconds: stepSeconds };
     floorAll(renders[0], before, ctx.rate, "render 0 before the step");

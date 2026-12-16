@@ -4,7 +4,7 @@
  * checkout); where the manual gives no number the row is `reported`. Every judged window starts 1 s into the render
  * (past parameter smoothing) and is whole seconds long, so it holds whole cycles of every tone at both rates.
  *
- * The judges built here are exported: the positive controls (controls.ts) build their rows from the same factories.
+ * A judge a positive control uses (controls.ts) is exported, so the control is built from the same factory.
  */
 import { Mixing } from "@opendaw/lib-dsp";
 import { EffectFactories } from "@opendaw/studio-core";
@@ -18,11 +18,8 @@ import {
 } from "../audioEffectSemanticsJudges";
 import { sineSignal, stereoProbeSignal, type AesSignal } from "../audioEffectSemanticsSignals";
 import type { AesRenderRow } from "../audioEffectSemanticsRows";
-import { SILENT_DBFS } from "./dynamics";
-import {
-  delayFractionSeconds, deviceBuild, floorAll, fractionSlug, framesOf, judgeChannelsIdentical, type DeviceSettings,
-  type Window,
-} from "./filtersDelay";
+import { SILENT_DBFS, deviceBuild, floorAll, framesOf, type DeviceSettings, type Window } from "./common";
+import { delayFractionSeconds, fractionSlug, judgeChannelsIdentical } from "./filtersDelay";
 
 const { Crusher, StereoTool, Tidal, Fold, Waveshaper } = EffectFactories.AudioNamed;
 
@@ -105,7 +102,7 @@ export function judgeOnGrid(bits: number, window: Window = SECOND, tolerance = 1
 }
 
 /** Render 0's mean sample-and-hold run is `expected(rate)` frames, within `share` of it, every channel */
-export function judgeMeanHold(expected: (rate: number) => number, share: number, what: string, window: Window): AesJudge {
+function judgeMeanHold(expected: (rate: number) => number, share: number, what: string, window: Window): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(requireRender(renders, 0), window, ctx.rate, "render 0");
@@ -124,7 +121,7 @@ export function judgeMeanHold(expected: (rate: number) => number, share: number,
  * Renders [wet (mix 1), blend]: the blend is `dry × reference + (1 − dry) × wet`, sample for sample (`tolerance`).
  * A wet render that does not differ from the dry cannot show a blend: it throws.
  */
-export function judgeBlend(dry: number, tolerance: number, window: Window = SECOND): AesJudge {
+function judgeBlend(dry: number, tolerance: number, window: Window = SECOND): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     const wet = requireRender(renders, 0);
@@ -153,7 +150,7 @@ export function judgeBlend(dry: number, tolerance: number, window: Window = SECO
 }
 
 /** Render 0 is `expected(reference)` sample for sample within `tolerance` (0 = exactly), every channel */
-export function judgeMapped(
+function judgeMapped(
   expected: (reference: readonly Float32Array[]) => Float32Array[], tolerance: number, what: string, window: Window,
 ): AesJudge {
   return judge("sample-exact", (reference, renders, ctx) => {
@@ -184,7 +181,7 @@ export function judgeMapped(
  * initial state at frame 0, a transition the claim does not measure). The first frame that differs before the window,
  * if any, is shown without failing the row.
  */
-export function judgeUnchanged(window: Window = SETTLED): AesJudge {
+function judgeUnchanged(window: Window = SETTLED): AesJudge {
   return judge("sample-exact", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     const render = requireRender(renders, 0);
@@ -212,7 +209,7 @@ export function judgeUnchanged(window: Window = SETTLED): AesJudge {
 
 /** Stereo Tool §4 "−100%: Full mono (left and right summed to center)": render 0's L = R exactly, a multiple of
  *  L + R of the reference (relative residual `tolerance`); the multiple is reported */
-export function judgeSummedMono(tolerance: number, window: Window): AesJudge {
+function judgeSummedMono(tolerance: number, window: Window): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     const [left, right] = requireRender(renders, 0);
@@ -243,7 +240,7 @@ export function judgeSummedMono(tolerance: number, window: Window): AesJudge {
 }
 
 /** In every render the `silent` channel stays under SILENT_DBFS while the other carries signal */
-export function judgeChannelSilent(silent: 0 | 1, window: Window): AesJudge {
+function judgeChannelSilent(silent: 0 | 1, window: Window): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     if (renders.length === 0) throw new Error("no render");
@@ -267,7 +264,7 @@ const gainsOf = (render: readonly Float32Array[], reference: readonly Float32Arr
   CrestGain[] => crestGains(render[c], reference[c], ...framesOf(window, rate, reference[c].length));
 
 /** Tidal §4 "100%: ... signal drops to silence at wave troughs": the lowest crest gain of render 0 under `boundDb` */
-export function judgeTroughBelow(boundDb: number, window: Window): AesJudge {
+function judgeTroughBelow(boundDb: number, window: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(requireRender(renders, 0), window, ctx.rate, "render 0");
@@ -303,7 +300,7 @@ export function judgeTidalPeriod(label: string, bpm: number, share = 0.01, windo
 
 /** Tidal §2 "0%: Linear ramps" and §5 "0%: Equal rise and fall times": |rise − fall| within `share` of the period and
  *  a straight-line residual under `residual` of the swing, every channel */
-export function judgeTriangle(share: number, residual: number, window: Window): AesJudge {
+function judgeTriangle(share: number, residual: number, window: Window): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(requireRender(renders, 0), window, ctx.rate, "render 0");
@@ -349,7 +346,7 @@ const troughShift = (a: readonly CrestGain[], b: readonly CrestGain[]): number =
  * The gain envelope of `b` ([render, channel]) shifted against `a`'s by `expected` of a period (`share`), judged by
  * magnitude; `direction` reports which way (+1: `b` later, −1: earlier, 0: half a period, either)
  */
-export function judgeEnvelopeShift(
+function judgeEnvelopeShift(
   a: readonly [number, 0 | 1], b: readonly [number, 0 | 1], expected: number, share: number, window: Window,
 ): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
@@ -374,7 +371,7 @@ export function judgeEnvelopeShift(
  * sample of the driven render past `ceiling`, and at the input's crests — read through the device's latency, measured
  * on the undriven render (within a quarter period of `hz`) — its magnitude under `crestMax` (a clipper reads 1 there)
  */
-export function judgeFoldBack(hz: number, crestMax: number, ceiling: number, window: Window): AesJudge {
+function judgeFoldBack(hz: number, crestMax: number, ceiling: number, window: Window): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     const undriven = requireRender(renders, 0);
@@ -420,7 +417,7 @@ export function judgeHarmonic(n: number, boundDb: number, side: "below" | "above
 }
 
 /** Render 0's largest sample is +`at` and its smallest −`at` (`tolerance`), every channel */
-export function judgePeaksAt(at: number, tolerance: number, window: Window): AesJudge {
+function judgePeaksAt(at: number, tolerance: number, window: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(requireRender(renders, 0), window, ctx.rate, "render 0");
@@ -444,7 +441,7 @@ export function judgePeaksAt(at: number, tolerance: number, window: Window): Aes
 }
 
 /** Waveshaper §1 Asymmetric "negative side stays linear": render 0 equals the reference wherever that is negative */
-export function judgeNegativeHalfLinear(tolerance: number, window: Window): AesJudge {
+function judgeNegativeHalfLinear(tolerance: number, window: Window): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     floorAll(requireRender(renders, 0), window, ctx.rate, "render 0");

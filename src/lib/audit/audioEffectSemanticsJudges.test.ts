@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fmt,
   judge,
   judgeBitIdentical,
   judgeLevelChange,
@@ -13,6 +14,15 @@ import {
 } from "./audioEffectSemanticsJudges";
 
 const RATE = 48000;
+
+describe("fmt", () => {
+  it("spells out NaN and the infinities, two decimals otherwise", () => {
+    expect(fmt(Number.NaN)).toBe("NaN");
+    expect(fmt(Number.NEGATIVE_INFINITY)).toBe("−inf");
+    expect(fmt(Number.POSITIVE_INFINITY)).toBe("+inf");
+    expect(fmt(-6.354)).toBe("-6.35");
+  });
+});
 const sine = (amp: number, seconds = 3, hz = 1000): Float32Array => {
   const out = new Float32Array(RATE * seconds);
   for (let i = 0; i < out.length; i++) out[i] = amp * Math.sin((2 * Math.PI * hz * i) / RATE);

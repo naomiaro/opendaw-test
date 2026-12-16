@@ -58,7 +58,9 @@ Maximizer, Revamp, Delay, Crusher, Stereo Tool, Tidal, Fold, Waveshaper?
 - **Level floors on both sides:** every judged channel, of the reference AND of the output, must peak at −60 dBFS or
   more (`LEVEL_FLOOR_DB`), or the row errors; a claim of silence on one channel is floored on the other. No row of the
   kind "L = R", "on the grid" or "harmonic under −80 dB" can pass on a silent output (the Freeze vs Bounce lesson).
-- **Positive controls**, one per judge kind, each built to fail its judge and expected `differs`: sample-exact (Crusher
+- **Positive controls**, one per judge kind except `custom` (many different functions), `renders-differ` (its rows
+  are themselves the controls of bit-identical claims, e.g. `compressor-auto-attack-off-control`) and `reported`
+  (never fails), each built to fail its judge and expected `differs`: sample-exact (Crusher
   at 4 bits judged bit-identical), level (Stereo Tool −6 dB judged as 0 dB), lag (a 100 ms Delay judged as lag 0), grid
   (Crusher at 16 bits judged on the 4-bit grid), harmonic (Waveshaper Asymmetric judged symmetric), period (Tidal 1/4
   judged as 1/8), render-equal (two different renders judged equal). Beside them `bare-unit-identity`: the bare unit
@@ -91,8 +93,8 @@ Maximizer, Revamp, Delay, Crusher, Stereo Tool, Tidal, Fold, Waveshaper?
 
 2026-12-16, Playwright's Chrome (159) on the dev server, a real click on Run audit. The Mac's default output (MacBook
 Pro Speakers) at 44.1 kHz, read after the runs (offline-only: the device rate is not part of the footing, so the two
-page rates are the standing sweep). Summaries in `.verify-output/`: `audio-effect-semantics-summary-1797460237246.json`
-(48 kHz, 19.0 s) and `audio-effect-semantics-summary-1797460264381.json` (44.1 kHz, 18.8 s). Counts (ok / not ok /
+page rates are the standing sweep). Summaries in `.verify-output/`: `audio-effect-semantics-summary-1797460810411.json`
+(48 kHz, 18.9 s) and `audio-effect-semantics-summary-1797460837334.json` (44.1 kHz, 18.8 s). Counts (ok / not ok /
 errored): **193 / 4 / 0** at both rates. Every not-OK row reads the same at both rates.
 
 The full table, grouped by device; "the same" when the 44.1 kHz figure reads like the 48 kHz one. Not-OK statuses in

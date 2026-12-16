@@ -17,7 +17,7 @@ export interface AesContext {
   bpm: number;
   input: Stereo;
 }
-export type AesJudgeKind =
+type AesJudgeKind =
   | "sample-exact"
   | "level"
   | "lag"
@@ -50,8 +50,9 @@ export class LevelFloorError extends Error {
   }
 }
 
-/** A figure for a row's text: two decimals, infinities spelled out */
-export const fmt = (value: number): string => (Number.isFinite(value) ? value.toFixed(2) : value > 0 ? "+inf" : "−inf");
+/** A figure for a row's text: two decimals, infinities and NaN spelled out */
+export const fmt = (value: number): string =>
+  Number.isNaN(value) ? "NaN" : Number.isFinite(value) ? value.toFixed(2) : value > 0 ? "+inf" : "−inf";
 /** A figure for a row's values: a non-finite number is `null` (JSON has no infinity) */
 export const num = (value: number): number | null => (Number.isFinite(value) ? value : null);
 
@@ -81,9 +82,10 @@ export const judgeBitIdentical = judge("sample-exact", (reference, renders) => {
   };
 });
 
-export interface JudgeWindow {
-  fromSeconds: number;
-  toSeconds: number;
+/** A judged window, in seconds from the start of the render */
+export interface Window {
+  readonly fromSeconds: number;
+  readonly toSeconds: number;
 }
 
 export function judgeLevelChange(
@@ -91,7 +93,7 @@ export function judgeLevelChange(
   toleranceDb: number,
   read: "tone" | "peak" = "peak",
   hz?: number,
-  window?: JudgeWindow
+  window?: Window
 ): AesJudge {
   if (read === "tone" && hz === undefined) throw new Error('judgeLevelChange: read "tone" needs hz');
   return judge("level", (reference, renders, ctx) => {

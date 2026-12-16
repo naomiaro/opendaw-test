@@ -53,9 +53,9 @@ try {
 
 const DEFAULT_BPM = 120;
 const NOTE_URL = "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-16-audio-effect-semantics/note.md";
-export const AES_SCHEMA_VERSION = 1;
+const AES_SCHEMA_VERSION = 1;
 
-export interface AesRowRecord {
+interface AesRowRecord {
   id: string;
   device: AesDevice;
   label: string;
@@ -68,7 +68,7 @@ export interface AesRowRecord {
   error?: string;
 }
 
-export interface AesSummary {
+interface AesSummary {
   schemaVersion: number;
   runToken: number;
   sdkVersion: string;

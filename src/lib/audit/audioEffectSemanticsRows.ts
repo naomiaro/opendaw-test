@@ -120,14 +120,19 @@ interface RangeSpec {
  * Any other mapping's minimum is y(0) itself.
  */
 function finiteMinimum(mapping: NumberDescription["valueMapping"]): number {
-  const bottom = mapping.y(0);
+  const bottom = snap(mapping.y(0));
   if (bottom !== Number.NEGATIVE_INFINITY) return bottom;
-  return Math.round(mapping.y(Number.MIN_VALUE) * 1e9) / 1e9;
+  return snap(mapping.y(Number.MIN_VALUE));
 }
+
+/** A mapped read rounded to 1e-9, so float noise in a mapping's arithmetic does not read as a different range;
+ *  an infinity passes as it is */
+const snap = (value: number): number => (Number.isFinite(value) ? Math.round(value * 1e9) / 1e9 : value);
 
 /**
  * max = `valueMapping.y(1)`; min = `y(0)` (the silent bottom, −∞ on a decibel mapping) when the manual says "−∞",
- * else the mapping's finite minimum (`finiteMinimum`). Compared with the manual's numbers exactly.
+ * else the mapping's finite minimum (`finiteMinimum`). Every mapped read is rounded to 1e-9 (`snap`), then compared
+ * with the manual's numbers exactly.
  */
 function rangeRow(spec: RangeSpec): AesRangeRow {
   const { id, device, factory, label, claim, fields, min, max, unit } = spec;
@@ -135,9 +140,9 @@ function rangeRow(spec: RangeSpec): AesRangeRow {
     kind: "range", id, device, factory, label, claim, expected: "as-claimed",
     check: descriptions => {
       const read = numberFields(descriptions, fields, spec.count ?? fields.length).map(description => {
-        const schemaMin = description.valueMapping.y(0);
+        const schemaMin = snap(description.valueMapping.y(0));
         const schemaFiniteMin = finiteMinimum(description.valueMapping);
-        const schemaMax = description.valueMapping.y(1);
+        const schemaMax = snap(description.valueMapping.y(1));
         const integer = !description.valueMapping.floating();
         const judgedMin = min === Number.NEGATIVE_INFINITY ? schemaMin : schemaFiniteMin;
         const ok = judgedMin === min && schemaMax === max && (spec.integer !== true || integer);
@@ -426,7 +431,6 @@ export const RANGE_ROWS: readonly AesRangeRow[] = [
   ...STEREO_TOOL_RANGES, ...TIDAL_RANGES, ...FOLD_RANGES, ...WAVESHAPER_RANGES,
 ];
 
-// The device rows (spec order: Compressor … Waveshaper) go between the ranges and the controls as later tasks add them
 export const AES_ROWS: readonly AesRow[] = [
   BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS, ...FILTERS_DELAY_ROWS, ...COLOUR_ROWS, ...CONTROL_ROWS,
 ];

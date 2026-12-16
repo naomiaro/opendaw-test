@@ -7,13 +7,9 @@
  * 1..1.9 s (whole cycles of every probe, all multiples of 10 Hz, at both rates). Delay: an impulse at −20 dBFS, 1 s in
  * (past the delay's 0.5 s interpolation), read as echo clusters or as the peak in a slot where an echo is due.
  *
- * The judges built here are exported: the positive controls (controls.ts) build their rows from the same factories.
+ * A judge a positive control uses (controls.ts) is exported, so the control is built from the same factory.
  */
-import { Int32Field } from "@opendaw/lib-box";
-import type { AudioUnitBox } from "@opendaw/studio-boxes";
-import { PluginBoxes } from "@opendaw/studio-adapters";
-import { EffectFactories, type EffectBox, type EffectFactory, type Project } from "@opendaw/studio-core";
-import { boolField, floatField, intField, schemaBoxOf, stringField } from "@/lib/deviceFields";
+import { EffectFactories } from "@opendaw/studio-core";
 import { impulsePeaks, peakDb, sampleExact, toDb, toneDb } from "../audioEffectSemanticsReaders";
 import {
   LEVEL_FLOOR_DB, LevelFloorError, fmt, judge, judgeBitIdentical, judgeRenderEqual, judgeRendersDiffer, num, reported,
@@ -21,8 +17,9 @@ import {
 } from "../audioEffectSemanticsJudges";
 import { dbToGain, impulseSignal, stereoProbeSignal, tonesSignal } from "../audioEffectSemanticsSignals";
 import type { AesBuild, AesRenderRow } from "../audioEffectSemanticsRows";
-import { SILENT_DBFS } from "./dynamics";
-import { insertDevice } from "./insertDevice";
+import {
+  SILENT_DBFS, argMax, deviceBuild, floorAll, framesOf, type DeviceSettings, type Window,
+} from "./common";
 
 const { Revamp, Delay } = EffectFactories.AudioNamed;
 
@@ -65,24 +62,11 @@ const fractionIndex = (label: string): number => {
 // ---------------------------------------------------------------------------------------------------------------
 // Builds
 
-/** Device settings by schema path (camel cased, dotted through a band): booleans, strings, ints (by the field's own
- *  type) and floats */
-export type DeviceSettings = Readonly<Record<string, number | boolean | string>>;
-
-export const applySettings = (box: EffectBox, settings: DeviceSettings): void => {
-  for (const [path, value] of Object.entries(settings)) {
-    if (typeof value === "boolean") boolField(box, path).setValue(value);
-    else if (typeof value === "string") stringField(box, path).setValue(value);
-    else if (PluginBoxes.fieldAt(schemaBoxOf(box), path) instanceof Int32Field) intField(box, path).setValue(value);
-    else floatField(box, path).setValue(value);
-  }
-};
-
 /** Revamp §1's seven bands, left to right, by schema name */
 export const REVAMP_BANDS = ["highPass", "lowShelf", "lowBell", "midBell", "highBell", "highShelf", "lowPass"] as const;
 
 /** Every band disabled: a row enables the one it reads */
-export const REVAMP_BASELINE: DeviceSettings = Object.fromEntries(REVAMP_BANDS.map(band => [`${band}.enabled`, false]));
+const REVAMP_BASELINE: DeviceSettings = Object.fromEntries(REVAMP_BANDS.map(band => [`${band}.enabled`, false]));
 
 /**
  * The spec's Delay baseline: dry at the knob's bottom (the decibel mapping's y(0) = −∞; fields do not clamp; −72 is
@@ -93,12 +77,6 @@ export const DELAY_BASELINE: DeviceSettings = {
   dry: Number.NEGATIVE_INFINITY, wet: 0, feedback: 0, cross: 0, filter: 0, lfoDepth: 0,
   preSyncTimeLeft: 0, preSyncTimeRight: 0, preMillisTimeLeft: 0, preMillisTimeRight: 0, delayMusical: 0, delayMillis: 0,
 };
-
-/** A build of one `factory` device at `baseline`, a row's own settings on top */
-export const deviceBuild = (factory: EffectFactory, baseline: DeviceSettings) =>
-  (settings: DeviceSettings = {}): AesBuild => (project: Project, unit: AudioUnitBox) => {
-    insertDevice(project, unit, factory, box => applySettings(box, { ...baseline, ...settings }));
-  };
 
 export const revamp = deviceBuild(Revamp, REVAMP_BASELINE);
 export const delay = deviceBuild(Delay, DELAY_BASELINE);
@@ -112,26 +90,12 @@ const band = (name: (typeof REVAMP_BANDS)[number], settings: Readonly<Record<str
 // ---------------------------------------------------------------------------------------------------------------
 // Judges
 
-export interface Window {
-  readonly fromSeconds: number;
-  readonly toSeconds: number;
-}
-
-export const framesOf = (window: Window, rate: number, length: number): [number, number] =>
-  [Math.round(window.fromSeconds * rate), Math.min(Math.round(window.toSeconds * rate), length)];
-
 const FLOOR_GAIN = dbToGain(LEVEL_FLOOR_DB);
-
-export const floorAll = (channels: readonly Float32Array[], window: Window, rate: number, what: string): void =>
-  channels.forEach((channel, index) => {
-    const [from, to] = framesOf(window, rate, channel.length);
-    requireLevel(channel, from, to, `${what}, channel ${index}`);
-  });
 
 /** Whether error `b` is further from 0 than `a` (a NaN counts as furthest, so it is the one shown) */
 const furthest = (b: number, a: number): boolean => Number.isNaN(b) || Math.abs(b) > Math.abs(a);
 
-export interface ToneExpectation {
+interface ToneExpectation {
   readonly hz: number;
   readonly expectedDb: number;
   readonly toleranceDb: number;
@@ -141,7 +105,7 @@ export interface ToneExpectation {
  * Render i's level at each probe tone against the reference's, every channel, within the probe's tolerance —
  * `expectations[i]` lists render i's probes. The reference and each render must carry signal in the window.
  */
-export function judgeTones(expectations: readonly (readonly ToneExpectation[])[], window: Window): AesJudge {
+function judgeTones(expectations: readonly (readonly ToneExpectation[])[], window: Window): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     floorAll(reference, window, ctx.rate, "reference");
     const [from, to] = framesOf(window, ctx.rate, reference[0].length);
@@ -202,13 +166,6 @@ export function echoClusters(channel: Float32Array, from: number, threshold: num
   return merged;
 }
 
-/** The frame of the largest |sample| */
-const argMax = (channel: Float32Array): number => {
-  let at = 0;
-  for (let i = 1; i < channel.length; i++) if (Math.abs(channel[i]) > Math.abs(channel[at])) at = i;
-  return at;
-};
-
 /** The input impulse's frame on the reference channel, which must carry it; the output must carry signal after it */
 const impulseAndFloor = (reference: Float32Array, output: Float32Array, what: string): number => {
   const at = argMax(reference);
@@ -242,7 +199,7 @@ function judgeEchoLag(seconds: (ctx: AesContext) => number, what: string): AesJu
 
 /** Delay §2 / §9 "recalculated when tempo changes": the echo at the fraction's time at `bpm`; a render at another
  *  tempo throws (the row and its context must agree) */
-export function judgeFractionEcho(label: string, bpm: number): AesJudge {
+function judgeFractionEcho(label: string, bpm: number): AesJudge {
   return judgeEchoLag(ctx => {
     if (ctx.bpm !== bpm) throw new Error(`the row is judged at ${bpm} bpm, the render ran at ${ctx.bpm} bpm`);
     return delayFractionSeconds(label, bpm);
@@ -253,7 +210,7 @@ export function judgeFractionEcho(label: string, bpm: number): AesJudge {
 export const judgeEchoAt = (seconds: number): AesJudge => judgeEchoLag(() => seconds, `${seconds * 1000} ms`);
 
 /** Render 0's first left echo comes `seconds` after its first right echo (one frame) */
-export function judgeEchoOffset(seconds: number): AesJudge {
+function judgeEchoOffset(seconds: number): AesJudge {
   return judge("lag", (reference, renders, ctx) => {
     const [left, right] = renders[0].map((channel, c) =>
       firstEcho(channel, impulseAndFloor(reference[c], channel, `channel ${c}`)).lag);
@@ -269,7 +226,7 @@ export function judgeEchoOffset(seconds: number): AesJudge {
 }
 
 /** Delay §3 "0%: Single echo": after the first echo nothing over 60 dB under it, every channel */
-export const judgeSingleEcho = judge("custom", (reference, renders) => {
+const judgeSingleEcho = judge("custom", (reference, renders) => {
   const read = renders[0].map((channel, c) => {
     const at = impulseAndFloor(reference[c], channel, `channel ${c}`);
     const first = firstEcho(channel, at);
@@ -293,7 +250,7 @@ const slotPeakDb = (channel: Float32Array, at: number, k: number, period: number
  * Successive echoes `period` apart each `ratio` of the one before (`count` ratios from the first echo on,
  * `toleranceDb` on each), every channel; each echo read must clear the level floor.
  */
-export function judgeEchoRatio(period: number, ratio: number, count: number, toleranceDb: number): AesJudge {
+function judgeEchoRatio(period: number, ratio: number, count: number, toleranceDb: number): AesJudge {
   const expectedDb = toDb(ratio);
   return judge("level", (reference, renders, ctx) => {
     const steps = renders[0].flatMap((channel, c) => {
@@ -317,7 +274,7 @@ export function judgeEchoRatio(period: number, ratio: number, count: number, tol
 }
 
 /** The first echo, `period` after the input, sits `expectedDb` against the input impulse, every channel */
-export function judgeFirstEchoLevel(period: number, expectedDb: number, toleranceDb: number): AesJudge {
+function judgeFirstEchoLevel(period: number, expectedDb: number, toleranceDb: number): AesJudge {
   return judge("level", (reference, renders, ctx) => {
     const changes = renders[0].map((channel, c) => {
       const at = impulseAndFloor(reference[c], channel, `channel ${c}`);
@@ -333,7 +290,7 @@ export function judgeFirstEchoLevel(period: number, expectedDb: number, toleranc
 }
 
 /** An impulse on channel `side` only: render 0 carries echoes on that side and the other side is silent throughout */
-export function judgeOneSided(side: 0 | 1): AesJudge {
+function judgeOneSided(side: 0 | 1): AesJudge {
   return judge("custom", (reference, renders) => {
     impulseAndFloor(reference[side], renders[0][side], `channel ${side}`);
     const other = renders[0][1 - side];
@@ -351,7 +308,7 @@ export function judgeOneSided(side: 0 | 1): AesJudge {
  * apart one side is louder by at least `dominanceDb`, and the louder side changes every slot. Which side comes first
  * is reported in the figure (`firstSide` 0 = left, 1 = right).
  */
-export function judgePingPong(period: number, slots: number, dominanceDb: number): AesJudge {
+function judgePingPong(period: number, slots: number, dominanceDb: number): AesJudge {
   return judge("custom", (reference, renders, ctx) => {
     const at = argMax(reference[0]);
     requireLevel(reference[0], at, reference[0].length, "reference channel 0");
@@ -575,7 +532,7 @@ const DELAY_ROWS: readonly AesRenderRow[] = [
   row({
     id: "delay-feedback-50-ratio", device: "delay", label: "Feedback 50 %: repeats × 0.48",
     claim: "Delay §3 Feedback with §9 \"A small gain reduction (0.96x) is applied in the feedback loop\" — 50 % at"
-      + " 100 ms, sync Off: each of the first five repeats is 0.5 × 0.96 of the one before (−6.38 dB, 0.1 dB)",
+      + " 100 ms, sync Off: the first five echoes, each of the four ratios between them 0.5 × 0.96 (−6.38 dB, 0.1 dB)",
     signal: MS_SIGNAL, reference: null, renders: [{ label: "feedback 0.5, 100 ms", build: ms(100, { feedback: 0.5 }) }],
     judge: judgeEchoRatio(MS_100, FEEDBACK_RATIO, 4, LEVEL_TOLERANCE_DB),
   }),
