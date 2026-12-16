@@ -8,8 +8,9 @@ import type { Address } from "@opendaw/lib-box";
 import { FrequencySplitBoxAdapter } from "@opendaw/studio-adapters";
 import { fixtureWith } from "@/lib/testing/fxContainerFixture";
 import { driveFrames, installFakeContext2d, layOut } from "@/lib/testing/domSetup";
-import { CROSSOVER_GAP } from "@/lib/fxContainers";
 import { SplitSpectrum } from "./SplitSpectrum";
+
+const { CROSSOVER_GAP } = FrequencySplitBoxAdapter;
 
 type Listener = (values: Float32Array) => void;
 

@@ -24,9 +24,9 @@ import { EffectFactories } from "../../../../node_modules/@opendaw/studio-core/d
 import { ParamSlider } from "@/components/ParamSlider";
 import { useParameterUnit } from "@/hooks/useParameterUnit";
 import { ADD_EFFECT_MENU } from "@/lib/fxContainerRecipes";
-import { addCompositeLayer, insertEffectAt, removeCompositeLayer } from "@/lib/fxContainers";
+import { insertEffectAt } from "@/lib/fxContainers";
 
-export type ContainerProject = Pick<Project, "boxGraph" | "editing" | "rootBoxAdapter">;
+export type ContainerProject = Pick<Project, "api" | "boxGraph" | "editing" | "rootBoxAdapter">;
 export type MeterSource = Pick<LiveStreamReceiver, "subscribeFloats">;
 export type ContainerAdapter = AudioCompositeAdapter | AudioFxBundlerDeviceBoxAdapter;
 
@@ -176,7 +176,7 @@ const Row: React.FC<RowProps> = ({ project, label, host, cell, removable, select
     if (cell === undefined) return;
     const selectedHere = devices.some(device => isSelected(selected, device.box));
     if (selectedHere) onSelect(null);
-    project.editing.modify(() => removeCompositeLayer(cell.box));
+    project.editing.modify(() => project.api.deleteAudioCompositeLayer(cell.box));
   };
   return (
     <Flex align="center" gap="3" wrap="wrap" data-container-row="" data-row-label={label}
@@ -222,7 +222,7 @@ export const ContainerDevice: React.FC<ContainerDeviceProps> = ({ project, adapt
         <ParamSlider project={project} parameter={adapter.namedParameter.dry} label="Dry" />
         <ParamSlider project={project} parameter={adapter.namedParameter.wet} label="Wet" />
         {!isBundler && !adapter.entriesFixed && (
-          <Button size="1" variant="soft" onClick={() => project.editing.modify(() => addCompositeLayer(adapter.box as AudioEffectCompositeBox))}>
+          <Button size="1" variant="soft" onClick={() => project.editing.modify(() => project.api.createAudioCompositeLayer(adapter.box as AudioEffectCompositeBox))}>
             + layer
           </Button>
         )}

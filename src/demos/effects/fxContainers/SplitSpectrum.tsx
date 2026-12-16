@@ -10,18 +10,19 @@
  */
 import React, { useEffect, useRef } from "react";
 import { Box, Flex, Text } from "@radix-ui/themes";
-import { clamp, type Terminable } from "@opendaw/lib-std";
+import { asInstanceOf, clamp, type Terminable } from "@opendaw/lib-std";
 import { LogScale } from "@opendaw/lib-dom";
 import { gainToDb } from "@opendaw/lib-dsp";
 import type { FrequencySplitBoxAdapter } from "@opendaw/studio-adapters";
 import type { LiveStreamReceiver } from "@opendaw/lib-fusion";
+import { FrequencySplitBox } from "@opendaw/studio-boxes";
 import type { Project } from "@opendaw/studio-core";
 import { CanvasPainter } from "@/lib/CanvasPainter";
 import { CANVAS_COLORS } from "@/lib/design/consoleTheme";
-import { clampCrossoverUnit, setBandCount } from "@/lib/fxContainers";
+import { clampCrossoverUnit } from "@/lib/fxContainers";
 import { useEditVersion } from "@/hooks/useEditVersion";
 
-export type SplitSpectrumProject = Pick<Project, "editing">;
+export type SplitSpectrumProject = Pick<Project, "api" | "editing">;
 export type SpectrumSource = Pick<LiveStreamReceiver, "subscribeFloats">;
 
 export interface SplitSpectrumProps {
@@ -155,7 +156,7 @@ export const SplitSpectrum: React.FC<SplitSpectrumProps> = ({ project, adapter, 
           {BAND_COUNTS.map(count => (
             <button
               key={count} type="button" role="radio" aria-checked={count === bandCount} aria-label={String(count)}
-              onClick={() => { if (count !== bandCount) project.editing.modify(() => setBandCount(adapter, count)); }}
+              onClick={() => { if (count !== bandCount) project.editing.modify(() => project.api.setFrequencySplitBandCount(asInstanceOf(adapter.box, FrequencySplitBox), count)); }}
               style={{
                 fontFamily: "var(--mc-mono)", fontSize: 12, padding: "2px 10px", borderRadius: 4, cursor: "pointer",
                 color: count === bandCount ? "var(--mc-bg)" : "var(--mc-text)",

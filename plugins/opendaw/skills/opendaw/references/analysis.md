@@ -20,7 +20,7 @@ detector.detect(audioData: Readonly<AudioData>, progress: Progress.Handler): Pro
   broken module — `detect` does NOT throw: it logs `bpm detection unavailable:` with `console.warn` and
   resolves `Option.None`, indistinguishable from "no tempo". Check the console and the network tab
   before concluding the material has no pulse.
-  (upstream: packages/studio/core/src/samples/WasmBpmDetector.ts at the 0.1.4 tag)
+  (upstream: packages/studio/core/src/samples/WasmBpmDetector.ts at the 0.1.7 tag)
 - `progress` is called once, with 1.0, when detection ends: show a busy state, not a progress bar.
 - `SampleService` takes a `BpmDetector` as its second argument and runs it only in `importFile` when no
   bpm is supplied. `BpmDetector.Unknown` is the no-op detector (see setup.md).
@@ -67,7 +67,7 @@ async function detectTempo(buffer: AudioBuffer, wasmUrl: string): Promise<bpm | 
 - `None` is a first-class answer: no measurable pulse (pads, one-shots, speech, tones, silence), or a
   file shorter than 1.5 s. Keep the tempo unknown rather than substituting a default; `SampleService`
   itself stores bpm 0 in the sample's metadata for it. (upstream:
-  packages/studio/core/src/samples/SampleService.ts at the 0.1.4 tag)
+  packages/studio/core/src/samples/SampleService.ts at the 0.1.7 tag)
 - Stereo is averaged to mono; a mono file is used as is.
 - Pass the WHOLE file, never a slice (see the bar snap below).
 

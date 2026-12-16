@@ -430,6 +430,35 @@ The same reading as without an effect: the recorder takes the capture's raw note
 MIDI effect chain, so an Arpeggio or a Pitch on the unit changes neither which notes are recorded nor
 where. (On 0.0.176 the arm read the same as its no-effect cell too, then inside the +32 ms band.)
 
+## SDK 0.1.7 (2026-12-16)
+
+`midiaudit-summary-1797445000076.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,
+the IAC Driver Bus 1, a 44 100 Hz context, the Mac's output device at 44.1 kHz, display 58.9 Hz, 2 repeats, no
+effect. The range does not touch the MIDI capture or the recorder (read from the diff; its engine change is the note
+sequencer's pass count, openDAW#615, which a recording does not read).
+
+| scenario | 90 bpm | 120 bpm | 140 bpm |
+|---|---|---|---|
+| nominal-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| janked-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| janked-mid | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| countin-start | aligned 0.00 / 0.00 | aligned −0.00 / 0.00 | aligned 0.00 / 0.00 |
+| midtimeline-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| loop-wrap | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+
+Max deviation 0.00 ms; 0 missing / no-receipt / extra / stuck / collapsed on all 36; frame gaps 161–175 ms under the
+janked rows; the SDK's latency term 23.00 ms, heard lag 23.08–25.15 ms; count-in 2 of 6 pickups per cell (#493 unchanged,
+open). As on 0.1.4.
+
+### Loop-wrap, five repeats, on 0.1.7
+
+Run `1797445384446`: cell `aligned`, medians 0.00 on all five repeats, max deviation 0.00 ms, 0 missing / extra / stuck.
+
+### Effect arm on 0.1.7
+
+`&effect=arpeggio` (run `1797445438551`): `aligned`, −0.00 / 0.00, 0 missing / extra. `&effect=pitch` (run
+`1797445456634`): `aligned`, 0.00 / 0.00, 0 missing / extra.
+
 ## SDK 0.1.4 (2026-12-14)
 
 `midiaudit-summary-1797272272056.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,

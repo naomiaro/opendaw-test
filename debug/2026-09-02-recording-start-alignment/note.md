@@ -6569,3 +6569,53 @@ something the release introduced; recorded as an observation in `docs/known-vend
 **Tail deficits appear on the resampled context only, on both releases** (0.0.179 15 of 60 rows, up to
 1.02 ms; 0.0.180 1 and 25 of 60, up to 1.08 ms; none at 48 000 on either device). Sub-millisecond, as
 the 44.1 kHz device's frame-rounding rows, but more of them; not an SDK finding on this evidence.
+
+## Standing sweep on 0.1.7 (2026-12-16)
+
+`@opendaw/studio-sdk@0.1.7` (`buildFeatures: ["recordingStart"]` → `release` profile; PRs #378 / #380 still open). Three
+releases since 0.1.4 (0.1.5, 0.1.6, 0.1.7). The recorder, the stop path and the stamps are untouched (read from the diff:
+the range's engine change is the note sequencer's pass count, openDAW#615; `engine.wasm` 1 041 916 → 1 042 068 bytes). No
+stored round trip existed (the page refuses otherwise). Details in `changelogs/sdk-0.1.4-to-0.1.7-changes.md`. Chrome, the
+Playwright browser, the tab visible throughout, a fresh `node_modules`, **the Mac's output device at 44.1 kHz** (the built-in
+speakers as default output).
+
+### Single tape
+
+| file | rate | rows | error rows | cells `aligned` | finalized | netted medians |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1797440011569.json` | 48000 | 60 | 0 | 10 of 10 | 60 of 60 | +1.10…+1.17 ms |
+| `recaudit-summary-1797440421865.json` | 44100 | 60 | 0 | 10 of 10 | 60 of 60 | +1.09…+1.19 ms |
+
+**Every scenario keeps its placement.** 48 kHz 1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6, the 0.1.4 tally bucket for bucket;
+44.1 kHz 1.18 ×25, 1.17 ×24, 1.09 ×6, 1.16 ×3, 1.19 ×2 (0.1.4: 1.17 ×25, 1.18 ×24, 1.09 ×6, 1.19 ×3, 1.16 ×2).
+
+**Tail deficit: 0 of 60 rows at 48 kHz; at 44.1 kHz one repeat, `midtimeline-start/120` r3 0.09 ms.** Every cell `aligned`.
+The intermittent sub-millisecond 44.1 kHz tail this register has carried since the 2026-10-30 device pass, not a new
+stop-path finding.
+
+**Head deficit: none.**
+
+### Multi-mic (`multitrack-all`, 120 BPM, 48000 Hz), 8 repeats per cell
+
+| file | rows | error rows | finalized | node delays read | netted, every row | cells | largest raw inter-tape skew |
+|---|---|---|---|---|---|---|---|
+| `recaudit-mt-summary-1797441647177.json` | 32 | 0 | 32 of 32 | 32 of 32 | **+1.167** | both `aligned` | 0.00 (0.00 left over) |
+
+As on 0.1.4. Netted skew 0.00, first-frame check 0.00 on every row, no tail deficit; 3 clock discontinuities (1 stall).
+
+### Forced: the SDK's stamps under graph work (three runs)
+
+`scenario=multitrack-start&graphChurn=on` (`…1797441781744`, `…1797441849299`, `…1797441924226`), 48 rows, 0 error rows, a node
+delay on every one, 207 / 199 / 197 clock discontinuities per run (112 / 106 / 105 stalls).
+
+| netted / first-frame check, in quanta off the usual | rows |
+|---|---|
+| 0 / 0 | 48 |
+
+### The one-quantum event
+
+`node scripts/audit/recording-alignment/one-quantum-events.ts`: 0.1.7 **0 in 76** (stop-lead), as 0.1.4.
+
+### Reading
+
+Nothing moved. The release does not touch the recording path; every figure is 0.1.4's.

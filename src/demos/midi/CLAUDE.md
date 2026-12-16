@@ -366,11 +366,20 @@ pure modules `src/lib/noteChance/`: `pattern.ts` the written loop, `moves.ts` th
 ahead, `pageHelpers.ts`). One drums-and-bass loop (three Nanos, a sine Vaporisateur), 4 bars at 100 bpm; Written plays
 every note, Varied lets chance, hat rolls, a Play All fill group and a Play One bass ending roll per pass from the
 timeline seed.
-- **Why a 32-pass region, not a loop area.** A roll is keyed by seed, the note box's UUID and the GLOBAL position
-  (midi.md, Read and edit notes), so under a transport loop area every pass rolls the same. The page loops its one-pass
-  collection inside one region 32 passes long, with a loop area over all of it; the 33rd pass is the first again.
-  Measured on `note-chance-loop-rolls-debug-demo.html` (`debug/2026-12-15-note-chance-loop-area-rolls/note.md`; two
-  drafts there await the user's read, not filed).
+- **Why a 32-pass region, and no jump back.** A roll is keyed by seed, the note box's UUID, the GLOBAL position and
+  the count of jumps back since Play (midi.md, Read and edit notes). Under a loop area every wrap would re-roll the
+  same positions, so the grid (an offline render at count 0) would stop matching what plays. So the page loops its
+  one-pass collection inside one region 32 passes long and keeps the count at 0: no loop area; at the region's end,
+  and on a history jump while playing, `RestartController` (`src/lib/noteChance/restart.ts`, Node-tested) restarts:
+  stop, wait until `isPlaying` reads false, settle 100 ms, seek, play, wait until it reads true. The main thread
+  saw about 150 ms between the end and the position moving again (the audible gap was not measured). Stop and Play
+  in one task do not reliably reset the count (measured). While a restart runs the page keeps reading as playing
+  (its `isPlaying` subscriber ignores the restart's stop), and Stop cancels it. A restart the engine does not report
+  within 2 s stops playback with a page sentence, and the region's end does not retry until the next Play. Pass 33
+  is pass 1 again. The frame loop drives the restart, so the page boots with `frameDriver: "hidden-safe"`; that a
+  hidden tab restarts at the end is expected from the driver's rules, not measured (Playwright's Chrome never
+  reports hidden), and a hidden tab's timers are throttled, so its settle can run up to about a second. Measured on
+  `note-chance-loop-rolls-debug-demo.html` (`debug/2026-12-15-note-chance-loop-area-rolls/note.md`, "Fixed").
 - **Fixed UUIDs.** Every note box and group box the page makes takes its UUID from `fixedUuid(name)`
   (`src/lib/fixedUuid.ts`), so a seed plays the same passes after a reload (measured in the live checks of
   2026-12-15, listed below: the first rendered pass's 94 cells read identical before and after a reload). The samples' `AudioFileBox`es keep random UUIDs (the
