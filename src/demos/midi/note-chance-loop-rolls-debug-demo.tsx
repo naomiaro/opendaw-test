@@ -47,12 +47,17 @@ import { InfoCircledIcon, PlayIcon } from "@radix-ui/react-icons";
 import { restartAt as restartPlayback, RESTART_SETTLE_MS } from "@/lib/noteChance/restart";
 
 const params = new URLSearchParams(window.location.search);
-/** `?settleMs=`: the wait after `isPlaying` reads false in the live-restart-stopped row (default the page's) */
-const SETTLE_MS = Number(params.get("settleMs") ?? RESTART_SETTLE_MS);
 let PARAM_ERROR: string | null = null;
 let RATE: RenderRate = 48000;
+/** `?settleMs=`: the wait after `isPlaying` reads false in the live-restart-stopped row (default the page's) */
+let SETTLE_MS = RESTART_SETTLE_MS;
 try {
   RATE = resolveRate(params.get("rate"));
+  const settle = params.get("settleMs");
+  if (settle !== null) {
+    SETTLE_MS = Number(settle);
+    if (settle.trim() === "" || !Number.isFinite(SETTLE_MS) || SETTLE_MS < 0) throw new Error(`?settleMs=${settle}: a number of ms, 0 or more`);
+  }
 } catch (error) {
   PARAM_ERROR = error instanceof Error ? error.message : String(error);
 }
@@ -445,8 +450,11 @@ const App: React.FC = () => {
           engine.play();
           await new Promise((resolve) => setTimeout(resolve, (passSeconds() + 0.5) * 1000));
           // the Note Chance page's own restart: stop, wait until stopped, settle, seek, play
-          await restartPlayback(engine, 0, () => false, { settleMs: SETTLE_MS });
-          mark("restart-stopped");
+          // marked when play is sent (restartPlayback then waits for the engine to report playing)
+          await restartPlayback({
+            isPlaying: engine.isPlaying, stop: (reset) => engine.stop(reset), setPosition: (p) => engine.setPosition(p),
+            play: () => { mark("restart-stopped"); engine.play(); },
+          }, 0, () => false, { settleMs: SETTLE_MS });
           await new Promise((resolve) => setTimeout(resolve, (passSeconds() + 0.5) * 1000));
         });
         const jump = taken.marks.get("jump") ?? Number.NaN;

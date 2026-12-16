@@ -214,16 +214,16 @@ Five audio devices hold other effects: the FX Bundler (`EffectFactories.AudioFxB
   packages/studio/adapters/src/devices/audio-effects/AudioEffectComposite/AudioEffectCompositeCellBoxAdapter.ts,
   crates/engine/src/composite.rs at the 0.1.7 tag). A composite's output is `dry · input + wet · Σ cells`.
 - **Layers and bands go through `project.api`**, inside `editing.modify` (upstream:
-  packages/studio/core/src/project/ProjectApi.ts at the 0.1.7 tag; pinned on a real box graph in this repo's
-  `src/lib/fxContainers.test.ts`):
+  packages/studio/core/src/project/ProjectApi.ts at the 0.1.7 tag; this repo's `src/lib/fxContainers.test.ts` pins
+  create, delete, the band count and the Frequency Split refusal on a real box graph; the rest is read from the code):
   - `createAudioCompositeLayer(composite, atIndex?)` adds an empty FX Composite layer (at the end, or at `atIndex`
     with the later layers moved up) and returns its cell box.
   - `moveAudioCompositeLayer(composite, from, to)` reorders.
   - `deleteAudioCompositeLayer(cell)` deletes the layer with the devices on its chain and renumbers the rest. It
     throws for a cell of a Frequency Split, Stereo Split or Mid/Side: their layers are fixed.
-  - `setFrequencySplitBandCount(splitBox, count)` clamps `count` to 2..4 (`FrequencySplitBoxAdapter.MIN_BANDS` /
+  - `setFrequencySplitBandCount(splitBox, count)` rounds `count` and clamps it to 2..4 (`FrequencySplitBoxAdapter.MIN_BANDS` /
     `MAX_BANDS`). A removed band takes its devices with it. A new band gets a crossover above the highest one, at
-    least `CROSSOVER_GAP` (0.06 unit) from it. It reads the adapter collection, so a split created in the same
+    least `CROSSOVER_GAP` (0.06 unit) from it (above a highest crossover of 0.88 that lands past `1 − CROSSOVER_GAP`). It reads the adapter collection, so a split created in the same
     transaction is not seen yet (core.md). `crossoverCount` is the band count − 1.
 - **Crossover order is a UI rule.** `crossover1..3` are independent fields (`adapter.crossover[i]`, unit value = the
   position on a log 20 Hz–20 kHz axis); nothing keeps them ordered. Out of order, an empty split still sums to its

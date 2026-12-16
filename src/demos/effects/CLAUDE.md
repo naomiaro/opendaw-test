@@ -55,7 +55,7 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   (`createAudioCompositeLayer`, `deleteAudioCompositeLayer`, `setFrequencySplitBandCount`; skill `references/effects.md`,
   Containers). The Frequency Split recipe trims the factory's four bands to three with a direct `delete()` of the
   highest cell: `deleteAudioCompositeLayer` refuses a split's cell, and the band-count call cannot see a split created in
-  the same transaction. Helpers: `src/lib/fxContainers.ts` (`clampCrossoverUnit` with `FrequencySplitBoxAdapter.CROSSOVER_GAP`,
+  the same transaction (read from `ProjectApi.ts`, not pinned by a test). Helpers: `src/lib/fxContainers.ts` (`clampCrossoverUnit` with `FrequencySplitBoxAdapter.CROSSOVER_GAP`,
   `insertEffectAt`), `src/lib/fxBundlerMacros.ts` (macro rows, Min/Max as offsets). The macro list prints and parses
   each end through the parameter's `stringMapping`, as the parameter prints itself (a feedback of 0.3 shows "30 %").
   Node and jsdom tests beside each; fixture `src/lib/testing/fxContainerFixture.ts`.

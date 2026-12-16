@@ -111,7 +111,8 @@ export function clickSample(rate: number, seconds: number = CLICK_SECONDS, hz: n
 /**
  * An onset: the first sample over `SOUNDED_PEAK` at least `LIVE_GAP_SECONDS` after the last one over it. Longer than a
  * click's own dips under the level (a 1 kHz sine's, well under a millisecond), shorter than the quiet between a cut
- * pass's last click and the restarted pass's first, which can be 8 ms (measured: a 50 ms gap merged the two).
+ * pass's last click and the restarted pass's first (8 ms in the run that failed: a 50 ms gap merged the two). A cut click
+ * that starts under 45 ms before slot 0 still merges with it; the envelope's `onsetsNearSlotZero` shows one.
  */
 export const LIVE_GAP_SECONDS = 0.005;
 
@@ -164,7 +165,10 @@ export function livePassAt(onsets: readonly number[], fromSeconds: number, notBe
   return { slotZeroSeconds, slots, offGrid };
 }
 
-/** Which reference a live pass equals: the name of the first equal one, "neither", or "both" when the references agree. */
+/**
+ * Which reference a live pass equals: its name when exactly one equals it, "neither" when none does,
+ * "inconclusive:references-agree" when the references cannot tell apart, "inconclusive:a+b" when several equal it.
+ */
 export function liveVerdict(live: readonly boolean[], references: Readonly<Record<string, readonly boolean[]>>): string {
   const names = Object.keys(references);
   const equal = names.filter((name) => samePasses(live, references[name]));

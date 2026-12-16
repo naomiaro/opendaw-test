@@ -145,13 +145,16 @@ count a new onset, so the two 40 ms clicks (8 ms of quiet between them) read as 
 `1797444777070`; two at `settleMs=0`): `live-restart-stopped` count-0 on every one, `live-restart` count-2 three times
 and count-0 once. Across every readable run, `restartAt` read count 0 at 100 ms (5 runs) and at 0 ms (7 runs, counting
 the one whose slot 0 the old reader lost, which equals count 0 on the other fifteen slots).
+After the review the helper also waits until `isPlaying` reads true, and the row's mark moved to the moment play is
+sent (it had been taken after the helper returned). One run on that code (`1797447310541`, 48 kHz page): every row as above,
+`live-restart` count-2, `live-restart-stopped` count-0.
 
 What it means:
 - An offline render reads what live playback plays only up to the live transport's first jump back. After one,
   live equals the offline render of the same passes reached through the same number of jump backs (`count-1`,
   `count-2` matched slot for slot).
 - Stop and Play issued together may or may not start the count over: the count resets only on a block the engine
-  renders while stopped, and whether one falls between the two commands varies (2 of 4 here). A host that needs the
+  renders while stopped, and whether one falls between the two commands varies (5 of 8 here went on counting). A host that needs the
   count at 0 waits for `isPlaying` to read false first.
 - Not measured: a marker repeat (the commit names it as a jump back too), a seed change mid-playback, grouped notes
   live (only ungrouped chance notes were played), Firefox, Safari.

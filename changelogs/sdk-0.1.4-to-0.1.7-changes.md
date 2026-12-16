@@ -9,7 +9,7 @@ edit to the repo's code. Three issues filed from this repo are closed in the ran
    The note sequencer counts the jumps back while playing (a loop wrap, a marker repeat, a click back on the timeline)
    and mixes that count into every chance, group and Play One decision (`HostRandom::set_cycle`,
    `hash_cycle_unit`). The count starts over at 0 when playback stops, and count 0 hashes exactly as before, so a first
-   pass, any playback without a jump back, and an offline render keep their notes (read from the code:
+   pass, any playback without a jump back, and an offline render without a jump back keep their notes (read from the code:
    `crates/engine-env/src/{host_random,note_sequencer}.rs`; upstream tests in `crates/engine-env/tests/note_sequencer.rs`).
    **Measured:** `note-chance-loop-rolls-debug-demo.html` reads `loop-area` **differs** at both page rates (it read
    `identical` on 0.1.4), and pass 1 under the loop area equals the long region's pass 1; `long-region` differs and
@@ -20,9 +20,10 @@ edit to the repo's code. Three issues filed from this repo are closed in the ran
    the engine output (`live-loop`, `live-jump` read count 1; `live-restart`, Stop and Play in one task, read count 2
    or 0 run to run; `live-restart-stopped`, Stop, wait until `isPlaying` reads false, then seek and play, read count 0
    on every run; `debug/2026-12-15-note-chance-loop-area-rolls/note.md`, "Fixed"). The demo now keeps the count at 0:
-   no loop area; at the region's end and on a history jump while playing it restarts through `restartAt`
-   (`src/lib/noteChance/restart.ts`: stop, wait until stopped, settle, seek, play; Node-tested), a gap of about 150 ms
-   in place of a jump back (measured on the page's main-thread view of the position). Pass 33 is pass 1 again, as before.
+   no loop area; at the region's end and on a history jump while playing it restarts through `RestartController`
+   (`src/lib/noteChance/restart.ts`: stop, wait until stopped, settle, seek, play, wait until playing; Node-tested),
+   about 150 ms between the end and the position moving again on the page's main-thread view (the audible gap was not
+   measured), in place of a jump back. Pass 33 is pass 1 again, as before.
 2. **`engine.subscribeNotes` is deprecated: openDAW#616, filed from here (`64768fb52`, 0.1.5).** A JSDoc
    `@deprecated` on `Engine`, `EngineFacade` and `EngineWorklet`: it never notifies; played notes are read with a
    `NoteStreamReceiver` bound to the audio unit's address. No behaviour change: the page's `subscribe-notes` row still
@@ -44,7 +45,8 @@ edit to the repo's code. Three issues filed from this repo are closed in the ran
    track list of the unit the copy lands in, after the unit's own tracks; before, the copy failed with "Pointer
    {TrackBox:PointerField (tracks)} requires an edge" (upstream tests in `CopyEffects.test.ts`). No demo copies effects.
 6. **New surface, studio-facing.** WebCLAP parameter text: `engine.wclapValueToText(uuid, paramId, value)` /
-   `wclapTextToValue(uuid, paramId, text)` (`Promise<Nullable<number>>`, `null` / `""` where the plugin has none),
+   `wclapTextToValue(uuid, paramId, text)` (`wclapValueToText` resolves to a `string`, `""` where the plugin has none; `wclapTextToValue` to a
+   `Nullable<number>`, `null` there),
    `WclapPluginInfo.description` (open-webclap #13, #14). `TimelineRange.openEndAt(base)`, `closeEnd()`, `resizeUnits(v)`
    and `Range.openEnd` (lib-std) for the studio's end-marker-free timeline; the stored project duration
    (`timelineBox.durationInPulses`) stays in the project and drives nothing in the studio. `StudioPreferences` has
@@ -88,10 +90,13 @@ plugin docs' rule that an instrument never ends its voices on DISCONTINUOUS, and
   fixture now builds a `ProjectApi`), a split cell's refusal included. The Frequency Split recipe deletes its fourth
   cell directly: `setFrequencySplitBandCount` reads the adapter collection, which does not see a split created in the
   same transaction.
-- **Note Chance demo keeps the count of jumps back at 0** (item 1): `src/lib/noteChance/restart.ts` (`restartAt`,
-  Node-tested with a fake transport, each test shown to fail with the wait removed), no loop area in the project, a
+- **Note Chance demo keeps the count of jumps back at 0** (item 1): `src/lib/noteChance/restart.ts` (`restartAt` and
+  the page's `RestartController`, Node-tested with a fake transport and fake timers; the stopped wait, the playing
+  wait, the failed latch and Stop's report each shown to fail a test when removed), no loop area in the project, a
   restart at the region's end and on a history jump while playing, and `frameDriver: "hidden-safe"` so a hidden tab
-  still restarts. The debug page's `live-restart-stopped` row now calls the same `restartAt`.
+  is expected to restart too (not measured). A restart the engine does not report within 2 s stops playback with a
+  page sentence and is not retried until the next Play. The debug page's `live-restart-stopped` row calls the same
+  `restartAt` (its mark taken when play is sent; `?settleMs=` validated).
 - **Standing sweeps** (Chrome, the Playwright browser, the tab visible, **the Mac's output device at 44.1 kHz**; every row
   read against its register):
   - sample-rate **240 of 240**, every family maximum unchanged (metronome 0.08, loop-wrap 0.54, seam 0.2, region-fencepost

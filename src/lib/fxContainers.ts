@@ -1,8 +1,8 @@
 /**
  * Helpers for the audio-effect containers that the SDK has no call for: inserting a device without a whole Project,
  * and keeping a dragged crossover between its neighbours. Layers and band counts go through `project.api`
- * (`createAudioCompositeLayer`, `deleteAudioCompositeLayer`, `setFrequencySplitBandCount`). Both write the box graph
- * and belong inside a transaction.
+ * (`createAudioCompositeLayer`, `deleteAudioCompositeLayer`, `setFrequencySplitBandCount`). `insertEffectAt` writes the
+ * box graph and belongs inside a transaction; `clampCrossoverUnit` only reads.
  */
 import { clamp, type int } from "@opendaw/lib-std";
 import { IndexedBox, type Field } from "@opendaw/lib-box";

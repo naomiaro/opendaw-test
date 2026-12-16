@@ -204,13 +204,13 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
     jump back. Rendered alone, passes 5–12 equal the same passes inside a render of 1–12 (no jump back in either;
     `debug/2026-12-15-note-chance-loop-area-rolls/note.md`). Live, recorded off the engine output: the first pass
     under a loop area equals a render at count 0, the pass after the wrap a render at count 1, and a `setPosition`
-    back half way through a pass plays count 1 from there (measured). To read ahead what a loop plays, either play no
-    jump back (a long region, stopped and restarted to repeat) or render through the same jumps (the offline
-    renderer's `setPosition` and `step`).
+    back half way through a pass plays count 1 from there (measured). To read ahead what a loop plays, play no jump back
+    (a long region, stopped and restarted to repeat). Rendering through the same jumps (the offline renderer has
+    `setPosition` and `step`) is read from the code, not measured.
   - Stop and Play in one task do not reliably start the count over: the reset needs a block rendered while stopped,
-    and whether one falls between the two varies (measured: 2 of 4 such restarts went on counting). Stop, wait until
-    `engine.isPlaying` reads false, then seek and play: that read count 0 on every run measured (with 100 ms
-    more after the read).
+    and whether one falls between the two varies (measured in Chrome: 5 of 8 such restarts went on counting). Stop, wait until
+    `engine.isPlaying` reads false, then seek and play: that read count 0 on every run measured, with 0 ms (7 runs)
+    and 100 ms (5 runs) after the read (Chrome only; Firefox and Safari not measured).
   - The same seed plays the same variation only while the box UUIDs stay. `createEvent`, `NoteEventFeatures.group`
     and `copyTo` make RANDOM UUIDs, so a project rebuilt in code rolls differently on every load. For a reproducible
     seed, create the note boxes (`NoteEventBox.create(graph, uuid, …)` plus `events.refer`) and the group box
