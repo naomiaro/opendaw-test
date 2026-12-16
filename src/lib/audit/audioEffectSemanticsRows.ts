@@ -20,11 +20,11 @@ import { intField } from "@/lib/deviceFields";
 import type { AesJudge, AesStatus, AesVerdict } from "./audioEffectSemanticsJudges";
 import type { AesSignal } from "./audioEffectSemanticsSignals";
 import { COLOUR_ROWS, TIDAL_FRACTIONS } from "./audioEffectSemanticsRows/colour";
-import { BARE_UNIT_IDENTITY } from "./audioEffectSemanticsRows/controls";
+import { BARE_UNIT_IDENTITY, CONTROL_ROWS } from "./audioEffectSemanticsRows/controls";
 import { DYNAMICS_ROWS } from "./audioEffectSemanticsRows/dynamics";
 import { DELAY_FRACTIONS, FILTERS_DELAY_ROWS } from "./audioEffectSemanticsRows/filtersDelay";
 import { insertDevice } from "./audioEffectSemanticsRows/insertDevice";
-export { BARE_UNIT_IDENTITY, COLOUR_ROWS, DYNAMICS_ROWS, FILTERS_DELAY_ROWS, insertDevice };
+export { BARE_UNIT_IDENTITY, COLOUR_ROWS, CONTROL_ROWS, DYNAMICS_ROWS, FILTERS_DELAY_ROWS, insertDevice };
 
 export const AES_DEVICES = [
   "compressor", "gate", "maximizer", "revamp", "delay", "crusher", "stereo-tool", "tidal", "fold", "waveshaper",
@@ -428,7 +428,7 @@ export const RANGE_ROWS: readonly AesRangeRow[] = [
 
 // The device rows (spec order: Compressor … Waveshaper) go between the ranges and the controls as later tasks add them
 export const AES_ROWS: readonly AesRow[] = [
-  BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS, ...FILTERS_DELAY_ROWS, ...COLOUR_ROWS,
+  BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS, ...FILTERS_DELAY_ROWS, ...COLOUR_ROWS, ...CONTROL_ROWS,
 ];
 
 const isDevice = (value: string): value is AesDevice => (AES_DEVICES as readonly string[]).includes(value);

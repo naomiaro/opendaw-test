@@ -50,7 +50,7 @@ export function tidalFractionSeconds(label: string, bpm: number): number {
   return delayFractionSeconds(label, bpm);
 }
 
-const rateIndex = (label: string): number => {
+export const rateIndex = (label: string): number => {
   const index = (TIDAL_FRACTIONS as readonly string[]).indexOf(label);
   if (index < 0) throw new Error(`'${label}' is not in the Tidal manual's table`);
   return index;
@@ -485,8 +485,8 @@ const reportedOver = (window: Window, read: (reference: Float32Array[], renders:
 // Crusher ------------------------------------------------------------------------------------------------------
 
 /** Not a multiple of any internal rate (spec): 997 Hz; whole seconds hold whole cycles of it */
-const CRUSHER_HZ = 997;
-const NEAR_FULL = sineSignal(CRUSHER_HZ, -1, SECONDS);
+export const CRUSHER_HZ = 997;
+export const NEAR_FULL = sineSignal(CRUSHER_HZ, -1, SECONDS);
 const CRUSHER_MID = sineSignal(CRUSHER_HZ, -6, SECONDS);
 const CRUSH_WINDOW: Window = { fromSeconds: 1, toSeconds: 3 };
 /** Crusher §2: the levels the manual names per bit depth */
@@ -666,7 +666,7 @@ const STEREO_TOOL_ROWS: readonly AesRenderRow[] = [
 // Tidal --------------------------------------------------------------------------------------------------------
 
 const TIDAL_HZ = 1000;
-const tidalSine = (seconds: number): AesSignal => sineSignal(TIDAL_HZ, -6, seconds);
+export const tidalSine = (seconds: number): AesSignal => sineSignal(TIDAL_HZ, -6, seconds);
 /** The shape and offset rows run at 1/8 (250 ms at 120 bpm): four periods in the judged second */
 const SHAPE_RATE = "1/8";
 const TIDAL_SHAPE = tidalSine(SECONDS);
@@ -677,7 +677,7 @@ const RATE_ROWS = ["1/2", "3/16", "1/12", "3/64", "1/32", "1/128"] as const;
 const SLOW_BPM = 90;
 const SLOW_FRACTION = "1/4";
 /** Three and a half periods (two whole troughs inside) after the first second, 1.5 s at least, in half seconds */
-const rateSeconds = (label: string, bpm: number): number =>
+export const rateSeconds = (label: string, bpm: number): number =>
   1 + Math.ceil(Math.max(1.5, 3.5 * tidalFractionSeconds(label, bpm)) * 2) / 2;
 const SHAPES = [
   ["slopeMinus50", { slope: -0.5 }, "slope −50 %"], ["slopePlus50", { slope: 0.5 }, "slope +50 %"],
@@ -830,10 +830,10 @@ const FOLD_ROWS: readonly AesRenderRow[] = [
 
 // Waveshaper ---------------------------------------------------------------------------------------------------
 
-const SHAPER_HZ = 1000;
+export const SHAPER_HZ = 1000;
 const SHAPER_QUIET = sineSignal(SHAPER_HZ, -12, SECONDS);
-const SHAPER_DRIVEN = sineSignal(SHAPER_HZ, -6, SECONDS);
-const DRIVE_DB = 12;
+export const SHAPER_DRIVEN = sineSignal(SHAPER_HZ, -6, SECONDS);
+export const DRIVE_DB = 12;
 const SYMMETRIC = ["hardclip", "cubicSoft", "tanh", "sigmoid", "arctan"] as const;
 const slugOf = (equation: string): string => equation.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
 

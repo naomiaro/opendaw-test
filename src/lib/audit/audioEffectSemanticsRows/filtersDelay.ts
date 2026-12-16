@@ -500,7 +500,7 @@ const FEEDBACK_RATIO = 0.5 * 0.96;
 const impulse = (echoSeconds: number, side: "both" | "left" = "both") =>
   impulseSignal(IMPULSE_AT, IMPULSE_DBFS, IMPULSE_AT + echoSeconds + 0.25, side);
 const FRACTION_SIGNAL = impulse(1);
-const MS_SIGNAL = impulse(1);
+export const MS_SIGNAL = impulse(1);
 const BPM = 120;
 const TEMPO_ROW_BPM = 90;
 const TEMPO_ROW_FRACTION = "1/8";
@@ -509,7 +509,7 @@ const TEMPO_ROW_FRACTION = "1/8";
 export const fractionSlug = (label: string): string => label.replace("/", "-");
 const fractionId = (label: string): string => `delay-fraction-${fractionSlug(label)}`;
 const sync = (label: string, extra: DeviceSettings = {}): AesBuild => delay({ delayMusical: fractionIndex(label), ...extra });
-const ms = (millis: number, extra: DeviceSettings = {}): AesBuild => delay({ delayMillis: millis, ...extra });
+export const ms = (millis: number, extra: DeviceSettings = {}): AesBuild => delay({ delayMillis: millis, ...extra });
 
 const shortFractions = DELAY_FRACTIONS.filter(label => delayFractionSeconds(label, BPM) <= 1);
 const longFractions = DELAY_FRACTIONS.filter(label => delayFractionSeconds(label, BPM) > 1);
