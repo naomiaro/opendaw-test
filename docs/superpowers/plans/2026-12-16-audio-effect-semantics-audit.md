@@ -161,11 +161,11 @@ Notes the spec fixes: Compressor baseline (lookahead off, autoMakeup/autoAttack/
 
 **Files:** Create `src/lib/audit/audioEffectSemanticsRows/filtersDelay.ts`, Test `…/filtersDelay.test.ts`; add to `AES_ROWS`.
 
-**Interfaces — Produces:** `export const FILTERS_DELAY_ROWS: readonly AesRow[]`; `export function butterworthStopDb(order: number, ratio: number): number` (= `−(order+1) × 10·log10(1 + ratio⁻⁴)`… with `order` the schema index, N = index + 1 biquads; ratio r = f/fc for the low-pass, fc/f for the high-pass); `export function delayFractionSeconds(label: string, bpm: number): number` (from the schema's labels, e.g. "3/64" → `3/64 × 4 × 60/bpm`).
+**Interfaces — Produces:** `export const FILTERS_DELAY_ROWS: readonly AesRow[]`; `export function butterworthStopDb(biquads: number, x: number): number` = `−biquads × 10·log10(1 + x⁴)`, where `biquads` = schema `order` index + 1 and `x` > 1 is how far into the stop band (f/fc for the low-pass, fc/f for the high-pass); `export function delayFractionSeconds(label: string, bpm: number): number` (from the schema's labels, e.g. "3/64" → `3/64 × 4 × 60/bpm`).
 
 Notes the spec fixes: one Revamp band enabled at a time (all others disabled in the build); high-pass cutoff 2 kHz, low-pass 200 Hz for the slope rows, probes one and two octaves in, tolerance 0.5 dB × N; Delay baseline (dry at minimum, wet 0 dB, feedback 0, cross 0, filter 0, lfoDepth 0, preSyncTimeLeft/Right 0, preMillisTimeLeft/Right 0, delayMillis 0 on sync rows, delayMusical 0 on ms rows); impulse at 1 s, −20 dBFS; fractions over 1 s at the row's bpm are `reported`; the 0.96 and wet rows at 100 ms sync Off; the Delay table order checked against the manual's ascending list (a range-style row reading the schema labels).
 
-- [ ] **Step 1: Write failing tests:** `butterworthStopDb(0, 0.5)` ≈ −12.30 dB, `(3, 0.25)` ≈ 4 × −24.08; `delayFractionSeconds("1/8", 120)` = 0.25, `("1/8", 90)` ≈ 0.3333; every build's baseline fields read back (Review Focus 2: `preSyncTimeLeft` 0, `delayMillis` 0); the per-fraction rows exist for exactly the labels whose time at 120 bpm is ≤ 1 s, 1/1 is `reported`; the 90 bpm row has `bpm: 90` and its judge, given a synthetic echo at the 90 bpm time, reads `as-claimed`, and at the 120 bpm time `differs` (Review Focus 3); each judge on synthetic correct/incorrect output at both rates.
+- [ ] **Step 1: Write failing tests:** `butterworthStopDb(1, 2)` ≈ −12.30 dB, `butterworthStopDb(4, 4)` ≈ −96.40 (4 × −24.10); `delayFractionSeconds("1/8", 120)` = 0.25, `("1/8", 90)` ≈ 0.3333; every build's baseline fields read back (Review Focus 2: `preSyncTimeLeft` 0, `delayMillis` 0); the per-fraction rows exist for exactly the labels whose time at 120 bpm is ≤ 1 s, 1/1 is `reported`; the 90 bpm row has `bpm: 90` and its judge, given a synthetic echo at the 90 bpm time, reads `as-claimed`, and at the 120 bpm time `differs` (Review Focus 3); each judge on synthetic correct/incorrect output at both rates.
 - [ ] **Step 2–4:** FAIL, implement, PASS.
 - [ ] **Step 5:** Commit `feat(audit): revamp and delay rows`.
 
@@ -187,7 +187,7 @@ Notes the spec fixes: Crusher 997 Hz; grid rows judge the manual's formula, dist
 
 **Interfaces — Produces:** `export const CONTROL_ROWS: readonly AesRenderRow[]` — `control-sample-exact`, `control-level`, `control-lag`, `control-grid`, `control-harmonic`, `control-period`, each built as in the spec's "Positive controls" and using the SAME judge function as the rows it guards (import it, do not re-implement), `expected: "differs"`.
 
-- [ ] **Step 1: Failing test:** every control's judge is (by identity, `toBe`) a judge used by at least one non-control row of its kind; on synthetic output shaped like the control's build (e.g. 4-bit grid output judged on the 16-bit... wait, 16-bit output on the 4-bit grid), each reads `differs`.
+- [ ] **Step 1: Failing test:** every control's judge is (by identity, `toBe`) a judge used by at least one non-control row of its kind; on synthetic output shaped like the control's build (e.g. 16-bit output judged on the 4-bit grid), each reads `differs`.
 - [ ] **Step 2–4:** FAIL, implement, PASS.
 - [ ] **Step 5:** Commit `feat(audit): positive controls`.
 
