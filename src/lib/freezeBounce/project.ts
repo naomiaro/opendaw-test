@@ -23,16 +23,18 @@ export interface TwinUnits {
 export type Side = "freeze" | "bounce"
 const SIDES: readonly Side[] = ["freeze", "bounce"]
 const NAMES: Readonly<Record<Side, string>> = {freeze: FREEZE_LABEL, bounce: BOUNCE_LABEL}
-/** Each unit's fader: the two pads sum to about −20 dBFS RMS and −6 dBFS peak with the master Maximizer removed. */
-export const UNIT_VOLUME_DB = -14
-
+/**
+ * Each oscillator's volume: the level is set inside the instrument, so the fader stays at unity and a pre-fader
+ * bounce or freeze holds what the mix plays. The two pads then peak near −4 dBFS with the master Maximizer removed.
+ */
+export const OSCILLATOR_VOLUME_DB = -23
 
 /**
  * Two identical units: a Vaporisateur pad (two detuned oscillators, five unison voices each, a second-order lowpass at resonance 0.707, a long
  * release, so a chord of four notes keeps well over twenty voices sounding) into a Reverb, one note region of
  * `PAD_BARS` bars from bar 1 holding the chord pattern. The LFO's three depths are 0, so the synth is deterministic.
  * Note and collection boxes take fixed uuids. The master Maximizer is removed so levels read true. The loop area is off,
- * the faders sit at `UNIT_VOLUME_DB` and the pan at centre.
+ * the faders sit at 0 dB (the level is in `OSCILLATOR_VOLUME_DB`) and the pan at centre.
  */
 export const buildFreezeBounceProject = (project: Project): TwinUnits => {
     const {editing, api, timelineBox} = project
@@ -57,7 +59,7 @@ export const buildFreezeBounceProject = (project: Project): TwinUnits => {
             for (const index of [0, 1]) {
                 intField(instrumentBox, `oscillators.${index}.waveform`)
                     .setValue(index === 0 ? ClassicWaveform.saw : ClassicWaveform.square)
-                floatField(instrumentBox, `oscillators.${index}.volume`).setValue(-9)
+                floatField(instrumentBox, `oscillators.${index}.volume`).setValue(OSCILLATOR_VOLUME_DB)
                 floatField(instrumentBox, `oscillators.${index}.tune`).setValue(index === 0 ? -7 : 7)
             }
             intField(instrumentBox, "voicingMode").setValue(VoicingMode.Polyphonic)
@@ -76,7 +78,7 @@ export const buildFreezeBounceProject = (project: Project): TwinUnits => {
             for (const target of ["targetTune", "targetCutoff", "targetVolume"]) {
                 floatField(instrumentBox, `lfo.${target}`).setValue(0)
             }
-            audioUnitBox.volume.setValue(UNIT_VOLUME_DB)
+            audioUnitBox.volume.setValue(0)
             audioUnitBox.panning.setValue(0)
             api.insertEffect(effectFields[side], EffectFactories.AudioNamed.Reverb)
             return [side, createRegion(project, side, trackBox)]
