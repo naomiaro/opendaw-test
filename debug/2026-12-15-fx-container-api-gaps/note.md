@@ -1,7 +1,12 @@
 # FX container API gaps: adding a layer, setting the band count, crossover order
 
 **Status:** SDK 0.1.4 (`@opendaw/studio-sdk`), source read at the release commit `dacf5d3a1`. Filed as [openDAW#619](https://github.com/andremichelle/openDAW/issues/619) on 2026-12-15
-([`drafts/posted-openDAW-619-fx-container-api-gaps.md`](./drafts/posted-openDAW-619-fx-container-api-gaps.md)). This note is not about a defect. It records the API gaps that the FX
+([`drafts/posted-openDAW-619-fx-container-api-gaps.md`](./drafts/posted-openDAW-619-fx-container-api-gaps.md)). **Closed in 0.1.5 (`f68c88805`):** `ProjectApi.createAudioCompositeLayer(composite, atIndex?)`, `moveAudioCompositeLayer`,
+`deleteAudioCompositeLayer(cell)` (throws for a split's cell: its layers are fixed) and `setFrequencySplitBandCount(split,
+count)` (2..4, a new crossover above the highest by at least `FrequencySplitBoxAdapter.CROSSOVER_GAP`). The demo's own
+`addCompositeLayer`, `removeCompositeLayer` and `setBandCount` were removed in the 0.1.7 upgrade, and the pages and the audit
+call the SDK (pinned on a real box graph in `src/lib/fxContainers.test.ts`). Point 3, crossover order, is unchanged:
+nothing in the SDK orders a dragged crossover, and the demo keeps `clampCrossoverUnit`. This note is not about a defect. It records the API gaps that the FX
 containers demo (`fx-containers-demo.html`, `debug/2026-12-15-fx-containers/note.md`) had to work around.
 
 ## What the demo needed and the SDK has no call for

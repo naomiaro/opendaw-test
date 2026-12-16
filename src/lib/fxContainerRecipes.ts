@@ -16,7 +16,7 @@ import {
 import type { EffectBox, Project } from "@opendaw/studio-core";
 // by path: the package index reaches for AudioWorkletNode, which the Node tests do not have
 import { EffectFactories } from "../../node_modules/@opendaw/studio-core/dist/EffectFactories.js";
-import { addCompositeLayer, insertEffectAt, removeCompositeLayer } from "@/lib/fxContainers";
+import { insertEffectAt } from "@/lib/fxContainers";
 import { writeMappingEnd } from "@/lib/fxBundlerMacros";
 
 export type SectionId = "bundler" | "composite" | "frequency-split" | "mid-side" | "stereo-split";
@@ -59,7 +59,7 @@ export const HEADROOM_DB: Readonly<Record<SectionId, number>> = {
 
 export const ADD_EFFECT_MENU = ["Compressor", "Delay", "Reverb", "Crusher", "Fold", "Revamp", "StereoTool"] as const;
 
-type RecipeProject = Pick<Project, "boxGraph" | "editing" | "boxAdapters" | "parameterFieldAdapters" | "rootBoxAdapter">;
+type RecipeProject = Pick<Project, "api" | "boxGraph" | "editing" | "boxAdapters" | "parameterFieldAdapters" | "rootBoxAdapter">;
 
 const { AudioEffectComposite, AudioFxBundler, Compressor, Crusher, Delay, FrequencySplit, MidSideComposite, Reverb, Revamp,
   StereoComposite } = EffectFactories.AudioNamed;
@@ -115,8 +115,8 @@ export function buildRecipe(project: RecipeProject, id: SectionId, unit: AudioUn
       return { container: buildBundler(project, chain) };
     case "composite": {
       const container = insertEffectAt(project, chain, AudioEffectComposite) as AudioEffectCompositeBox;
-      addCompositeLayer(container);
-      const hard = addCompositeLayer(container);
+      project.api.createAudioCompositeLayer(container);
+      const hard = project.api.createAudioCompositeLayer(container);
       const compressor = insertEffectAt(project, hard.audioEffects, Compressor);
       const parameters = pluginParametersOf(project, compressor);
       SchemaParameters.knob(parameters, "threshold").setValue(-30);
@@ -125,9 +125,10 @@ export function buildRecipe(project: RecipeProject, id: SectionId, unit: AudioUn
     }
     case "frequency-split": {
       const container = insertEffectAt(project, chain, FrequencySplit) as FrequencySplitBox;
-      // the factory makes four bands; the recipe keeps three. setBandCount reads the adapter collection, which a
-      // recipe in one transaction cannot rely on, so the fourth cell is removed from the entries directly
-      removeCompositeLayer(cellOf(container, 3));
+      // the factory makes four bands; the recipe keeps three. setFrequencySplitBandCount reads the adapter collection,
+      // which a recipe in one transaction cannot rely on, and deleteAudioCompositeLayer refuses a split's cell, so the
+      // highest cell is deleted directly (its devices go with it; the others keep 0..2)
+      cellOf(container, 3).delete();
       setCrusher(project, insertEffectAt(project, cellOf(container, 1).audioEffects, Crusher), CRUSHER_MID_BAND);
       return { container };
     }

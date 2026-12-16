@@ -374,6 +374,23 @@ the MIDI output rows are read in the user's Chrome from here on (root CLAUDE.md)
 as a failure, not as a known defect); `MIDI_OUT_KNOWN_DEFECTS` is empty, and the test file pins the
 2026-10-23 figures as `investigate` and run B's fixed figures as `on-time`.
 
+### SDK 0.1.7 (2026-12-16) on the 44.1 kHz device: Runs A, B and C
+
+`midi_output.rs`, the audio-unit wiring and `MIDIReceiver` are unchanged between 0.1.4 and 0.1.7 (read from the tag diff; the
+range's engine change is the note sequencer's pass count, openDAW#615). The user's Chrome 158 through claude-in-chrome, real
+clicks, the tab visible, the IAC bus, the Mac's output device at 44.1 kHz (the page's context at 44 100 Hz),
+`frameDriver=hidden-safe`.
+
+- **Run A** `1797445821927`: both PAGE cells `bus-true`; both engine cells `on-time` (live medians 10.00 / 10.00 ms on each;
+  live spread 2.36 ms transport on, 0.69 ms off; pair drift −0.25..2.91 ms).
+- **Run B** (`jank=mid`) `1797445943500`: both PAGE cells `bus-true`; both engine cells `on-time`, inside-block medians 9.96 and
+  9.95 ms, live medians 10.00 / 10.00 and 10.05 / 10.02 ms.
+- **Run C** `1797446050917`: every PAGE cell `bus-true`, every engine cell `on-time` (live medians 9.88–10.17 ms), pair drift
+  within −1.83..2.89 ms.
+
+Reading: 0 missing / extra / stuck / velocity on every row, no `investigate`. The pair stayed within 3 ms this session, and no
+transport-off cell came near the quantum as on 0.1.4's −8 to −14 ms excursions.
+
 ### SDK 0.1.4 (2026-12-14) on the 48 kHz device: Runs A, B and C
 
 `midi_output.rs`, the audio-unit wiring and `MIDIReceiver` are unchanged between 0.1.1 and 0.1.4 (read from the tag diff); the

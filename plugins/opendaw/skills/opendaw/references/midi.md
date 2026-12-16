@@ -133,7 +133,7 @@ const addSynth = (project: Project) => {
   Setting the region's `duration` and the timeline `loopArea` does not help: the note sequencer takes a region's
   cycles from its own `position` / `duration` / `loopOffset` / `loopDuration` alone, and a `loopDuration` that is not
   positive yields no cycle (upstream: crates/engine/src/audio_unit/tracks/note.rs `read_note_region`,
-  crates/value/src/region.rs `locate_loops`, at the 0.1.4 tag).
+  crates/value/src/region.rs `locate_loops`, at the 0.1.7 tag).
 - `project.api.createNoteEvent({owner, position, duration, pitch, velocity?, cent?, chance?})`: `owner` is the
   region (anything with an `events` pointer to a collection); `velocity` defaults to 1.0 (0–1 float), `cent` to 0,
   a `chance` other than 100 is written as a feature box. Positions are REGION-LOCAL.
@@ -165,7 +165,7 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
   deletes every other region of the track in the range. `consolidate()` gives a MIRRORED region (one sharing its event
   collection with another) its own copy of the events and does nothing otherwise; it does not bake a loop.
   `moveContentStart(delta)` consolidates first, moves each event once, and is a no-op for `delta` 0. `resolveLoopDuration(ppqn)` gives the loop length
-  at a position. (upstream: packages/studio/adapters/src/timeline/region/NoteRegionBoxAdapter.ts at the 0.1.4 tag)
+  at a position. (upstream: packages/studio/adapters/src/timeline/region/NoteRegionBoxAdapter.ts at the 0.1.7 tag)
 - `NoteEventCollectionBoxAdapter`: `events` (`EventCollection`, `.asArray()`), `createEvent({position, duration,
   pitch, cent, velocity, chance, playCount})` — all seven REQUIRED, inside `editing.modify()`, returns the adapter;
   `overlapping(from, to, pitch)`, `selectableAt({u: ppqn, v: pitch})`, `copy()`. Create notes through
@@ -183,21 +183,34 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
 - `createEvent` writes no feature box for the defaults (`chance` 100, `playCount` 1).
   (.d.ts: @opendaw/studio-adapters/dist/timeline/event/NoteEventBoxAdapter.d.ts; upstream:
   packages/studio/adapters/src/timeline/event/NoteEventBoxAdapter.ts,
-  packages/studio/adapters/src/timeline/collection/NoteEventCollectionBoxAdapter.ts at the 0.1.4 tag)
+  packages/studio/adapters/src/timeline/collection/NoteEventCollectionBoxAdapter.ts at the 0.1.7 tag)
 - `NoteEventBox.chance`, `.playCount`, `.playCurve` are DEPRECATED fields: a write THROWS. Write through
   `NoteEventFeatures.writeChance(box, v)` / `writePlayCount` / `writePlayCurve` (`@opendaw/studio-adapters`), which
   create or remove the `NoteEventChanceBox` / `NoteEventRepeatBox`.
-- A chance roll is keyed by the timeline seed (`timelineBox.seed`, int 0–999999, default 0), the note box's UUID and
-  the note's GLOBAL timeline position (`hash_unit(seed, position, key, salt)`, crates/engine-env/src/host_random.rs;
-  the key is the folded box UUID, crates/bindings/src/note_events.rs). An ungrouped note rolls at its own start; a
+- A chance roll is keyed by the timeline seed (`timelineBox.seed`, int 0–999999, default 0), the note box's UUID,
+  the note's GLOBAL timeline position and the transport's pass count (`hash_cycle_unit(seed, position, key, salt,
+  cycle)`, crates/engine-env/src/host_random.rs; the key is the folded box UUID, crates/bindings/src/note_events.rs).
+  The pass count is the number of jumps back since Play (a loop-area wrap, a marker repeat, a `setPosition` to an
+  earlier position while playing); it starts over at 0 when playback stops, and count 0 hashes as the plain
+  `hash_unit` (`NoteSequencer`, crates/engine-env/src/note_sequencer.rs). An ungrouped note rolls at its own start; a
   group (`NoteEventGroupBox`: `chance`, `mode` Play All / Play One) rolls once at the pass start on the GROUP box's
   UUID, and Play One picks its winner there too (`plays` in crates/engine-env/src/note_sequencer.rs). A repeated note
   (`playCount` > 1) rolls once for all its parts. Consequences:
-  - Under a transport loop area every pass reaches the same positions, so every pass rolls the same (measured in an offline render with the loop area on; asked upstream as openDAW#615). For a pattern
-    that varies per pass, loop the collection INSIDE a long region (`loopDuration` one pass, `duration` many): each
-    pass sits at a new global position. Measured: `debug/2026-12-15-note-chance-loop-area-rolls/note.md` in this
-    repo (loop area identical twice; long region differs; an offline render of passes 5–12 alone equal to the same
-    passes inside a render of 1–12, so a render ahead reads what live playback plays).
+  - Under a transport loop area every pass rolls anew: each wrap is a jump back. Measured (this repo's
+    `note-chance-loop-rolls-debug-demo.html`, both page rates): two passes of an offline render with the loop area on
+    differ, and the first equals the same pass with no loop area. A collection looping INSIDE a long region
+    (`loopDuration` one pass, `duration` many) also varies per pass, by position, with no jump back.
+  - An offline render starts at count 0, so it reads what live playback plays only up to the live transport's first
+    jump back. Rendered alone, passes 5–12 equal the same passes inside a render of 1–12 (no jump back in either;
+    `debug/2026-12-15-note-chance-loop-area-rolls/note.md`). Live, recorded off the engine output: the first pass
+    under a loop area equals a render at count 0, the pass after the wrap a render at count 1, and a `setPosition`
+    back half way through a pass plays count 1 from there (measured). To read ahead what a loop plays, either play no
+    jump back (a long region, stopped and restarted to repeat) or render through the same jumps (the offline
+    renderer's `setPosition` and `step`).
+  - Stop and Play in one task do not reliably start the count over: the reset needs a block rendered while stopped,
+    and whether one falls between the two varies (measured: 2 of 4 such restarts went on counting). Stop, wait until
+    `engine.isPlaying` reads false, then seek and play: that read count 0 on every run measured (with 100 ms
+    more after the read).
   - The same seed plays the same variation only while the box UUIDs stay. `createEvent`, `NoteEventFeatures.group`
     and `copyTo` make RANDOM UUIDs, so a project rebuilt in code rolls differently on every load. For a reproducible
     seed, create the note boxes (`NoteEventBox.create(graph, uuid, …)` plus `events.refer`) and the group box
@@ -292,7 +305,7 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
   `Option<AutomatableParameterFieldAdapter>` (`None` for an offset or stack groove). Durations:
   `GrooveDurations.PPQNs` / `.Labels`, 19 values from 1/24 to 16 bars, the same arrays as
   `GrooveShuffleBoxAdapter.DurationPPQNs` / `.DurationStrings` (upstream:
-  packages/studio/adapters/src/grooves/GrooveDurations.ts, GrooveShuffleBoxAdapter.ts at the 0.1.4 tag).
+  packages/studio/adapters/src/grooves/GrooveDurations.ts, GrooveShuffleBoxAdapter.ts at the 0.1.7 tag).
 - A cell groove (shuffle, power, s-curve, random) bends positions INSIDE each cell, cells counted from position 0, and
   leaves cell boundaries where they are: a note that starts on a boundary does not move. On straight patterns at the
   default 1/8 cell that is every note, and the device looks broken — pick a cell twice the note spacing (upstream:
@@ -300,7 +313,7 @@ const addMidiOut = (project: Project, portId: string, label: string) =>
 - While the transport loops, a Zeitgeist (and a Cubed pattern, through the same groove follower) plays every pass as
   if it started at the loop start: a note the groove moves across the loop end (or before the loop start) is not
   played in that pass; a groove whose cells fit the loop loses none (upstream: crates/abi/src/lib.rs `GrooveFollower`,
-  crates/stock-devices/device-cubed/src/device.rs at the 0.1.4 tag). Mind the grid: cells count from position 0, so
+  crates/stock-devices/device-cubed/src/device.rs at the 0.1.7 tag). Mind the grid: cells count from position 0, so
   a 2-bar groove on a 2-bar loop that starts at bar 1 straddles a cell and loses notes (measured on the MIDI Effects
   page: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-11-03-midi-effect-semantics/note.md). Keep
   cells inside the loop and aligned to its start. An offline render without a loop area is unaffected.

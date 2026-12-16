@@ -42,7 +42,7 @@ Rules:
 - dB ↔ unit for the channel strip: `AudioUnitBoxAdapter.VolumeMapper` (`decibel(-96, -9, +6)`; unit 0.5 ≈ −9 dB,
   0 dB ≈ unit 0.73). Most device dB fields (reverb/convolver wet and dry, sink pass) use
   `ValueMapping.DefaultDecibel` from `@opendaw/lib-std` (`decibel(-72, -12, 0)`).
-  (upstream: packages/lib/std/src/value-mapping.ts at the 0.1.4 tag)
+  (upstream: packages/lib/std/src/value-mapping.ts at the 0.1.7 tag)
 - `parameter.valueMapping.floating()` is true for continuous parameters; stepped ones (booleans, indices)
   automate with `Interpolation.None` and are never simplified (see recording).
 - `parameter.resetValue` / `reset()`: the adapter's reset value, else the field's `initValue`.
@@ -54,7 +54,7 @@ The rest of the adapter's surface: `name`, `address`, `anchor` (unit rest positi
 `catchupAndSubscribeControlSources`; `registerMidiControl()` and `registerTracks(tracks)` return a
 `Terminable`; `optTracks()` (registered lane owner, else the audio unit); `updateMappings(valueMapping,
 stringMapping)`; `terminate()`. (upstream: packages/studio/adapters/src/AutomatableParameterFieldAdapter.ts
-at the 0.1.4 tag)
+at the 0.1.7 tag)
 
 ## Write a parameter
 
@@ -121,12 +121,12 @@ What `createTrackRegion` does, and why the shape above:
   partly covered ones trimmed, then the track is validated and a remaining overlap panics. Do not delete
   "replaced" regions yourself afterwards without checking `project.boxGraph.findBox(uuid).nonEmpty()`.
   (upstream: packages/studio/core/src/project/ProjectApi.ts and
-  packages/studio/core/src/ui/timeline/RegionOverlapResolver.ts at the 0.1.4 tag)
+  packages/studio/core/src/ui/timeline/RegionOverlapResolver.ts at the 0.1.7 tag)
 - **Seed event.** A new Value region gets one event at local position 0, index 0: the preceding region's
   outgoing value, else the following region's incoming value, else the parameter's current controlled
   value; `Linear` for a floating parameter, `None` for a stepped one. No seed is written when the track's
   target does not resolve through `project.parameterFieldAdapters.opt(address)` (its adapter not yet
-  created). (upstream: packages/studio/core/src/project/ProjectApi.ts `#automationSeed` at the 0.1.4 tag)
+  created). (upstream: packages/studio/core/src/project/ProjectApi.ts `#automationSeed` at the 0.1.7 tag)
 - **Adapter collections lag the transaction.** An adapter's event collection lists events created in the
   current transaction only after it commits — including events made through the adapter's own
   `createEvent` — while the collection box's `events.pointerHub` sees them at once. Inside the creating
@@ -167,7 +167,7 @@ project.editing.append(() => {
 - `ValueEventBoxAdapter` also has `isSelected`, `collection` (`Option<ValueEventCollectionBoxAdapter>`),
   `type` (`"value-event"`), and `copyTo(params)` / `copyFrom(params)` with optional `{position, index,
   value, interpolation, events}` overrides (`events` is the target collection's field). (upstream:
-  packages/studio/adapters/src/timeline/event/ValueEventBoxAdapter.ts at the 0.1.4 tag)
+  packages/studio/adapters/src/timeline/event/ValueEventBoxAdapter.ts at the 0.1.7 tag)
 - Deleting and recreating value or tempo events in one transaction is safe (`createEvent` checks
   `isAttached()` on what it finds). A box held across an undo is stale: re-resolve it with
   `boxGraph.findBox(uuid)` (see core.md).
@@ -179,7 +179,7 @@ project.editing.append(() => {
 `Curve.normalizedAt(x, slope)` in `@opendaw/lib-std`; `slope` is the curve's height at its midpoint:
 0.75 rises fast then flattens, 0.25 starts flat then rises. A round swell is 0.75 rising and 0.25
 falling. A canvas must draw with `Curve.normalizedAt`; a quadratic Bézier visibly disagrees with what
-plays. (upstream: packages/lib/std/src/curve.ts at the 0.1.4 tag)
+plays. (upstream: packages/lib/std/src/curve.ts at the 0.1.7 tag)
 
 ## Read automation back
 
@@ -197,7 +197,7 @@ Recording is latch-only. While `engine.isRecording` reads true, ANY adapter writ
 checkbox) opens or extends that parameter's take; only Stop or a loop wrap closes it. There is no touch
 gate. `parameterFieldAdapters.setMode(address, "read" | "touch" | "latch")` / `getMode` store a value
 that the recorder never reads (default `"read"`); keep a UI's mode display in step with it yourself.
-(upstream: packages/studio/core/src/capture/RecordAutomation.ts at the 0.1.4 tag)
+(upstream: packages/studio/core/src/capture/RecordAutomation.ts at the 0.1.7 tag)
 
 What a take writes:
 - **Lane on demand.** The first write creates the Value track and region if none exists; the lane owner is
@@ -234,7 +234,7 @@ or stops (`engine.suspendAutomation(uuid)`, sent once per lane by the project's 
 Nothing is written to the box graph; modulation still applies. There is no preference to turn it off,
 no observable for it, and turning the lane off and on does not clear it. A host that wants to override a
 value without suspending writes `parameter.field` directly (no write event). (upstream:
-packages/studio/core/src/project/AutomationSuspension.ts at the 0.1.4 tag; upstream crate:
+packages/studio/core/src/project/AutomationSuspension.ts at the 0.1.7 tag; upstream crate:
 crates/engine/src/param_automation.rs)
 
 `project.parameterFieldAdapters.subscribeWrites(observer)` reports every adapter write as
@@ -272,7 +272,7 @@ const follow = AnimationFrame.add(() => {
 Gate the follow per lane while the user drags, raised on the first change and cleared on commit
 (pointer-up), or the loop fights the drag. `getPrintValue()` reads the stored field and goes stale
 during playback.
-(upstream: packages/studio/adapters/src/AutomatableParameterFieldAdapter.ts at the 0.1.4 tag)
+(upstream: packages/studio/adapters/src/AutomatableParameterFieldAdapter.ts at the 0.1.7 tag)
 
 ## Signature track
 

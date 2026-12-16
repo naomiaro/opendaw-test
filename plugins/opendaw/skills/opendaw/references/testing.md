@@ -255,7 +255,7 @@ export function driveFrames() {
 }
 ```
 
-(upstream: packages/lib/dom/src/frames.ts at the 0.1.4 tag)
+(upstream: packages/lib/dom/src/frames.ts at the 0.1.7 tag)
 
 ## Verifying audio in the browser
 

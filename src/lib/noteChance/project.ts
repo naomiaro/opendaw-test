@@ -22,7 +22,8 @@ export interface NoteChanceProject {
  * Three Nanos (kick, snare, hat) with their samples attached, one Vaporisateur (bass, a pure sine on oscillator 0 with
  * oscillator 1 muted, so the stem holds one frequency per note: a pick's pitch is read from its zero crossings and an
  * added bass note by the amplitude at its own frequency), one note region per instrument 32 passes long looping its one-pass
- * collection, bpm 100 and a loop area over the whole length. The sample buffers are registered in
+ * collection, bpm 100, no loop area (a wrap is a jump back, which rolls chance anew: the page restarts at the end
+ * instead, see `restart.ts`). The sample buffers are registered in
  * `localAudioBuffers` under fresh uuids (the page-load sweep rule); the caller waits for their loaders.
  */
 export const buildNoteChanceProject = (project: Project,
@@ -59,9 +60,7 @@ export const buildNoteChanceProject = (project: Project,
         intField(vapo, "oscillators.0.waveform").setValue(ClassicWaveform.sine)
         floatField(vapo, "oscillators.1.volume").setValue(Number.NEGATIVE_INFINITY)
         const {loopArea, durationInPulses} = timelineBox
-        loopArea.from.setValue(REGION_START_PPQN)
-        loopArea.to.setValue(REGION_START_PPQN + length)
-        loopArea.enabled.setValue(true)
+        loopArea.enabled.setValue(false)
         durationInPulses.setValue(REGION_START_PPQN + length)
         const region = (instrument: Instrument, trackBox: TrackBox) => api.createNoteRegion({
             trackBox, position: REGION_START_PPQN as ppqn, duration: length as ppqn, loopDuration: PASS_PPQN as ppqn,

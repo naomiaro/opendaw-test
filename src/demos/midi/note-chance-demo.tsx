@@ -1,8 +1,10 @@
 /**
  * Note Chance demo, "same loop, two worlds": one drums-plus-bass loop, 4 bars at 100 bpm, in a region 32 passes long
  * looping its one-pass collection. Written plays every note; Varied lets the four moves (chance, ratchets, a Play All
- * fill group, a Play One group) and the seed decide on each pass. Changes land on the next pass boundary. What the
- * grid draws is read from an offline render of the next passes, one stem per instrument, never predicted.
+ * fill group, a Play One group) and the seed decide on each pass. Nothing jumps back while playing (a jump back rolls
+ * chance anew, and the grid reads a render without one): the end of the region and a history jump restart the
+ * transport instead (`restartAt`). Changes land on the next pass boundary. What the grid draws is read from an
+ * offline render of the next passes, one stem per instrument, never predicted.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,6 +25,7 @@ import {
   PassHistory as PassHistoryLog, PassQueue, effectiveMoves, sameWorld, type PassRecord, type WorldState,
 } from "@/lib/noteChance/passQueue";
 import { RenderAhead, renderPassesFn } from "@/lib/noteChance/renderPasses";
+import { restartAt } from "@/lib/noteChance/restart";
 import { RenderErrorState, RenderWindow, settlePending, shownRead } from "@/lib/noteChance/pageHelpers";
 import type { PassRead } from "@/lib/noteChance/readPasses";
 import type { SchedulerStatus } from "@/lib/midiEffects/renderScheduler";
@@ -73,6 +76,8 @@ interface Built {
   renderAhead: RenderAhead;
 }
 
+const REGION_END_PPQN = REGION_START_PPQN + PASSES * PASS_PPQN;
+
 const passAt = (position: number): number =>
   Math.min(PASSES - 1, Math.max(0, Math.floor((position - REGION_START_PPQN) / PASS_PPQN)));
 
@@ -107,6 +112,9 @@ function NoteChanceDemo() {
   const renderStatusRef = useRef<SchedulerStatus>("idle");
   /** After a jump, frames are ignored until the transport reads the target pass */
   const jumpTargetRef = useRef<number | null>(null);
+  /** A restart is under way: its own stop is not a Stop (the page keeps reading as playing) */
+  const restartingRef = useRef(false);
+  const restartTokenRef = useRef(0);
   const playheadRef = useRef<HTMLDivElement>(null);
 
   // Boot: engine, samples, the project, the written pattern with every move off, in one transaction.
@@ -117,7 +125,10 @@ function NoteChanceDemo() {
     (async () => {
       try {
         const localAudioBuffers = new Map<string, AudioBuffer>();
-        const { project, audioContext } = await initializeOpenDAW({ localAudioBuffers, bpm: BPM, onStatusUpdate: setStatus });
+        // hidden-safe: the frame loop restarts the transport at the region's end, and a hidden tab gets no frames
+        const { project, audioContext } = await initializeOpenDAW({
+          localAudioBuffers, bpm: BPM, onStatusUpdate: setStatus, frameDriver: "hidden-safe",
+        });
         if (!mounted) return;
         setStatus("Loading drum samples…");
         const [kick, snare, hat] = await Promise.all(
@@ -150,6 +161,7 @@ function NoteChanceDemo() {
           });
         subs.push(project.engine.isPlaying.catchupAndSubscribe((owner) => {
           const playing = owner.getValue();
+          if (!playing && restartingRef.current) return;
           playingRef.current = playing;
           if (!playing) jumpTargetRef.current = null;
           if (mounted) setIsPlaying(playing);
@@ -210,6 +222,31 @@ function NoteChanceDemo() {
     }
   }, [isPlaying, built, applyWorld, syncQueue]);
 
+  /** Stopped for good (Stop pressed, or a restart that failed): what the isPlaying subscriber would have done */
+  const settleStopped = useCallback(() => {
+    playingRef.current = false;
+    jumpTargetRef.current = null;
+    setIsPlaying(false);
+  }, []);
+
+  /** Restart playback at `position`, so the engine's count of jumps back starts over (see restart.ts) */
+  const restart = useCallback((position: number) => {
+    if (!built) return;
+    const { engine } = built.project;
+    const token = ++restartTokenRef.current;
+    restartingRef.current = true;
+    restartAt(engine, position, () => token !== restartTokenRef.current)
+      .catch((error) => {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("Note chance restart failed: " + message);
+        setFrameError(message);
+        if (token === restartTokenRef.current && !engine.isPlaying.getValue()) settleStopped();
+      })
+      .finally(() => {
+        if (token === restartTokenRef.current) restartingRef.current = false;
+      });
+  }, [built, settleStopped]);
+
   const desired = (): WorldState => queueRef.current.pending ?? queueRef.current.applied;
 
   // The frame loop: the playhead and the pass boundary. React state changes only when the pass does.
@@ -227,6 +264,12 @@ function NoteChanceDemo() {
       if (playhead !== null) {
         const within = intoPass / PASS_PPQN;
         playhead.style.left = `${(Math.min(1, Math.max(0, within)) * 100).toFixed(3)}%`;
+      }
+      if (restartingRef.current) return;
+      // The end of the region: start over at pass 1 with the count of jumps back at 0
+      if (playingRef.current && position >= REGION_END_PPQN) {
+        restart(REGION_START_PPQN);
+        return;
       }
       const target = jumpTargetRef.current;
       if (target !== null) {
@@ -284,10 +327,18 @@ function NoteChanceDemo() {
       }
     });
     return () => frame.terminate();
-  }, [built, applyWorld, syncQueue]);
+  }, [built, applyWorld, syncQueue, restart]);
 
   const handlePlay = useCallback(() => built?.project.engine.play(), [built]);
-  const handleStop = useCallback(() => built?.project.engine.stop(true), [built]);
+  const handleStop = useCallback(() => {
+    if (!built) return;
+    // a restart under way would play again: cancel it; its stop was already reported and ignored
+    const wasRestarting = restartingRef.current;
+    restartTokenRef.current++;
+    restartingRef.current = false;
+    built.project.engine.stop(true);
+    if (wasRestarting && !built.project.engine.isPlaying.getValue()) settleStopped();
+  }, [built, settleStopped]);
 
   const setVaried = (varied: boolean) => requestWorld({ ...desired(), varied });
   const toggleMove = (id: MoveId) => {
@@ -320,8 +371,10 @@ function NoteChanceDemo() {
     setPass(record.pass);
     setSeedText(String(state.seed));
     syncQueue();
-    built.project.engine.setPosition(REGION_START_PPQN + record.pass * PASS_PPQN);
-  }, [built, applyWorld, syncQueue]);
+    const position = REGION_START_PPQN + record.pass * PASS_PPQN;
+    // while playing, a seek back would roll the pass anew; a restart plays it as the strip heard it
+    if (playingRef.current) restart(position); else built.project.engine.setPosition(position);
+  }, [built, applyWorld, syncQueue, restart]);
 
   const shown = pending ?? applied;
   // readsVersion: a finished render changes what readFor returns
@@ -448,10 +501,12 @@ project.editing.modify(() => {
 });`}
           </Code>
           <p>
-            A roll is keyed by the seed, the note's timeline position and the note box's uuid. A transport loop area
-            reaches the same positions every pass, so every pass would roll the same; this page loops a 4-bar
-            collection inside a region {PASSES} passes long instead, and gives every note and group box a fixed uuid so
-            a seed plays the same variation after a reload.
+            A roll is keyed by the seed, the note's timeline position, the note box's uuid and how many times the
+            transport has jumped back since Play: a loop area's wrap or a seek back rolls every note anew. This page
+            loops a 4-bar collection inside a region {PASSES} passes long, never jumps back while playing (the end of
+            the region and a history jump stop, wait until the engine has stopped, then play again, a short gap), and
+            gives every note and group box a fixed uuid, so a seed plays the same variation after a reload and a
+            history strip replays the pass it shows.
           </p>
         </section>
         <MoisesLogo />

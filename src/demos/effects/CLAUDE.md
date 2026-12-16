@@ -51,8 +51,11 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
 - Components in `fxContainers/`: `ContainerDevice` (a row per cell: chips, peak meter, gain / pan / mute / solo,
   Add effect, `+ layer` on the FX Composite only), `EffectSidePanel` (the selected device's parameters, "Map to
   macro" inside a bundler; pass a stable `onGone`, the page clears its selection on it), `BundlerMacroList`,
-  `SplitSpectrum` (spectrum, crossover lines, 2 / 3 / 4 bands). Helpers: `src/lib/fxContainers.ts`
-  (`addCompositeLayer`, `removeCompositeLayer`, `setBandCount`, `clampCrossoverUnit` with a 0.06 unit gap,
+  `SplitSpectrum` (spectrum, crossover lines, 2 / 3 / 4 bands). Layers and bands go through `project.api`
+  (`createAudioCompositeLayer`, `deleteAudioCompositeLayer`, `setFrequencySplitBandCount`; skill `references/effects.md`,
+  Containers). The Frequency Split recipe trims the factory's four bands to three with a direct `delete()` of the
+  highest cell: `deleteAudioCompositeLayer` refuses a split's cell, and the band-count call cannot see a split created in
+  the same transaction. Helpers: `src/lib/fxContainers.ts` (`clampCrossoverUnit` with `FrequencySplitBoxAdapter.CROSSOVER_GAP`,
   `insertEffectAt`), `src/lib/fxBundlerMacros.ts` (macro rows, Min/Max as offsets). The macro list prints and parses
   each end through the parameter's `stringMapping`, as the parameter prints itself (a feedback of 0.3 shows "30 %").
   Node and jsdom tests beside each; fixture `src/lib/testing/fxContainerFixture.ts`.

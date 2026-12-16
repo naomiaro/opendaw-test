@@ -1,6 +1,6 @@
 # Versions and upgrading
 
-This skill is verified against **`@opendaw/studio-sdk` 0.1.4**. `scripts/check-sdk.sh` compares the installed
+This skill is verified against **`@opendaw/studio-sdk` 0.1.7**. `scripts/check-sdk.sh` compares the installed
 version with that stamp.
 
 ## On a different SDK version
@@ -17,7 +17,28 @@ version with that stamp.
 
 ## Per release
 
-### 0.1.4 (the stamp; 0.1.2 and 0.1.3 between)
+### 0.1.7 (the stamp; 0.1.5 and 0.1.6 between)
+
+Nothing that stops compiling. One behaviour an app may rely on changed:
+- Note chance, a group's chance and Play One roll anew on every pass of a transport loop area: the note sequencer
+  counts the jumps back since Play (a wrap, a marker repeat, an earlier `setPosition` while playing) and mixes the
+  count into each roll; it starts over at 0 on a block rendered while stopped (#615). An offline render starts at 0,
+  so after a live jump back a render of the same passes no longer matches what plays. An app that reads chance ahead,
+  or replays a pass it heard, plays no jump back: stop, wait until `isPlaying` reads false, then seek and play (a stop
+  and a play in one task do not reliably reset the count; midi.md, Read and edit notes).
+
+What else moved:
+- `ProjectApi.createAudioCompositeLayer`, `moveAudioCompositeLayer`, `deleteAudioCompositeLayer` and
+  `setFrequencySplitBandCount` (#619), with `FrequencySplitBoxAdapter.MIN_BANDS` and `CROSSOVER_GAP`; replace a
+  hand-built `AudioEffectCompositeCellBox` (effects.md, Containers).
+- `engine.subscribeNotes` is deprecated (it never notified, #616): read played notes with `NoteStreamReceiver`.
+- A curved tempo segment between two equal tempos is constant; before, `VaryingTempoMap` stepped NaN bpm there.
+- `copyEffects` takes an automated effect's lane along into the target unit's tracks; before, it threw.
+- WebCLAP parameter text: `engine.wclapValueToText` / `wclapTextToValue`; `WclapPluginInfo.description`.
+- `migrateAutomation(boxGraph, target, map, copyId?)`; `TemplateStorage.saveAsTemplate` resolves to
+  `{uuid, project, meta}`; `StudioPreferences` has `"wheel-scroll-speed"`.
+
+### 0.1.4 (0.1.2 and 0.1.3 between)
 
 Nothing an app on 0.1.1 must change. What moved:
 - A NeuralAmp device processes an offline render from its first sample: the render waits for the NAM module load

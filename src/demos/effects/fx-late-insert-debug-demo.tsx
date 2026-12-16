@@ -28,7 +28,7 @@ import { sourceUuid } from "@/lib/audit/exportRegressionProject";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
 import { boolField, floatField } from "@/lib/deviceFields";
 import { classifyLateInsert } from "@/lib/audit/lateInsertVerdict";
-import { addCompositeLayer, insertEffectAt } from "@/lib/fxContainers";
+import { insertEffectAt } from "@/lib/fxContainers";
 import "@radix-ui/themes/styles.css";
 import { Button, Container, Flex, Heading, Text, Theme } from "@radix-ui/themes";
 
@@ -104,7 +104,7 @@ const App: React.FC = () => {
       const composite = asInstanceOf(
         project.editing.modify(() => {
           const box = insertEffectAt(project, field, EffectFactories.AudioNamed.AudioEffectComposite);
-          addCompositeLayer(asInstanceOf(box, AudioEffectCompositeBox));
+          project.api.createAudioCompositeLayer(asInstanceOf(box, AudioEffectCompositeBox));
           return box;
         }).unwrap("no composite"), AudioEffectCompositeBox);
       if (analyserRef.current === null) throw new Error("the engine tap never fired");
@@ -161,7 +161,7 @@ const App: React.FC = () => {
     const phase1 = await measure();
 
     setAuditState("running:phase2");
-    const cell2 = project.editing.modify(() => addCompositeLayer(composite)).unwrap("no layer");
+    const cell2 = project.editing.modify(() => project.api.createAudioCompositeLayer(composite)).unwrap("no layer");
     const cell2Adapter = project.boxAdapters.adapterFor(cell2, AudioEffectCompositeCellBoxAdapter);
     project.editing.modify(() => {
       const t = insertEffectAt(project, chainOf(cell2Adapter), EffectFactories.AudioNamed.StereoTool);

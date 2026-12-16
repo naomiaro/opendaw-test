@@ -13,6 +13,8 @@ import {
 import { DEVICE_BOX_TYPES, type DeviceId } from "@/lib/midiEffects/devices";
 import { AudioUnitType, IconSymbol } from "@opendaw/studio-enums";
 import type { Project } from "@opendaw/studio-core";
+// by path: the package index reaches for AudioWorkletNode, which Node does not have
+import { ProjectApi } from "../../../node_modules/@opendaw/studio-core/dist/project/ProjectApi.js";
 
 export type Graph = BoxGraph<BoxIO.TypeMap>;
 
@@ -179,8 +181,11 @@ export interface AudioEffectHostFixture {
   readonly unit: AudioUnitBox;
   readonly boxAdapters: BoxAdapters;
   readonly editing: BoxEditing;
-  /** What `EffectFactories.X.create` and the container helpers take in place of a whole Project */
-  readonly project: Pick<Project, "boxGraph" | "boxAdapters" | "editing" | "parameterFieldAdapters" | "rootBoxAdapter">;
+  /**
+   * What `EffectFactories.X.create` and the container helpers take in place of a whole Project. `api` is the real
+   * `ProjectApi` over this stand-in: its container calls read only `boxGraph` and `boxAdapters`.
+   */
+  readonly project: Pick<Project, "api" | "boxGraph" | "boxAdapters" | "editing" | "parameterFieldAdapters" | "rootBoxAdapter">;
 }
 
 /**
@@ -202,6 +207,7 @@ export function audioEffectHostFixture(): AudioEffectHostFixture {
   // (a stand-in with just that: the real RootBoxAdapter adapts every audio unit, and those need a capture)
   const rootBoxAdapter = { groove: { box: globalShuffleOf(skeleton) } };
   const project = { boxGraph, boxAdapters: context.boxAdapters, editing, parameterFieldAdapters, rootBoxAdapter } as unknown as
-    AudioEffectHostFixture["project"];
+    { -readonly [K in keyof AudioEffectHostFixture["project"]]: AudioEffectHostFixture["project"][K] };
+  project.api = new ProjectApi(project as unknown as Project);
   return { boxGraph, unit, boxAdapters: context.boxAdapters, editing, project };
 }

@@ -28,7 +28,7 @@ import {
 import { EffectFactories, type EffectBox, type EffectFactory, type Project } from "@opendaw/studio-core";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
 import { boolField, floatField, intField } from "@/lib/deviceFields";
-import { addCompositeLayer, insertEffectAt, setBandCount } from "@/lib/fxContainers";
+import { insertEffectAt } from "@/lib/fxContainers";
 import { effectiveUnit } from "@/lib/fxBundlerMacros";
 import { bestLag } from "./lagEstimate";
 import { removeMasterMaximizer } from "./midiEffectChain";
@@ -419,7 +419,7 @@ const parametersOf = (project: Project, device: Box) => project.boxAdapters.adap
 function frequencySplit(project: Project, unit: AudioUnitBox, bands: int): FrequencySplitBoxAdapter {
   const box = asInstanceOf(insert(project, unitChain(project, unit), FrequencySplit), FrequencySplitBox);
   const adapter = project.boxAdapters.adapterFor(box, FrequencySplitBoxAdapter);
-  project.editing.modify(() => setBandCount(adapter, bands));
+  project.editing.modify(() => project.api.setFrequencySplitBandCount(box, bands));
   return adapter;
 }
 
@@ -483,7 +483,7 @@ const switchRender = (macro: number): FxRender => ({
 /** An FX Composite with `layers` empty layers */
 function fxComposite(project: Project, unit: AudioUnitBox, layers: int): { box: AudioEffectCompositeBox; cells: ReadonlyArray<AudioEffectCompositeCellBoxAdapter> } {
   const box = asInstanceOf(insert(project, unitChain(project, unit), AudioEffectComposite), AudioEffectCompositeBox);
-  project.editing.modify(() => { for (let layer = 0; layer < layers; layer++) addCompositeLayer(box); });
+  project.editing.modify(() => { for (let layer = 0; layer < layers; layer++) project.api.createAudioCompositeLayer(box); });
   return { box, cells: cellsOf(project, box) };
 }
 

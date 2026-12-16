@@ -105,3 +105,69 @@ export function clickSample(rate: number, seconds: number = CLICK_SECONDS, hz: n
   for (let i = 0; i < out.length; i++) out[i] = Math.sin((2 * Math.PI * hz * i) / rate);
   return out;
 }
+
+// ---- live rows: the engine output recorded from a Play, read back against offline references ----
+
+/**
+ * An onset: the first sample over `SOUNDED_PEAK` at least `LIVE_GAP_SECONDS` after the last one over it. Longer than a
+ * click's own dips under the level (a 1 kHz sine's, well under a millisecond), shorter than the quiet between a cut
+ * pass's last click and the restarted pass's first, which can be 8 ms (measured: a 50 ms gap merged the two).
+ */
+export const LIVE_GAP_SECONDS = 0.005;
+
+/** Onset times in seconds from the recording's first sample. A click is a 40 ms sine; a slot is 150 ms. */
+export function liveOnsets(samples: Float32Array, rate: number): number[] {
+  const gap = Math.round(LIVE_GAP_SECONDS * rate);
+  const out: number[] = [];
+  let lastLoud = -Infinity;
+  for (let i = 0; i < samples.length; i++) {
+    if (Math.abs(samples[i]) < SOUNDED_PEAK) continue;
+    if (i - lastLoud > gap) out.push(i / rate);
+    lastLoud = i;
+  }
+  return out;
+}
+
+export interface LiveMatch {
+  /** the seconds slot 0 of the read pass sits at in the recording */
+  slotZeroSeconds: number;
+  /** the pass read off the onsets on that grid */
+  slots: boolean[];
+  /** onsets inside the pass that sit off the grid by more than `LIVE_GRID_TOLERANCE_SECONDS` */
+  offGrid: number;
+}
+
+export const LIVE_GRID_TOLERANCE_SECONDS = 0.005;
+
+/**
+ * Reads one pass off live onsets: slot 0 is the first onset at or after `fromSeconds` moved back by whole slots so that
+ * it falls in [fromSeconds, fromSeconds + one slot) — the caller passes a `fromSeconds` that lies before the pass's
+ * first slot by less than a slot, and the pass's slot positions are then fixed by that one onset. Onsets before
+ * `notBefore` are left out: after a jump or a restart they are the cut pass's, which can sound within half a slot of
+ * the new pass's slot 0.
+ */
+export function livePassAt(onsets: readonly number[], fromSeconds: number, notBefore: number = -Infinity): LiveMatch | null {
+  const slot = PPQN.pulsesToSeconds(SLOT_PPQN, ROLLS_BPM);
+  onsets = onsets.filter((t) => t >= notBefore);
+  const first = onsets.find((t) => t >= fromSeconds);
+  if (first === undefined) return null;
+  const slotZeroSeconds = first - Math.floor((first - fromSeconds) / slot) * slot;
+  const end = slotZeroSeconds + SLOTS * slot;
+  const slots = new Array<boolean>(SLOTS).fill(false);
+  let offGrid = 0;
+  for (const t of onsets) {
+    if (t < slotZeroSeconds - slot / 2 || t >= end - slot / 2) continue;
+    const index = Math.round((t - slotZeroSeconds) / slot);
+    if (Math.abs(t - (slotZeroSeconds + index * slot)) > LIVE_GRID_TOLERANCE_SECONDS || index < 0 || index >= SLOTS) offGrid++;
+    else slots[index] = true;
+  }
+  return { slotZeroSeconds, slots, offGrid };
+}
+
+/** Which reference a live pass equals: the name of the first equal one, "neither", or "both" when the references agree. */
+export function liveVerdict(live: readonly boolean[], references: Readonly<Record<string, readonly boolean[]>>): string {
+  const names = Object.keys(references);
+  const equal = names.filter((name) => samePasses(live, references[name]));
+  if (names.length > 1 && names.every((name) => samePasses(references[names[0]], references[name]))) return "inconclusive:references-agree";
+  return equal.length === 1 ? equal[0] : equal.length === 0 ? "neither" : "inconclusive:" + equal.join("+");
+}

@@ -237,6 +237,29 @@ cell. Calibration: round trip 86.80 ms (spread 0.00), input part 63.80 ms at out
   this run, or did not change the delay; the multi-mic recording sweep is the one that watches nodes.
 - The jitter the 0.0.176 cells carried (7–10 ms, all the MIDI recorder's) is gone: max deviation 0.01 ms.
 
+## SDK 0.1.7 (2026-12-16), on the 44.1 kHz device
+
+`combined-summary-1797446552711.json`: `?scenario=all&bpm=120&frameDriver=hidden-safe`, a real click in the user's Chrome
+(claude-in-chrome), Chrome 158, the MacBook Pro built-in microphone (48 kHz) and speakers (**44.1 kHz**, the default output), the IAC
+Driver Bus 1, a 44 100 Hz context, 3 repeats per cell. Calibration: round trip **77.69 ms**, spread 0.00, input part 54.69 ms at
+output latency 23.0 ms. Neither recorder's timing changed in the range (read from the tag diff). A first run without the frame
+driver (`1797446303817`) lost 17 of 18 repeats to the page going hidden midway (the harness's own "not an SDK finding"), so the
+run above carries `&frameDriver=hidden-safe`; the tab read `visible` at every check.
+
+| scenario | state | parts apart (per repeat) | MIDI median | audio median | max dev | clicks found / missing / extra |
+|---|---|---|---|---|---|---|
+| nominal-start | default | −54.69 ×3 | 0.00 | 54.69 | 0.02 | 144 / 0 / 0 |
+| nominal-start | calibrated | 0.00 ×3 | 0.00 | 0.00 | 0.01 | 144 / 0 / 0 |
+| countin-start | default | −54.69 ×3 | 0.00 | 54.69 | 0.01 | 144 / 0 / 0 |
+| countin-start | calibrated | 0.00 ×3 | 0.00 | 0.00 | 0.02 | 144 / 0 / 0 |
+| janked-mid | default | −54.69 ×3 | 0.00 | 54.69 | 0.01 | 144 / 0 / 0 |
+| janked-mid | calibrated | 0.00 ×3 | 0.00 | 0.00 | 0.02 | 144 / 0 / 0 |
+
+**Reading:** as 0.1.4: calibrated `together` in every scenario, default `matches-known-defect` (the sound late by the input part
+the SDK was not told). The round trip (77.69 ms) is longer than 0.1.4's 64.77 ms on the 48 kHz device; the speakers ran at
+44.1 kHz into a 44 100 Hz context and the microphone at 48 kHz (a resampled capture, a candidate). Not
+attributed: each cell's band follows its own run's round trip, so the verdicts do not move with it.
+
 ## SDK 0.1.4 (2026-12-14), on the 48 kHz device
 
 `combined-summary-1797278400425.json`: `?scenario=all&bpm=120`, a real click in the user's Chrome (claude-in-chrome), Chrome 158,
