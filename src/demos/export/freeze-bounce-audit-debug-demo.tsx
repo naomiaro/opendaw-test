@@ -6,6 +6,9 @@
 // pad into a Reverb, one four-bar region each, 112 bpm, the master Maximizer removed). A real click on Run reads each
 // claim of the SDK's source (AudioBounce.ts, AudioUnitFreeze.ts) against what the project and the renders show. Rows
 // run in this order, each settled before the next:
+//   level                     the project rendered offline from 0 over the region and two bars of tail peaks between
+//                             LEVEL_MIN_DB and LEVEL_MAX_DB (−20 and −1 dBFS): every other row compares one render with
+//                             another, so a near-silent project would pass them all
 //   range-preroll             AudioBounce.renderRange on Synth A, a range half a bar into the reverb tail with a pre-roll
 //                             back to 0: its first 4096 frames equal the same frames of a render from 0
 //   range-no-preroll-control  the same range with preRoll 0: its head must differ (the effect starts cold)
@@ -53,7 +56,7 @@ import { SDK_NOTICES_ID } from "@/lib/runtimeNotifier";
 import { buildFreezeBounceProject, type TwinUnits } from "@/lib/freezeBounce/project";
 import { BAR_PPQN, BPM, CHANGED_BPM, PAD_NOTES, REGION_PPQN } from "@/lib/freezeBounce/pattern";
 import {
-  judgeBounceEdit, judgeLanes, judgeRestored, judgeSameFrames, judgeWarmStart, type AuditRowId, type AuditVerdict,
+  judgeBounceEdit, judgeLanes, judgeLevel, judgeRestored, LEVEL_MAX_DB, LEVEL_MIN_DB, judgeSameFrames, judgeWarmStart, type AuditRowId, type AuditVerdict,
   type GraphSnapshot, type Judgement,
 } from "@/lib/audit/freezeBounce";
 import "@radix-ui/themes/styles.css";
@@ -80,6 +83,7 @@ const SPAN_END = (REGION_PPQN + 2 * BAR_PPQN) as ppqn;
 const BOUNCE_OPTIONS: AudioBounce.Options = { ...AudioBounce.DefaultOptions, tail: true };
 
 const ROWS: readonly { id: AuditRowId; label: string }[] = [
+  { id: "level", label: `the live project, rendered offline, peaks between ${LEVEL_MIN_DB} and ${LEVEL_MAX_DB} dBFS` },
   { id: "bounce-edit", label: "bounce: one Tape unit at the source's index + 1, one region at the job start, source muted, nothing else touched" },
   { id: "bounce-undo-redo", label: "one undo restores the project exactly; redo restores the bounce" },
   { id: "bounce-lanes", label: "overlapping jobs land on the lanes assignLanes gives; merge makes one region" },
@@ -234,6 +238,15 @@ const App: React.FC = () => {
     const synthB = unitAdapter(project, units.bounce);
     const uuidA = UUID.toString(synthA.uuid);
     const uuidB = UUID.toString(synthB.uuid);
+
+    // ---- the project's own level, before anything else touches it ----
+    await row("level", async () => {
+      footing();
+      const seconds = project.tempoMap.ppqnToSeconds(SPAN_END);
+      const { channels } = await withDeadline(renderOfflineSlice(project, 0, seconds, RATE), RENDER_DEADLINE_MS, "the level render");
+      const judgement = judgeLevel(channels);
+      return { ...judgement, detail: `0–${seconds.toFixed(3)} s (the region and two bars of tail); ${judgement.detail}` };
+    });
 
     // ---- range rows, on the project before any bounce ----
     const atFrame = frameCount(project, 0 as ppqn, RANGE_START);

@@ -31,7 +31,9 @@ import {
   conversionLabel, cpuLine, cpuWindowFigure, describeSides, pageBusy, snapshotSides, type ChangeId, type SideSnapshot,
 } from "@/lib/freezeBounce/readers";
 import { barsBeats, readLanes, timelineEnd, type LaneRow } from "@/lib/freezeBounce/lanes";
-import { comparePasses, differencePeakDbAfter, readChannels, soundChangeLine, trimAfterAnchor, type PassComparison } from "@/lib/freezeBounce/soundCheck";
+import {
+  comparePasses, differencePeakDbAfter, guardLevel, passPeakDb, readChannels, soundChangeLine, trimAfterAnchor, type PassComparison,
+} from "@/lib/freezeBounce/soundCheck";
 import { StereoTap } from "@/lib/freezeBounce/stereoTap";
 import type { LaidOutRecording } from "@/lib/audit/nodeTap";
 import { COMMAND_STRIP_STYLES, CommandStrip } from "./CommandStrip";
@@ -530,10 +532,11 @@ function FreezeBounceDemo() {
             trimAfterAnchor(candidate[ch], tailFrames), c.offsetFrames, Math.min(...differences), rate);
           return peak === null ? [] : [peak];
         });
+        const referencePeakDb = passPeakDb(reference);
         return {
-          id, label, channels, regionChannels, regionEndMs: regionSeconds * 1000,
-          reading: control === null ? "control" : readChannels(channels, control.channels),
-          regionReading: control === null ? "control" : readChannels(regionChannels, control.regionChannels),
+          id, label, channels, regionChannels, regionEndMs: regionSeconds * 1000, referencePeakDb,
+          reading: guardLevel(control === null ? "control" : readChannels(channels, control.channels), referencePeakDb),
+          regionReading: guardLevel(control === null ? "control" : readChannels(regionChannels, control.regionChannels), referencePeakDb),
           differencePeakDb: peaks.length === 0 ? null : Math.max(...peaks),
         };
       };
@@ -543,7 +546,7 @@ function FreezeBounceDemo() {
         row("frozen", "Live vs frozen (Synth A frozen)", live2, frozen, control),
         row("bounced", "Frozen vs frozen + bounced (Synth B bounced)", frozen, bounced, control),
       ];
-      for (const r of rows) console.info(`[freeze-bounce] check ${r.id} @${rate}: region ${JSON.stringify(r.regionChannels)} -> ${r.regionReading}; tail ${JSON.stringify(r.channels)} -> ${r.reading}; difference peak after ${String(r.differencePeakDb)}`);
+      for (const r of rows) console.info(`[freeze-bounce] check ${r.id} @${rate}: region ${JSON.stringify(r.regionChannels)} -> ${r.regionReading}; tail ${JSON.stringify(r.channels)} -> ${r.reading}; difference peak after ${String(r.differencePeakDb)}; reference peak ${r.referencePeakDb.toFixed(1)} dBFS`);
       setCheckRows(rows);
       setCheckState("done");
     } catch (reason) {

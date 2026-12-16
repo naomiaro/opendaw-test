@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { LaidOutRecording } from "@/lib/audit/nodeTap";
-import { anchorFrame, comparePasses, readChannels, readComparison, differencePeakDbAfter, soundChangeLine, trimAfterAnchor, type PassComparison } from "./soundCheck";
+import { anchorFrame, comparePasses, guardLevel, passPeakDb, QUIET_REFERENCE_DB, TOO_QUIET, readChannels, readComparison, differencePeakDbAfter, soundChangeLine, trimAfterAnchor, type PassComparison } from "./soundCheck";
 
 const RATE = 48000;
 
@@ -235,5 +235,37 @@ describe("soundChangeLine", () => {
   it("reads not measured with the reason", () => {
     expect(soundChangeLine([measured(-200, null), { kind: "not-measured", reason: "silent pass" }]))
       .toBe("not measured: silent pass");
+  });
+});
+
+describe("passPeakDb", () => {
+  it("reads the loudest sample over every channel, skipping undelivered samples", () => {
+    const left = new Float32Array([0.1, -0.25, Number.NaN]);
+    const right = new Float32Array([0.05, 0.5, 0]);
+    expect(passPeakDb([pass(left), pass(right)])).toBeCloseTo(20 * Math.log10(0.5), 6);
+  });
+
+  it("reads silence as the floor", () => {
+    expect(passPeakDb([pass(new Float32Array(16))])).toBe(-200);
+  });
+});
+
+describe("guardLevel", () => {
+  it("keeps the reading at and above the floor", () => {
+    expect(guardLevel("same as live", QUIET_REFERENCE_DB)).toBe("same as live");
+    expect(guardLevel("differs", -6)).toBe("differs");
+  });
+
+  it("reads too quiet to judge just under the floor", () => {
+    expect(guardLevel("same as live", QUIET_REFERENCE_DB - 0.1)).toBe(TOO_QUIET);
+    expect(guardLevel("control", -52)).toBe(TOO_QUIET);
+  });
+
+  it("refuses a quiet pair the comparison itself reads as same as live", () => {
+    // the pad 50 dB down on both sides: identical, so the comparison agrees, but the level says nothing can be judged
+    const quiet = pad(8192).map((v) => v * 0.003);
+    const reading = readChannels([comparePasses(pass(quiet), pass(quiet), RATE)], [comparePasses(pass(quiet), pass(quiet), RATE)]);
+    expect(reading).toBe("same as live");
+    expect(guardLevel(reading, passPeakDb([pass(quiet)]))).toBe(TOO_QUIET);
   });
 });

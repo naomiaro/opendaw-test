@@ -15,6 +15,30 @@ const RESIDUAL_FLOOR_DB = -200;
 
 const toDb = (ratio: number): number => (ratio <= 0 ? RESIDUAL_FLOOR_DB : Math.max(RESIDUAL_FLOOR_DB, 20 * Math.log10(ratio)));
 
+/** A reference pass whose peak is under this is too quiet for a residual to mean anything (dBFS). */
+export const QUIET_REFERENCE_DB = -30;
+export const TOO_QUIET = "too quiet to judge";
+
+/** The peak of a recorded pass over all its channels, in dBFS (undelivered NaN samples skipped; silence reads -200). */
+export function passPeakDb(channels: readonly LaidOutRecording[]): number {
+  let peak = 0;
+  for (const channel of channels) {
+    for (let i = 0; i < channel.samples.length; i++) {
+      const value = Math.abs(channel.samples[i]);
+      if (value > peak) peak = value;
+    }
+  }
+  return toDb(peak);
+}
+
+/**
+ * A reading stands only when the reference pass it was judged against is loud enough: under `QUIET_REFERENCE_DB` it
+ * reads "too quiet to judge", since two quiet passes agree to within any margin whatever either one contains.
+ */
+export function guardLevel<R extends string>(reading: R, referencePeakDb: number): R | typeof TOO_QUIET {
+  return referencePeakDb < QUIET_REFERENCE_DB ? TOO_QUIET : reading;
+}
+
 export function anchorFrame(samples: Float32Array, floorDb = -60): number | null {
   const floor = Math.pow(10, floorDb / 20);
   for (let i = 0; i < samples.length; i++) if (Math.abs(samples[i]) > floor) return i;

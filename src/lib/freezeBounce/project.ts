@@ -23,14 +23,16 @@ export interface TwinUnits {
 export type Side = "freeze" | "bounce"
 const SIDES: readonly Side[] = ["freeze", "bounce"]
 const NAMES: Readonly<Record<Side, string>> = {freeze: FREEZE_LABEL, bounce: BOUNCE_LABEL}
+/** Each unit's fader: the two pads sum to about −20 dBFS RMS and −6 dBFS peak with the master Maximizer removed. */
+export const UNIT_VOLUME_DB = -14
 
 
 /**
- * Two identical units: a Vaporisateur pad (two detuned oscillators, five unison voices each, a four-pole filter, a long
+ * Two identical units: a Vaporisateur pad (two detuned oscillators, five unison voices each, a second-order lowpass at resonance 0.707, a long
  * release, so a chord of four notes keeps well over twenty voices sounding) into a Reverb, one note region of
  * `PAD_BARS` bars from bar 1 holding the chord pattern. The LFO's three depths are 0, so the synth is deterministic.
  * Note and collection boxes take fixed uuids. The master Maximizer is removed so levels read true. The loop area is off,
- * the faders sit at 0 dB and the pan at centre.
+ * the faders sit at `UNIT_VOLUME_DB` and the pan at centre.
  */
 export const buildFreezeBounceProject = (project: Project): TwinUnits => {
     const {editing, api, timelineBox} = project
@@ -62,7 +64,10 @@ export const buildFreezeBounceProject = (project: Project): TwinUnits => {
             intField(instrumentBox, "unisonCount").setValue(5)
             floatField(instrumentBox, "unisonDetune").setValue(30)
             floatField(instrumentBox, "unisonStereo").setValue(1)
-            intField(instrumentBox, "filterOrder").setValue(4)
+            // The engine divides Q by order^1.25 (crates/dsp/src/biquad.rs, ModulatedBiquad::process): the default
+            // resonance 0.1 at order 4 runs each section at Q 0.018 and the pad about 40 dB down.
+            intField(instrumentBox, "filterOrder").setValue(2)
+            floatField(instrumentBox, "resonance").setValue(0.707)
             floatField(instrumentBox, "cutoff").setValue(2400)
             floatField(instrumentBox, "attack").setValue(0.4)
             floatField(instrumentBox, "decay").setValue(0.5)
@@ -71,7 +76,7 @@ export const buildFreezeBounceProject = (project: Project): TwinUnits => {
             for (const target of ["targetTune", "targetCutoff", "targetVolume"]) {
                 floatField(instrumentBox, `lfo.${target}`).setValue(0)
             }
-            audioUnitBox.volume.setValue(0)
+            audioUnitBox.volume.setValue(UNIT_VOLUME_DB)
             audioUnitBox.panning.setValue(0)
             api.insertEffect(effectFields[side], EffectFactories.AudioNamed.Reverb)
             return [side, createRegion(project, side, trackBox)]

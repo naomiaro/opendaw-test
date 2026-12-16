@@ -1,16 +1,20 @@
 import { Badge, Button, Flex, Table, Text } from "@radix-ui/themes";
-import type { PassComparison, Reading } from "@/lib/freezeBounce/soundCheck";
+import { QUIET_REFERENCE_DB, TOO_QUIET, type PassComparison, type Reading } from "@/lib/freezeBounce/soundCheck";
+
+type RowReading = Reading | "control" | typeof TOO_QUIET;
 
 export interface SoundCheckRow {
   readonly id: "control" | "frozen" | "bounced";
   readonly label: string;
   /** One comparison per channel, left then right */
   readonly channels: readonly PassComparison[];
-  /** "control" for the live-versus-live row, else the reading against it */
-  readonly reading: Reading | "control";
+  /** "control" for the live-versus-live row, else the reading against it; "too quiet to judge" under the level floor */
+  readonly reading: RowReading;
   /** The same comparison over the region alone, without its tail */
   readonly regionChannels: readonly PassComparison[];
-  readonly regionReading: Reading | "control";
+  readonly regionReading: RowReading;
+  /** The reference pass's peak over both channels (dBFS) */
+  readonly referencePeakDb: number;
   /** Where the region ends, in ms after the first sound */
   readonly regionEndMs: number;
   /** The peak of the difference from the first difference on (dBFS), null without a difference */
@@ -34,7 +38,7 @@ const whereItDiffers = (row: SoundCheckRow): string | null => {
   return `first differs ${(first / 1000).toFixed(2)} s after the first sound, ${place}${level}`;
 };
 
-const badge = (reading: Reading | "control") => (
+const badge = (reading: RowReading) => (
   <Badge color={reading === "control" ? "gray" : reading === "same as live" ? "green" : reading === "differs" ? "amber" : "red"}>
     {reading === "control" ? "the floor" : reading}
   </Badge>
@@ -62,13 +66,15 @@ export function SoundCheckTable({ busy, ready, onRun, rows, state }: SoundCheckP
         bouncing Synth B. Each pass changed one track, so the difference between two passes belongs to that step. Each
         pass is anchored on its first sound; the offset is what is left after that, the residual is the difference
         against the reference pass in dB of its level, over the four bars alone and again with two seconds of the
-        reverb's tail. A residual reads as live only within 6 dB of the control's.
+        reverb's tail. A residual reads as live only within 6 dB of the control's. A comparison whose reference pass
+        peaks under {QUIET_REFERENCE_DB} dBFS reads "{TOO_QUIET}": two quiet passes agree whatever they hold.
       </p>
       <div id="fb-check-state" data-check-state={state} />
       <Table.Root size="1" variant="surface">
         <Table.Header>
           <Table.Row>
             <Table.ColumnHeaderCell>Comparison</Table.ColumnHeaderCell>
+            <Table.ColumnHeaderCell>Reference peak (dBFS)</Table.ColumnHeaderCell>
             <Table.ColumnHeaderCell>Offset (frames, L / R)</Table.ColumnHeaderCell>
             <Table.ColumnHeaderCell>Residual, region (dB, L / R)</Table.ColumnHeaderCell>
             <Table.ColumnHeaderCell>Residual, region + 2 s tail</Table.ColumnHeaderCell>
@@ -78,7 +84,7 @@ export function SoundCheckTable({ busy, ready, onRun, rows, state }: SoundCheckP
         <Table.Body>
           {rows.length === 0 && (
             <Table.Row>
-              <Table.Cell colSpan={5}><Text size="1" color="gray">Not run yet.</Text></Table.Cell>
+              <Table.Cell colSpan={6}><Text size="1" color="gray">Not run yet.</Text></Table.Cell>
             </Table.Row>
           )}
           {rows.map((row) => {
@@ -87,6 +93,7 @@ export function SoundCheckTable({ busy, ready, onRun, rows, state }: SoundCheckP
             return (
               <Table.Row key={row.id} data-check-row={row.id} data-reading={row.reading} data-region-reading={row.regionReading}>
                 <Table.Cell><Text size="2" weight="bold">{row.label}</Text></Table.Cell>
+                <Table.Cell><Text size="2" className="fb-num" data-reference-peak={row.referencePeakDb.toFixed(1)}>{fixed(row.referencePeakDb, 1)}</Text></Table.Cell>
                 <Table.Cell><Text size="2" className="fb-num">{perChannel(row.channels, (c) => String(c.offsetFrames))}</Text></Table.Cell>
                 <Table.Cell><Text size="2" className="fb-num">{perChannel(row.regionChannels, (c) => fixed(c.residualDb, 1))}</Text></Table.Cell>
                 <Table.Cell><Text size="2" className="fb-num">{perChannel(row.channels, (c) => fixed(c.residualDb, 1))}</Text></Table.Cell>

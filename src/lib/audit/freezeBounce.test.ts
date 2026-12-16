@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  judgeBounceEdit, judgeLanes, judgeRestored, judgeSameFrames, judgeWarmStart, TAPE_INSTRUMENT, WARM_FRAMES, type GraphSnapshot,
+  judgeBounceEdit, judgeLanes, judgeLevel, judgeRestored, LEVEL_MAX_DB, LEVEL_MIN_DB, judgeSameFrames, judgeWarmStart, TAPE_INSTRUMENT, WARM_FRAMES, type GraphSnapshot,
 } from "./freezeBounce";
 
 import { BOUNCE_LABEL, FREEZE_LABEL, bounceTapeLabel } from "../freezeBounce/labels";
@@ -216,5 +216,36 @@ describe("judgeLanes", () => {
     const judgement = judgeLanes([0, 0], [0, 0]);
     expect(judgement.verdict).toBe("error");
     expect(judgement.detail).toContain("no overlap");
+  });
+});
+
+describe("judgeLevel", () => {
+  const at = (db: number): Float32Array[] => {
+    const peak = Math.pow(10, db / 20);
+    return [new Float32Array([0, peak / 2, -peak, 0]), new Float32Array([0, peak / 4, 0, 0])];
+  };
+
+  it("passes a peak inside the span, its ends included", () => {
+    expect(judgeLevel(at(-6)).verdict).toBe("as-source");
+    expect(judgeLevel(at(LEVEL_MIN_DB + 0.01)).verdict).toBe("as-source");
+    expect(judgeLevel(at(LEVEL_MAX_DB - 0.01)).verdict).toBe("as-source");
+  });
+
+  it("reads a peak under the floor as too quiet", () => {
+    const judgement = judgeLevel(at(LEVEL_MIN_DB - 0.1));
+    expect(judgement.verdict).toBe("differs");
+    expect(judgement.detail).toMatch(/^too quiet/);
+    expect(judgeLevel(at(-45)).verdict).toBe("differs");
+  });
+
+  it("reads a peak over the ceiling as too loud", () => {
+    const judgement = judgeLevel(at(LEVEL_MAX_DB + 0.1));
+    expect(judgement.verdict).toBe("differs");
+    expect(judgement.detail).toMatch(/^too loud/);
+  });
+
+  it("reads silence as too quiet and an empty render as an error", () => {
+    expect(judgeLevel([new Float32Array(8)]).verdict).toBe("differs");
+    expect(judgeLevel([]).verdict).toBe("error");
   });
 });

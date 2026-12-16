@@ -6,7 +6,7 @@ export type AuditRowId =
   | "bounce-edit" | "bounce-undo-redo" | "bounce-lanes" | "bounced-plays-as-rendered"
   | "range-preroll" | "range-no-preroll-control" | "range-two-units"
   | "freeze-flag" | "freeze-bpm-unfreezes" | "freeze-tempo-automation-unfreezes" | "freeze-delete-drops"
-  | "freeze-refuses-sink";
+  | "freeze-refuses-sink" | "level";
 
 export type AuditVerdict = "as-source" | "differs" | "error";
 
@@ -25,6 +25,10 @@ export interface GraphSnapshot {
 export const FRAME_TOLERANCE = 1e-6;
 /** The frames of a range's head that a warm start must match: one AudioBounce chunk is 48000 (the control row measured a cold head silent where the warm one is audible within this span). */
 export const WARM_FRAMES = 4096;
+
+/** The live project's offline render must peak inside this span (dBFS): a quiet mix makes every comparison pass. */
+export const LEVEL_MIN_DB = -20;
+export const LEVEL_MAX_DB = -1;
 
 /** The input box a bounce's unit carries (`AudioBounce.applyEdit` creates a Tape). */
 export const TAPE_INSTRUMENT = "TapeDeviceBox";
@@ -163,4 +167,19 @@ export function judgeLanes(actual: readonly number[], expected: readonly number[
     if (actual[i] !== expected[i]) return differs(`region ${i + 1} on lane ${actual[i]}, assignLanes gives ${expected[i]}`);
   }
   return asSource(`lanes ${actual.join(", ")} as assignLanes gives`);
+}
+
+/**
+ * The project's own level: the peak of its offline render over every channel lies within `LEVEL_MIN_DB` and
+ * `LEVEL_MAX_DB`. Every other row compares one render with another, so without this one a near-silent project passes
+ * them all. An empty render reads `error`.
+ */
+export function judgeLevel(channels: readonly Float32Array[]): Judgement {
+  if (channels.length === 0 || channels.every((c) => c.length === 0)) return { verdict: "error", detail: "the render holds no frames" };
+  const peak = peakOf(channels);
+  const peakDb = peak === 0 ? -Infinity : 20 * Math.log10(peak);
+  const figures = `peak ${db(peak)} dBFS over ${channels.length} channel(s), expected ${LEVEL_MIN_DB} to ${LEVEL_MAX_DB} dBFS`;
+  if (peakDb < LEVEL_MIN_DB) return differs(`too quiet: ${figures}`);
+  if (peakDb > LEVEL_MAX_DB) return differs(`too loud: ${figures}`);
+  return asSource(figures);
 }
