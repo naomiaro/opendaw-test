@@ -1,5 +1,5 @@
-Not posted. Target: https://github.com/andremichelle/openDAW/issues. Title: **Delay: the first echo is 0.35 dB under
-Wet; the manual places the 0.96 gain in the feedback loop only**
+**Posted 2026-12-16:** https://github.com/andremichelle/openDAW/issues/622 — the body below as posted.
+**Title:** Delay: the first echo is 0.35 dB under Wet; the manual places the 0.96 gain in the feedback loop only
 
 ---
 
@@ -20,7 +20,7 @@ impulse at −20 dBFS, sync Off, 100 ms, feedback 0, cross 0, filter 0, LFO dept
 
 The repeat ratio is what the manual says. Only the first echo's level is off: it sits 0.355 dB under Wet.
 
-Page (live once merged): https://opendaw-test.pages.dev/audio-effect-semantics-audit-debug-demo?row=delay-wet-minus-6
+Page: https://opendaw-test.pages.dev/audio-effect-semantics-audit-debug-demo?row=delay-wet-minus-6
 (and `?device=delay` for every Delay row). Note:
 https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-16-audio-effect-semantics/note.md
 

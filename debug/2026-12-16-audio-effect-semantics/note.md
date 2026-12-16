@@ -4,8 +4,9 @@
 manual's Threshold and Attack ranges (the manual is older than the schema), Fold's oversampling choices (the
 schema's description is wrong, the manual right) and the Delay's Wet level (every echo, the first included, passes the
 0.96 gain the manual places in the feedback loop). One manual-only finding beside them (the Crusher's level counts).
-Drafted for a read, not posted: [`drafts/TO-REVIEW-opendaw-manual-ranges.md`](./drafts/TO-REVIEW-opendaw-manual-ranges.md)
-(Gate, Fold, Crusher) and [`drafts/TO-REVIEW-opendaw-delay-wet.md`](./drafts/TO-REVIEW-opendaw-delay-wet.md). A standing
+Posted 2026-12-16: [openDAW#623](https://github.com/andremichelle/openDAW/issues/623) (Gate, Fold, Crusher;
+[`drafts/posted-openDAW-623-manual-ranges.md`](./drafts/posted-openDAW-623-manual-ranges.md)) and [openDAW#622](https://github.com/andremichelle/openDAW/issues/622) (Delay;
+[`drafts/posted-openDAW-622-delay-wet.md`](./drafts/posted-openDAW-622-delay-wet.md)). A standing
 check after SDK upgrades (deterministic, no hardware, about 19 seconds per rate).
 **SDK:** `@opendaw/studio-sdk@0.1.7` (openDAW checkout at `a829cd07f`, the release commit).
 **Page:** [`audio-effect-semantics-audit-debug-demo.html`](../../audio-effect-semantics-audit-debug-demo.html)
@@ -408,7 +409,7 @@ engine maps the parameters over the schema's ranges (`crates/stock-devices/devic
 device accepts and uses. History, read from the checkout: these ranges were chosen on purpose. openDAW#303 (filed from
 this repo, 2026-07) reported the box schema at −60..0 / 0..50 against the adapter's −80..0 / 0..1000; the fix
 `a2c7c1c75` ("align box schema constraints with the adapter value mappings", 2026-07-10) took the adapter's ranges. The
-manual kept the old box values. Read: **the manual is stale; the device is as intended.** Draft: `TO-REVIEW-opendaw-manual-ranges.md`.
+manual kept the old box values. Read: **the manual is stale; the device is as intended.** Posted as openDAW#623.
 
 ### 2. Fold: the schema describes the oversampling choices wrongly; the manual is right (schema description)
 
@@ -427,7 +428,7 @@ manual kept the old box values. Read: **the manual is stale; the device is as in
   2x rather than "off", but a figure alone does not prove the factor.
 
 Read: **index 0 is 2x, 1 is 4x, 2 is 8x; the description is wrong, so a script or host that reads it picks 4x when it
-means 2x, and believes it can turn oversampling off.** Draft: `TO-REVIEW-opendaw-manual-ranges.md`.
+means 2x, and believes it can turn oversampling off.** Posted as openDAW#623.
 
 ### 3. Delay: every echo passes the 0.96 gain, so the first echo sits 0.35 dB under Wet (engine or manual)
 
@@ -446,7 +447,7 @@ means 2x, and believes it can turn oversampling off.** Draft: `TO-REVIEW-opendaw
   version was not read.
 
 Read: either the manual's "in the feedback loop" undersells it (the 0.96 is also on the wet output), or the wet output
-is not meant to carry it. Which one is the maintainer's choice. Draft: `TO-REVIEW-opendaw-delay-wet.md`.
+is not meant to carry it. Which one is the maintainer's choice. Posted as openDAW#622.
 
 ### 4. Crusher: the manual's level counts contradict its own formula (manual only)
 
@@ -462,7 +463,7 @@ is not meant to carry it. Which one is the maintainer's choice. Draft: `TO-REVIE
   the crate's own test expects {−1, 0, 1} at one bit (`:187-201`).
 
 Read: **the engine follows the manual's formula; the level counts in the text are wrong for a bipolar signal.**
-Cosmetic, kept on the user's read as the third item of `TO-REVIEW-opendaw-manual-ranges.md`.
+Cosmetic, posted as the third item of openDAW#623.
 
 ## Not covered
 

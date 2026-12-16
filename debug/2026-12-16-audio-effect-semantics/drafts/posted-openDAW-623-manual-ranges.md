@@ -1,6 +1,5 @@
-Not posted. Target: https://github.com/andremichelle/openDAW/issues. Title: **Gate and Crusher manuals, and Fold's
-oversampling description, disagree with the devices**
-
+**Posted 2026-12-16:** https://github.com/andremichelle/openDAW/issues/623 — the body below as posted.
+**Title:** Gate and Crusher manuals, and Fold's oversampling description, disagree with the devices
 
 ---
 
@@ -20,7 +19,7 @@ this is about the text.
 | Fold oversampling choices | 2x, 4x, 8x, 2x the default (`fold.md:27`, `:31`) | 3 choices, default index 0, described "Oversampling (0 = off, 1 = 2x, 2 = 4x, default 0)" |
 | Crusher levels | 1 / 4 / 8 / 16 bits = 2 / 15 / 255 / 65 535 levels (`crusher.md:42-45`) | every sample on the grid of the manual's formula; 3 / 27 / 455 distinct values at 1 / 4 / 8 bits on a sine at about −1 dBFS |
 
-Page (live once merged): https://opendaw-test.pages.dev/audio-effect-semantics-audit-debug-demo (rows
+Page: https://opendaw-test.pages.dev/audio-effect-semantics-audit-debug-demo (rows
 `range-gate-threshold`, `range-gate-attack`, `range-fold-oversampling`, `fold-oversampling-alias-reported`,
 `crusher-bits-*`). Note:
 https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-16-audio-effect-semantics/note.md

@@ -296,6 +296,8 @@ const App: React.FC = () => {
           </Flex>
           <DebugLinkBar links={[
             { label: "Register: debug/2026-12-16-audio-effect-semantics/note.md", href: NOTE_URL, kind: "note" },
+            { label: "Upstream: openDAW#622 (Delay wet level)", href: "https://github.com/andremichelle/openDAW/issues/622", kind: "note" },
+            { label: "Upstream: openDAW#623 (Gate, Fold, Crusher manual text)", href: "https://github.com/andremichelle/openDAW/issues/623", kind: "note" },
           ]} />
           <Text size="2" color="gray">
             One Tape plays an in-memory signal. Each row is one claim of a stock audio effect's manual: a render row is built on a
