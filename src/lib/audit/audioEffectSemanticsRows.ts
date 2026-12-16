@@ -15,14 +15,14 @@ import type { StringResult } from "@opendaw/lib-std";
 import { Constraints, SchemaFields, type SchemaBox } from "@opendaw/lib-box";
 import type { AudioUnitBox } from "@opendaw/studio-boxes";
 import type { SchemaParameters } from "@opendaw/studio-adapters";
-import { EffectFactories, type EffectBox, type EffectFactory, type Project } from "@opendaw/studio-core";
-import { audioEffectsFieldOf } from "@/lib/adapterUtils";
-import { insertEffectAt } from "@/lib/fxContainers";
+import { EffectFactories, type EffectFactory, type Project } from "@opendaw/studio-core";
 import { intField } from "@/lib/deviceFields";
 import type { AesJudge, AesStatus, AesVerdict } from "./audioEffectSemanticsJudges";
 import type { AesSignal } from "./audioEffectSemanticsSignals";
 import { BARE_UNIT_IDENTITY } from "./audioEffectSemanticsRows/controls";
-export { BARE_UNIT_IDENTITY };
+import { DYNAMICS_ROWS } from "./audioEffectSemanticsRows/dynamics";
+import { insertDevice } from "./audioEffectSemanticsRows/insertDevice";
+export { BARE_UNIT_IDENTITY, DYNAMICS_ROWS, insertDevice };
 
 export const AES_DEVICES = [
   "compressor", "gate", "maximizer", "revamp", "delay", "crusher", "stereo-tool", "tidal", "fold", "waveshaper",
@@ -62,18 +62,6 @@ export interface AesRangeRow extends AesRowBase {
 }
 
 export type AesRow = AesRenderRow | AesRangeRow;
-
-/** One transaction: the device at the end of the unit's chain (through the adapter layer), then its settings */
-export function insertDevice(
-  project: Project, unit: AudioUnitBox, factory: EffectFactory, settings: (box: EffectBox) => void,
-): EffectBox {
-  const field = audioEffectsFieldOf(project, unit);
-  return project.editing.modify(() => {
-    const box = insertEffectAt(project, field, factory);
-    settings(box);
-    return box;
-  }).unwrap(`no ${factory.defaultName} was made`);
-}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Range checks
@@ -451,7 +439,7 @@ export const RANGE_ROWS: readonly AesRangeRow[] = [
 ];
 
 // The device rows (spec order: Compressor … Waveshaper) go between the ranges and the controls as later tasks add them
-export const AES_ROWS: readonly AesRow[] = [BARE_UNIT_IDENTITY, ...RANGE_ROWS];
+export const AES_ROWS: readonly AesRow[] = [BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS];
 
 const isDevice = (value: string): value is AesDevice => (AES_DEVICES as readonly string[]).includes(value);
 
