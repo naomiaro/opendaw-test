@@ -21,8 +21,9 @@ import type { AesJudge, AesStatus, AesVerdict } from "./audioEffectSemanticsJudg
 import type { AesSignal } from "./audioEffectSemanticsSignals";
 import { BARE_UNIT_IDENTITY } from "./audioEffectSemanticsRows/controls";
 import { DYNAMICS_ROWS } from "./audioEffectSemanticsRows/dynamics";
+import { DELAY_FRACTIONS, FILTERS_DELAY_ROWS } from "./audioEffectSemanticsRows/filtersDelay";
 import { insertDevice } from "./audioEffectSemanticsRows/insertDevice";
-export { BARE_UNIT_IDENTITY, DYNAMICS_ROWS, insertDevice };
+export { BARE_UNIT_IDENTITY, DYNAMICS_ROWS, FILTERS_DELAY_ROWS, insertDevice };
 
 export const AES_DEVICES = [
   "compressor", "gate", "maximizer", "revamp", "delay", "crusher", "stereo-tool", "tidal", "fold", "waveshaper",
@@ -279,13 +280,6 @@ const foldOversamplingRow: AesRangeRow = {
 
 const fraction = (label: StringResult): string => `${label.value}${label.unit}`;
 
-/** The Delay manual's fractions, ascending (§2 Delay Time, its table read column by column) */
-const DELAY_FRACTIONS = [
-  "1/128", "1/96", "1/64", "1/48", "1/32", "1/24", "3/64",
-  "1/16", "1/12", "3/32", "1/8", "1/6", "3/16",
-  "1/4", "5/16", "1/3", "3/8", "7/16", "1/2", "1/1",
-];
-
 /** The Tidal manual's rates (§1 Rate, its table read column by column) */
 const TIDAL_RATES = [
   "1/1", "1/2", "1/3", "1/4", "3/16",
@@ -439,7 +433,7 @@ export const RANGE_ROWS: readonly AesRangeRow[] = [
 ];
 
 // The device rows (spec order: Compressor … Waveshaper) go between the ranges and the controls as later tasks add them
-export const AES_ROWS: readonly AesRow[] = [BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS];
+export const AES_ROWS: readonly AesRow[] = [BARE_UNIT_IDENTITY, ...RANGE_ROWS, ...DYNAMICS_ROWS, ...FILTERS_DELAY_ROWS];
 
 const isDevice = (value: string): value is AesDevice => (AES_DEVICES as readonly string[]).includes(value);
 

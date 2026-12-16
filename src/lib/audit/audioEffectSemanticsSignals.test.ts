@@ -6,6 +6,7 @@ import {
   sineSignal,
   stepsSignal,
   stereoProbeSignal,
+  tonesSignal,
   transientSignal,
   type Stereo
 } from "./audioEffectSemanticsSignals";
@@ -97,6 +98,17 @@ describe("audio effect semantics signals", () => {
         expect(Math.abs(peak(rt) - dbToGain(-6))).toBeLessThan(1e-3);
       });
 
+      it("tones: the sum of its sines, each at its level, both channels equal", () => {
+        const [l, rt] = tonesSignal([{ hz: 100, dbfs: -12 }, { hz: 1000, dbfs: -20 }], 2).make(r);
+        expect(l.length).toBe(2 * r);
+        const at = Math.round(0.3 * r);
+        const expected = dbToGain(-12) * Math.sin((2 * Math.PI * 100 * at) / r) + dbToGain(-20) * Math.sin((2 * Math.PI * 1000 * at) / r);
+        expect(l[at]).toBeCloseTo(expected, 6);
+        expect(Array.from(l)).toEqual(Array.from(rt));
+        expect(peak(l)).toBeLessThanOrEqual(dbToGain(-12) + dbToGain(-20) + 1e-6);
+        expect(peak(l)).toBeGreaterThan(dbToGain(-12));
+      });
+
       it("every generator stays within full scale", () => {
         for (const s of [
           sineSignal(997, 0, 1),
@@ -129,7 +141,10 @@ describe("audio effect semantics signals", () => {
       burstThenPilotSignal(1000, { atSeconds: 0.1, seconds: 0.2, dbfs: -6 }, -31, 1).key,
       transientSignal(-6, 3).key,
       transientSignal(-7, 3).key,
-      stereoProbeSignal(1).key
+      stereoProbeSignal(1).key,
+      tonesSignal([{ hz: 100, dbfs: -12 }], 2).key,
+      tonesSignal([{ hz: 100, dbfs: -13 }], 2).key,
+      tonesSignal([{ hz: 100, dbfs: -12 }, { hz: 200, dbfs: -12 }], 2).key
     ];
     expect(new Set(keys).size).toBe(keys.length);
   });

@@ -132,3 +132,19 @@ export function stereoProbeSignal(seconds: number): AesSignal {
     }
   };
 }
+
+/** A sum of sines on both channels (probe tones for a filter's response, read one DFT bin each) */
+export function tonesSignal(tones: readonly { hz: number; dbfs: number }[], seconds: number): AesSignal {
+  return {
+    key: `tones:${tones.map(t => `${t.hz}@${t.dbfs}`).join(",")}:${seconds}`,
+    seconds,
+    make: (rate) => {
+      const out = new Float32Array(frames(rate, seconds));
+      for (const tone of tones) {
+        const gain = dbToGain(tone.dbfs);
+        for (let i = 0; i < out.length; i++) out[i] += gain * Math.sin(phaseAt(tone.hz, rate, i));
+      }
+      return pair(out, "both");
+    }
+  };
+}
