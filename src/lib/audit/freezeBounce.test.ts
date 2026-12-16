@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
-  judgeBounceEdit, judgeLanes, judgeRestored, judgeSameFrames, judgeWarmStart, WARM_FRAMES, type GraphSnapshot,
+  judgeBounceEdit, judgeLanes, judgeRestored, judgeSameFrames, judgeWarmStart, TAPE_INSTRUMENT, WARM_FRAMES, type GraphSnapshot,
 } from "./freezeBounce";
 
 import { BOUNCE_LABEL, FREEZE_LABEL, bounceTapeLabel } from "../freezeBounce/labels";
 
 const before: GraphSnapshot = {
   units: [
-    { uuid: "a", label: FREEZE_LABEL, index: 0 },
-    { uuid: "b", label: BOUNCE_LABEL, index: 1 },
-    { uuid: "m", label: "Output", index: 2 },
+    { uuid: "a", label: FREEZE_LABEL, index: 0, instrument: "VaporisateurDeviceBox" },
+    { uuid: "b", label: BOUNCE_LABEL, index: 1, instrument: "VaporisateurDeviceBox" },
+    { uuid: "m", label: "Output", index: 2, instrument: "none" },
   ],
   regions: [
     { uuid: "ra", unit: "a", position: 0, mute: false },
@@ -19,10 +19,10 @@ const before: GraphSnapshot = {
 
 const bounced: GraphSnapshot = {
   units: [
-    { uuid: "a", label: FREEZE_LABEL, index: 0 },
-    { uuid: "b", label: BOUNCE_LABEL, index: 1 },
-    { uuid: "t", label: bounceTapeLabel(BOUNCE_LABEL), index: 2 },
-    { uuid: "m", label: "Output", index: 3 },
+    { uuid: "a", label: FREEZE_LABEL, index: 0, instrument: "VaporisateurDeviceBox" },
+    { uuid: "b", label: BOUNCE_LABEL, index: 1, instrument: "VaporisateurDeviceBox" },
+    { uuid: "t", label: bounceTapeLabel(BOUNCE_LABEL), index: 2, instrument: TAPE_INSTRUMENT },
+    { uuid: "m", label: "Output", index: 3, instrument: "none" },
   ],
   regions: [
     { uuid: "ra", unit: "a", position: 0, mute: false },
@@ -45,10 +45,10 @@ describe("judgeBounceEdit", () => {
     const misplaced: GraphSnapshot = {
       ...bounced,
       units: [
-        { uuid: "t", label: bounceTapeLabel(BOUNCE_LABEL), index: 0 },
-        { uuid: "a", label: FREEZE_LABEL, index: 1 },
-        { uuid: "b", label: BOUNCE_LABEL, index: 2 },
-        { uuid: "m", label: "Output", index: 3 },
+        { uuid: "t", label: bounceTapeLabel(BOUNCE_LABEL), index: 0, instrument: TAPE_INSTRUMENT },
+        { uuid: "a", label: FREEZE_LABEL, index: 1, instrument: "VaporisateurDeviceBox" },
+        { uuid: "b", label: BOUNCE_LABEL, index: 2, instrument: "VaporisateurDeviceBox" },
+        { uuid: "m", label: "Output", index: 3, instrument: "none" },
       ],
     };
     expect(judgeBounceEdit(before, misplaced).verdict).toBe("differs");
@@ -70,6 +70,16 @@ describe("judgeBounceEdit", () => {
     const judgement = judgeBounceEdit(before, moved);
     expect(judgement.verdict).toBe("differs");
     expect(judgement.detail).toContain("960");
+  });
+
+  it("reads differs when the new unit is not a Tape", () => {
+    const notTape: GraphSnapshot = {
+      ...bounced,
+      units: bounced.units.map((u) => (u.uuid === "t" ? { ...u, instrument: "VaporisateurDeviceBox" } : u)),
+    };
+    const judgement = judgeBounceEdit(before, notTape);
+    expect(judgement.verdict).toBe("differs");
+    expect(judgement.detail).toContain("VaporisateurDeviceBox");
   });
 
   it("reads differs when another track was touched", () => {
@@ -180,5 +190,11 @@ describe("judgeLanes", () => {
     const judgement = judgeLanes([0, 0], [0, 1]);
     expect(judgement.verdict).toBe("differs");
     expect(judgement.detail).toContain("region 2");
+  });
+
+  it("reads error when assignLanes puts every span on lane 0 (no overlap: nothing to test)", () => {
+    const judgement = judgeLanes([0, 0], [0, 0]);
+    expect(judgement.verdict).toBe("error");
+    expect(judgement.detail).toContain("no overlap");
   });
 });

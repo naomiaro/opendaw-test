@@ -16,7 +16,8 @@ export interface Judgement {
 }
 
 export interface GraphSnapshot {
-  units: { uuid: string; label: string; index: number }[];
+  /** `instrument`: the box name of the unit's input adapter (`TapeDeviceBox`, `VaporisateurDeviceBox`), "none" without one. */
+  units: { uuid: string; label: string; index: number; instrument: string }[];
   regions: { uuid: string; unit: string; position: number; mute: boolean }[];
 }
 
@@ -25,13 +26,16 @@ export const FRAME_TOLERANCE = 1e-6;
 /** The frames of a range's head that a warm start must match: one AudioBounce chunk is 48000, a reverb's cold start shows within this. */
 export const WARM_FRAMES = 4096;
 
+/** The input box a bounce's unit carries (`AudioBounce.applyEdit` creates a Tape). */
+export const TAPE_INSTRUMENT = "TapeDeviceBox";
+
 const asSource = (detail: string): Judgement => ({ verdict: "as-source", detail });
 const differs = (detail: string): Judgement => ({ verdict: "differs", detail });
 
 const byIndex = (snapshot: GraphSnapshot) => [...snapshot.units].sort((a, b) => a.index - b.index);
 
 /**
- * `AudioBounce.applyEdit` for one job: one new unit at the source's index + 1, one region on it at the job's start
+ * `AudioBounce.applyEdit` for one job: one new Tape unit at the source's index + 1, one region on it at the job's start
  * (the earliest source region), the source regions muted, every other region and the other units' order untouched.
  */
 export function judgeBounceEdit(before: GraphSnapshot, after: GraphSnapshot): Judgement {
@@ -39,6 +43,7 @@ export function judgeBounceEdit(before: GraphSnapshot, after: GraphSnapshot): Ju
   const added = after.units.filter((u) => !beforeUnits.has(u.uuid));
   if (added.length !== 1) return differs(`${added.length} new unit(s), expected 1`);
   const unit = added[0];
+  if (unit.instrument !== TAPE_INSTRUMENT) return differs(`new unit '${unit.label}' holds ${unit.instrument}, expected ${TAPE_INSTRUMENT}`);
   const afterRegions = new Map(after.regions.map((r) => [r.uuid, r]));
   const muted = before.regions.filter((r) => !r.mute && afterRegions.get(r.uuid)?.mute === true);
   if (muted.length === 0) return differs("no source region was muted");
@@ -68,7 +73,7 @@ export function judgeBounceEdit(before: GraphSnapshot, after: GraphSnapshot): Ju
   const order = (s: GraphSnapshot) => byIndex(s).map((u) => u.uuid).filter((id) => id !== unit.uuid).join(",");
   if (order(before) !== order(after)) return differs(`the other units' order changed: ${order(before)} → ${order(after)}`);
   return asSource(
-    `new unit '${unit.label}' at index ${unit.index} (source '${source.label}' at ${source.index}), ` +
+    `new ${unit.instrument} unit '${unit.label}' at index ${unit.index} (source '${source.label}' at ${source.index}), ` +
       `one region at ${region.position}, ${muted.length} source region(s) muted`,
   );
 }
@@ -146,8 +151,13 @@ export function judgeWarmStart(range: Float32Array[], full: Float32Array[], atFr
   return compare(range, full, atFrame, Math.min(WARM_FRAMES, range[0]?.length ?? 0), "range head");
 }
 
-/** Each bounced region (in start order) sits on the lane `AudioBounce.assignLanes` gives its span. */
+/**
+ * Each bounced region (in start order) sits on the lane `AudioBounce.assignLanes` gives its span. The row exists to
+ * read more than one lane: when `assignLanes` puts every span on lane 0 the spans did not overlap and the row has
+ * nothing to test, so it reads `error`.
+ */
 export function judgeLanes(actual: readonly number[], expected: readonly number[]): Judgement {
+  if (!expected.includes(1)) return { verdict: "error", detail: `no overlap: precondition missing (assignLanes gives ${expected.join(", ")})` };
   if (actual.length !== expected.length) return differs(`${actual.length} region(s), expected ${expected.length}`);
   for (let i = 0; i < actual.length; i++) {
     if (actual[i] !== expected[i]) return differs(`region ${i + 1} on lane ${actual[i]}, assignLanes gives ${expected[i]}`);

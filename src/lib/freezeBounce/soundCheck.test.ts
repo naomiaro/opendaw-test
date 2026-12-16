@@ -74,7 +74,7 @@ describe("comparePasses", () => {
     expect(result).toEqual({ kind: "not-measured", reason: expect.stringContaining("3") });
     const withNaN = Float32Array.from(reference);
     withNaN[500] = NaN;
-    expect(comparePasses(pass(reference), pass(withNaN, 1), RATE).kind).toBe("not-measured");
+    expect(comparePasses(pass(reference), pass(withNaN), RATE)).toEqual({ kind: "not-measured", reason: expect.stringContaining("undelivered samples") });
   });
 
   it("is not measured when the shapes do not correlate", () => {

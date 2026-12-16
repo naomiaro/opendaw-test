@@ -49,7 +49,7 @@ export function CommandStrip(props: CommandStripProps) {
       <div className="fb-half">
         <div className="fb-half-head"><span className="fb-chip" data-side="bounce" aria-hidden />Bounce · Synth B</div>
         <p className="fb-half-text">
-          A new Tape track gets the audio and the source region is muted. The source stays live until you remove it:
+          A new Tape track gets the audio and the source region is muted. The source stays in the project until you remove it:
           its synth and reverb are still in the project and play again the moment the region is unmuted.
         </p>
         <Flex gap="2" align="center" wrap="wrap">

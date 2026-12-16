@@ -10,12 +10,14 @@
 //                             back to 0: its first 4096 frames equal the same frames of a render from 0
 //   range-no-preroll-control  the same range with preRoll 0: its head must differ (the effect starts cold)
 //   range-two-units           a range over A and B equals A's stem plus B's; with only A's track in range, B is silent
-//   bounce-edit               AudioBounce.bounce on Synth B's region, {tap pre-fader, tail}: one Tape unit at B's index + 1,
+//   bounce-edit               AudioBounce.bounce on Synth B's region, {tap pre-fader, tail}: one Tape unit (its input a TapeDeviceBox) at B's index + 1,
 //                             one region at the job's start, B's region muted, nothing else touched
 //   bounce-undo-redo          one undo restores the snapshot before; redo restores the bounce
 //   bounced-plays-as-rendered the project rendered offline with only the bounce's Tape playing equals the bounced file
-//                             frame for frame, from the region's position
-//   bounce-lanes              Synth C (two overlapping bars): unmerged, each region on the lane assignLanes gives;
+//                             frame for frame, from the region's position: at the job's start (bar 1), then with the
+//                             region moved to bar 2 (BAR_PPQN: frame 102857.14 at 48 kHz, 94500 at 44.1 kHz; undone after)
+//   bounce-lanes              Synth C (two one-bar regions back to back, the first one's tail overlapping the second):
+//                             unmerged, each region on the lane assignLanes gives (error unless a span goes to lane 1);
 //                             merged, one region at the first start. Both undone after.
 //   freeze-flag               audioUnitFreeze.freeze(A): isFrozen, and the notifier names A
 //   freeze-bpm-unfreezes      a bpm change unfreezes A (then the bpm is undone and A frozen again)
@@ -81,7 +83,7 @@ const ROWS: readonly { id: AuditRowId; label: string }[] = [
   { id: "bounce-edit", label: "bounce: one Tape unit at the source's index + 1, one region at the job start, source muted, nothing else touched" },
   { id: "bounce-undo-redo", label: "one undo restores the project exactly; redo restores the bounce" },
   { id: "bounce-lanes", label: "overlapping jobs land on the lanes assignLanes gives; merge makes one region" },
-  { id: "bounced-plays-as-rendered", label: "the bounce's Tape, rendered offline, plays the bounced file frame for frame at the region's position" },
+  { id: "bounced-plays-as-rendered", label: "the bounce's Tape, rendered offline, plays the bounced file frame for frame at the region's position (bar 1, then moved to bar 2)" },
   { id: "range-preroll", label: "renderRange inside a reverb tail with a pre-roll to 0: the head equals a render from 0" },
   { id: "range-no-preroll-control", label: "the same range with preRoll 0: the head differs (positive control)" },
   { id: "range-two-units", label: "a range over two units equals the sum of their stems; a track outside the range is silent" },
@@ -121,7 +123,10 @@ const tracksOf = (unit: AudioUnitBoxAdapter): TrackBoxAdapter[] =>
 function snapshot(project: Project): GraphSnapshot {
   const units = project.rootBoxAdapter.audioUnits.adapters();
   return {
-    units: units.map((u) => ({ uuid: UUID.toString(u.uuid), label: u.label, index: u.indexField.getValue() })),
+    units: units.map((u) => ({
+      uuid: UUID.toString(u.uuid), label: u.label, index: u.indexField.getValue(),
+      instrument: u.inputAdapter.match({ none: () => "none", some: (input) => input.box.name }),
+    })),
     regions: units.flatMap((u) => regionsOf(u).map((r) => ({
       uuid: UUID.toString(r.uuid), unit: UUID.toString(u.uuid), position: r.position, mute: r.box.mute.getValue(),
     }))),
@@ -294,17 +299,38 @@ const App: React.FC = () => {
       if (!(region instanceof AudioRegionBoxAdapter)) throw new Error("the bounce region is not an audio region");
       const file = await withDeadline(region.file.audioData, STEP_DEADLINE_MS, "the bounced file's audio data");
       if (file.sampleRate !== RATE) throw new Error(`the bounced file is at ${file.sampleRate} Hz, the page at ${RATE}`);
-      const positionFrame = Math.round(project.tempoMap.ppqnToSeconds(region.position) * RATE);
-      const seconds = (positionFrame + file.numberOfFrames + RATE / 2) / RATE;
-      const { channels } = await renderOfflineSlice(project, 0, seconds, RATE, {
-        mutateCopy: (copy) => copy.editing.modify(() => {
-          for (const unit of copy.rootBoxAdapter.audioUnits.adapters()) {
-            if (!unit.isOutput && UUID.toString(unit.uuid) !== tapeUuid) unit.box.mute.setValue(true);
-          }
-        }),
-      });
-      const judgement = judgeSameFrames([...file.frames], channels, positionFrame);
-      return { ...judgement, detail: `file ${file.numberOfFrames} frames (${(file.numberOfFrames / RATE).toFixed(3)} s) at frame ${positionFrame}; ${judgement.detail}` };
+      const frames = [...file.frames];
+      const playsAt = async (): Promise<Judgement> => {
+        const exact = project.tempoMap.ppqnToSeconds(region.position) * RATE;
+        const positionFrame = Math.round(exact);
+        const seconds = (positionFrame + file.numberOfFrames + RATE / 2) / RATE;
+        const { channels } = await renderOfflineSlice(project, 0, seconds, RATE, {
+          mutateCopy: (copy) => copy.editing.modify(() => {
+            for (const unit of copy.rootBoxAdapter.audioUnits.adapters()) {
+              if (!unit.isOutput && UUID.toString(unit.uuid) !== tapeUuid) unit.box.mute.setValue(true);
+            }
+          }),
+        });
+        const judgement = judgeSameFrames(frames, channels, positionFrame);
+        return { ...judgement, detail: `at ${region.position} PPQN = frame ${exact.toFixed(3)}, compared from frame ${positionFrame}; ${judgement.detail}` };
+      };
+      const atStart = await playsAt();
+      // the same region moved to bar 2: a PPQN-to-frame placement error cannot show at position 0
+      const bouncedBefore = snapshot(project);
+      editing.modify(() => region.box.position.setValue(BAR_PPQN as ppqn));
+      if (region.position !== BAR_PPQN) throw new Error(`the region reads ${region.position} after the move to ${BAR_PPQN}`);
+      let moved: Judgement;
+      try {
+        moved = await playsAt();
+      } finally {
+        editing.undo();
+      }
+      const restored = judgeRestored(bouncedBefore, snapshot(project));
+      return merge(
+        { ...atStart, detail: `file ${file.numberOfFrames} frames (${(file.numberOfFrames / RATE).toFixed(3)} s); bar 1: ${atStart.detail}` },
+        { ...moved, detail: `moved to bar 2: ${moved.detail}` },
+        { ...restored, detail: `undo of the move: ${restored.detail}` },
+      );
     });
     await row("bounce-lanes", async () => {
       footing();
@@ -337,7 +363,9 @@ const App: React.FC = () => {
       const lanes = judgeLanes(placed.map((p) => p.lane), expected);
       const starts = placed.map((p) => p.start).join(", ");
       const sourcesMuted = adapters().every((r) => r.box.mute.getValue());
-      const unmerged: Judgement = !sourcesMuted ? { verdict: "differs", detail: "a source region was left unmuted" }
+      // judgeLanes reads error first when no span went to lane 1: without an overlap the row tests one lane only
+      const unmerged: Judgement = lanes.verdict === "error" ? lanes
+        : !sourcesMuted ? { verdict: "differs", detail: "a source region was left unmuted" }
         : starts !== `0, ${BAR_PPQN}` ? { verdict: "differs", detail: `bounced regions start at ${starts}, expected 0, ${BAR_PPQN}` }
         : lanes;
       const spans = placed.map((p) => `${p.start}–${Math.round(p.end)}`).join(", ");
