@@ -15,6 +15,7 @@ export const SILENCE_DB = -120;
 export const LEVEL_TOLERANCE_DB = 0.1;
 export const LAG_TOLERANCE_FRAMES = 1;
 export const SUM_TOLERANCE_ABS = 1e-6;
+export const PEAK_AMPLITUDE_TOLERANCE_REL = 1e-3;
 
 const pick = (holds: MrStatus, ok: boolean): MrStatus => (ok ? holds : "differs");
 
@@ -46,7 +47,7 @@ export function judgeSilent(
   requireLevel(companion, from, to, "companion");
   const outDb = peakDb(out, from, to);
   return {
-    status: pick(holds, outDb <= SILENCE_DB),
+    status: pick(holds, outDb < SILENCE_DB),
     figure: `${fmt(outDb)} dBFS against the ${fmt(SILENCE_DB)} dBFS silence line`,
     values: { outDb: num(outDb), companionDb: num(peakDb(companion, from, to)) }
   };
@@ -59,6 +60,11 @@ export function judgeSum(
   window: [number, number]
 ): MrVerdict {
   const [from, to] = window;
+  for (const [what, stereo] of [["whole", whole], ...parts.map((p, i) => [`part ${i}`, p] as const)] as const) {
+    if (stereo[0].length < to || stereo[1].length < to) {
+      throw new RangeError(`${what} is shorter than the window end ${to}`);
+    }
+  }
   whole.forEach((channel, c) => requireLevel(channel, from, to, `whole, channel ${c}`));
   let worst = 0;
   for (let c = 0; c < 2; c++) {
@@ -102,7 +108,10 @@ export function judgeLagFrames(
   };
 }
 
-/** Samples above `threshold` are peaks: exactly one, of the expected amplitude, holds. */
+/**
+ * Samples above `threshold` are peaks: exactly one, of the expected amplitude, holds. The caller picks a threshold
+ * below the smallest expected component (the return gain g) and judges one channel per call.
+ */
 export function judgeSinglePeak(
   holds: MrStatus,
   out: Float32Array,
@@ -117,7 +126,7 @@ export function judgeSinglePeak(
     if (v > threshold) peaks++;
     amplitude = Math.max(amplitude, v);
   }
-  const amplitudeOk = Math.abs(amplitude - expectedAmplitude) <= expectedAmplitude * 1e-3;
+  const amplitudeOk = Math.abs(amplitude - expectedAmplitude) <= expectedAmplitude * PEAK_AMPLITUDE_TOLERANCE_REL;
   return {
     status: pick(holds, peaks === 1 && amplitudeOk),
     figure: `${peaks} peak${peaks === 1 ? "" : "s"}, amplitude ${fmt(amplitude)}, expected ${fmt(expectedAmplitude)}`,

@@ -48,6 +48,11 @@ describe("judgeSum", () => {
     expect(judgeSum("as-claimed", sum(1e-7), [a, b], window).status).toBe("as-claimed");
     expect(judgeSum("as-claimed", sum(1e-3), [a, b], window).status).toBe("differs");
   });
+  it("throws when a part or the whole is shorter than the window end", () => {
+    const short: [Float32Array, Float32Array] = [sine.slice(0, 100), sine.slice(0, 100)];
+    expect(() => judgeSum("as-claimed", sum(0), [a, short], window)).toThrow(RangeError);
+    expect(() => judgeSum("as-claimed", short, [a, b], window)).toThrow(RangeError);
+  });
 });
 
 describe("judgeLagFrames", () => {
@@ -59,11 +64,24 @@ describe("judgeLagFrames", () => {
     expect(judgeLagFrames("as-claimed", ref, cand, 2401, 0.1).status).toBe("as-claimed");
     expect(judgeLagFrames("as-claimed", ref, cand, 2403, 0.1).status).toBe("differs");
   });
+  it("differs when a channel has no onset above the threshold", () => {
+    const v = judgeLagFrames("as-claimed", ref, cand, 2400, 0.9);
+    expect(v.status).toBe("differs");
+    expect(v.values.lagFrames).toBeNull();
+  });
+  it("throws on a silent channel", () => {
+    expect(() => judgeLagFrames("as-claimed", ref, new Float32Array(20000), 2400, 0.1)).toThrow(LevelFloorError);
+  });
 });
 
 describe("judgeSinglePeak", () => {
   it("holds on one impulse of the expected amplitude", () => {
     expect(judgeSinglePeak("as-claimed", impulseAt(1000, 100, 1.5), 1.5, 0.1).status).toBe("as-claimed");
+  });
+  it("differs on one impulse of the wrong amplitude", () => {
+    const v = judgeSinglePeak("as-claimed", impulseAt(1000, 100, 1.0), 1.5, 0.1);
+    expect(v.status).toBe("differs");
+    expect(v.values.peaks).toBe(1);
   });
   it("differs on two impulses", () => {
     const out = impulseAt(1000, 100, 1.0);
