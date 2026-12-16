@@ -355,6 +355,19 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   rows the note lists as findings: the three `empty-frequency-split-*` rows read `differs` by 1–2 float ulps (−150 / −144
   dBFS) where the manual says bit-identical. A figure past that, any other row not OK or an errored row is the finding.
   Rows and judges `src/lib/audit/fxContainers.ts`, note `debug/2026-12-15-fx-containers/note.md`.
+- After SDK upgrades, also run the audio effect semantics audit: `audio-effect-semantics-audit-debug-demo.html` then
+  `?rate=44100` — a real click on Run audit once "Ready" shows, deterministic, offline, no hardware, about 20 seconds
+  (197 rows). Each row is one numeric claim of ten stock audio effect manuals (Compressor, Gate, Maximizer, Revamp, Delay,
+  Crusher, Stereo Tool, Tidal, Fold, Waveshaper) rendered offline against the bare unit, or a manual range read against
+  the installed schema; seven positive controls must read `differs`. Expect every row OK (`as-claimed`; `reported`
+  where the manual gives no figure; `differs` for the `control-*` rows) except the four rows the note lists as
+  findings: `range-gate-threshold` and `range-gate-attack` (`differs`, the manual's −60..0 dB / 0..50 ms against
+  −80..0 / 0..1000), `range-fold-oversampling` (`reported`, the schema's wrong description quoted) and
+  `delay-wet-minus-6` (`differs`, −6.35 dB). Any other row not OK or an errored row is the finding; a finding row turning
+  OK is a fix landing. A finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="193,4,0"`
+  (ok, not ok, errored) and its summary in `.verify-output/audio-effect-semantics-summary-<token>.json`. Rows
+  `src/lib/audit/audioEffectSemanticsRows.ts` and `audioEffectSemanticsRows/`, judges
+  `src/lib/audit/audioEffectSemanticsJudges.ts`, note `debug/2026-12-16-audio-effect-semantics/note.md`.
 - After SDK upgrades, also run the Freeze vs Bounce audit: `freeze-bounce-audit-debug-demo.html` then `?rate=44100` — a
   real click on Run once "Ready" shows, offline, silent, no hardware, about 13 seconds. Its 13 rows are the project's own
   level (rendered offline, the peak between −20 and −1 dBFS, so no comparison can pass on near-silence) and twelve claims

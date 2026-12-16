@@ -17,6 +17,12 @@ meters); Apparat creation and `reset()` rules in `references/instruments.md` (Ap
   `debug/2026-12-08-skill-claims/note.md`).
 - Apparat `reset()` runs on a MIDI-effect-chain change, not on an audio-effect insert (measured:
   `skill-claims-debug-demo.html?row=apparat-reset-on-chain`, same note).
+- The stock audio effects' manual claims (ten devices, 197 rows: levels, ranges, echo times, grids, harmonics) are
+  checked offline by the unlisted `audio-effect-semantics-audit-debug-demo.html` (standing sweep in root CLAUDE.md);
+  the four rows that read not OK, each a finding (the Gate's Threshold and Attack ranges, Fold's oversampling
+  description, the Delay's Wet level), the manual-only Crusher level counts and every `reported` figure (pan laws,
+  the Maximizer's fixed makeup, the Gate's default floor) in
+  `debug/2026-12-16-audio-effect-semantics/note.md`.
 
 ### Convolver demo (`convolver-demo.tsx`)
 - IRs are synthesized in `src/lib/impulseResponses.ts` and served through `localAudioBuffers` under their UUID,
