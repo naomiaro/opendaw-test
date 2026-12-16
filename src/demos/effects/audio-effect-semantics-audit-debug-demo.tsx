@@ -30,6 +30,7 @@ import { schemaBoxOf } from "@/lib/deviceFields";
 import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
 import { registerSource } from "@/lib/audit/exportRegressionProject";
+import { isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
 import { prepareRenderCopy } from "@/lib/audit/fxContainers";
 import {
   AES_DEVICES, insertDevice, resolveRows, type AesBuild, type AesDevice, type AesRangeRow, type AesRenderRow, type AesRow,
@@ -226,7 +227,7 @@ const App: React.FC = () => {
     } catch (error) {
       // the sink exists on the dev server only: the public host answers 404 or 405 and the run still stands
       const message = error instanceof Error ? error.message : String(error);
-      if (!/HTTP 40[45]\b/.test(message)) throw error;
+      if (!isMissingSink(message)) throw error;
       console.warn(`[audio-effect-semantics] summary not uploaded: no /__verify sink on this host (${message})`);
       setStatus(`Done (no /__verify sink on this host: ${message})`);
     }

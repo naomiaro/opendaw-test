@@ -13,7 +13,8 @@
 // summary goes to the dev server's /__verify sink as mixer-routing-summary-<runToken>.json.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { UUID } from "@opendaw/lib-std";
+import { asInstanceOf, type UUID } from "@opendaw/lib-std";
+import { AudioUnitBox } from "@opendaw/studio-boxes";
 import { OPENDAW_SDK_VERSION } from "@opendaw/studio-sdk";
 import type { Project } from "@opendaw/studio-core";
 import { GitHubCorner } from "@/components/GitHubCorner";
@@ -28,7 +29,7 @@ import { registerSource } from "@/lib/audit/exportRegressionProject";
 import { isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
 import { buildLiveRig, buildScene, type LiveRig } from "@/lib/audit/mixerRoutingScene";
 import {
-  MR_FAMILIES, MR_SCRIPTS, MR_SIGNALS, resolveRows, type MrAnyRow, type MrFamily, type MrRender, type MrRow,
+  MR_FAMILIES, MR_SCRIPTS, MR_SIGNALS, resolveRows, type MrAnyRow, type MrFamily, type MrRangeRow, type MrRender, type MrRow,
 } from "@/lib/audit/mixerRoutingRows";
 import type { MrStatus, MrVerdict } from "@/lib/audit/mixerRoutingJudges";
 import type { Stereo } from "@/lib/audit/audioEffectSemanticsSignals";
@@ -104,6 +105,17 @@ async function renderScene(boot: Boot, row: MrRow, render: MrRender): Promise<Fl
   return channels;
 }
 
+/** A range row reads unit A's box on a throwaway copy (never the live project), the copy terminated afterwards */
+function runRangeRow(boot: Boot, row: MrRangeRow): MrVerdict {
+  const copy = boot.project.copy();
+  try {
+    const audioUnit = asInstanceOf(copy.boxGraph.findBox(boot.rig.units.A).unwrap("unit A is not on the copy"), AudioUnitBox);
+    return row.check({ audioUnit });
+  } finally {
+    copy.terminate();
+  }
+}
+
 async function runRenderRow(boot: Boot, row: MrRow): Promise<MrVerdict> {
   const renders: Float32Array[][] = [];
   for (const render of row.renders) renders.push(await renderScene(boot, row, render));
@@ -167,7 +179,7 @@ const App: React.FC = () => {
       const started = performance.now();
       const base = { id: row.id, family: row.family, authority: row.authority, label: row.label, expected: row.expected };
       try {
-        const verdict = row.kind === "render" ? await runRenderRow(b, row) : row.check();
+        const verdict = row.kind === "render" ? await runRenderRow(b, row) : runRangeRow(b, row);
         out.push({
           ...base, status: verdict.status, ok: verdict.status === row.expected, figure: verdict.figure,
           values: verdict.values, renderMs: Math.round(performance.now() - started),

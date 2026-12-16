@@ -53,11 +53,16 @@ export function judgeSilent(
   };
 }
 
+/**
+ * The whole equals the sample-wise sum of the parts within `tolerance` (summing order follows UUID order, so never
+ * bit-exact). The whole and every addend are floored: a part that rendered nothing throws, never adds zero.
+ */
 export function judgeSum(
   holds: MrStatus,
   whole: Stereo,
   parts: readonly Stereo[],
-  window: [number, number]
+  window: [number, number],
+  tolerance: number = SUM_TOLERANCE_ABS
 ): MrVerdict {
   const [from, to] = window;
   for (const [what, stereo] of [["whole", whole], ...parts.map((p, i) => [`part ${i}`, p] as const)] as const) {
@@ -66,6 +71,7 @@ export function judgeSum(
     }
   }
   whole.forEach((channel, c) => requireLevel(channel, from, to, `whole, channel ${c}`));
+  parts.forEach((part, p) => part.forEach((channel, c) => requireLevel(channel, from, to, `part ${p}, channel ${c}`)));
   let worst = 0;
   for (let c = 0; c < 2; c++) {
     for (let i = from; i < to; i++) {
@@ -75,8 +81,8 @@ export function judgeSum(
     }
   }
   return {
-    status: pick(holds, worst <= SUM_TOLERANCE_ABS),
-    figure: `largest difference ${worst.toExponential(2)} against ${SUM_TOLERANCE_ABS.toExponential(0)}`,
+    status: pick(holds, worst <= tolerance),
+    figure: `largest difference ${worst.toExponential(2)} against ${tolerance.toExponential(0)}`,
     values: { maxDiff: num(worst) }
   };
 }
@@ -149,6 +155,20 @@ export function judgePeakRange(
   return {
     status: pick(holds, ok),
     figure: `peaks ${peaks.map(fmt).join(" / ")} dBFS, expected ${fmt(minDb)} to ${fmt(maxDb)}`,
+    values
+  };
+}
+
+/** Every named part must hold; the figure lists each part's, the values are prefixed by the part's name */
+export function judgeAll(holds: MrStatus, parts: Readonly<Record<string, MrVerdict>>): MrVerdict {
+  const entries = Object.entries(parts);
+  const values: Record<string, number | null> = {};
+  for (const [name, verdict] of entries) {
+    for (const [key, value] of Object.entries(verdict.values)) values[`${name}.${key}`] = value;
+  }
+  return {
+    status: pick(holds, entries.every(([, verdict]) => verdict.status === holds)),
+    figure: entries.map(([name, verdict]) => `${name}: ${verdict.figure}`).join("; "),
     values
   };
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { dbToGain, sineSignal } from "./audioEffectSemanticsSignals";
 import { LevelFloorError } from "./audioEffectSemanticsJudges";
-import { judgeGainDb, judgeLagFrames, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum } from "./mixerRoutingJudges";
+import {
+  judgeAll, judgeGainDb, judgeLagFrames, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum, SUM_TOLERANCE_ABS,
+} from "./mixerRoutingJudges";
 
 const RATE = 48000;
 const sine = sineSignal(1000, -6, 0.5).make(RATE)[0];
@@ -47,6 +49,14 @@ describe("judgeSum", () => {
   it("holds within 1e-7 and differs at 1e-3", () => {
     expect(judgeSum("as-claimed", sum(1e-7), [a, b], window).status).toBe("as-claimed");
     expect(judgeSum("as-claimed", sum(1e-3), [a, b], window).status).toBe("differs");
+  });
+  it("floors every addend: a silent part throws instead of reading as zero", () => {
+    const silent: [Float32Array, Float32Array] = [new Float32Array(sine.length), new Float32Array(sine.length)];
+    expect(() => judgeSum("as-claimed", [a[0].slice(), a[1].slice()], [a, silent], window)).toThrow(LevelFloorError);
+  });
+  it("takes a wider tolerance when given one", () => {
+    expect(judgeSum("as-claimed", sum(5e-6), [a, b], window).status).toBe("differs");
+    expect(judgeSum("as-claimed", sum(5e-6), [a, b], window, SUM_TOLERANCE_ABS * 10).status).toBe("as-claimed");
   });
   it("throws when a part or the whole is shorter than the window end", () => {
     const short: [Float32Array, Float32Array] = [sine.slice(0, 100), sine.slice(0, 100)];
@@ -104,5 +114,17 @@ describe("judgePeakRange", () => {
   });
   it("refuses a channel under the level floor", () => {
     expect(() => judgePeakRange("as-source", [impulseAt(1000, 10, 0.5), new Float32Array(1000)], -20, -1)).toThrow(LevelFloorError);
+  });
+});
+
+describe("judgeAll", () => {
+  const holds = { status: "as-source", figure: "x", values: { a: 1 } } as const;
+  const off = { status: "differs", figure: "y", values: { a: 2 } } as const;
+  it("holds only when every part holds, and keeps each part's figure and values by name", () => {
+    const both = judgeAll("as-source", { left: holds, right: holds });
+    expect(both.status).toBe("as-source");
+    expect(both.figure).toBe("left: x; right: x");
+    expect(both.values).toEqual({ "left.a": 1, "right.a": 1 });
+    expect(judgeAll("as-source", { left: holds, right: off }).status).toBe("differs");
   });
 });

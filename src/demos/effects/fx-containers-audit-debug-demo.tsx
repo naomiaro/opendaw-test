@@ -27,7 +27,7 @@ import { initializeOpenDAW } from "@/lib/projectSetup";
 import { renderOfflineSlice } from "@/lib/offlineScan";
 import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
-import { sourceUuid } from "@/lib/audit/exportRegressionProject";
+import { registerSource } from "@/lib/audit/exportRegressionProject";
 import {
   FX_RENDER_SECONDS, FX_SOURCES, prepareRenderCopy, resolveRows, type FxBuild, type FxRow, type FxSource, type FxStatus,
 } from "@/lib/audit/fxContainers";
@@ -136,12 +136,7 @@ const App: React.FC = () => {
       const sources = {} as Record<FxSource, UUID.Bytes>;
       for (const source of Object.keys(FX_SOURCES) as FxSource[]) {
         const samples = FX_SOURCES[source](RATE, FX_RENDER_SECONDS);
-        const uuid = await sourceUuid(RATE, samples);
-        const buffer = audioContext.createBuffer(2, samples[0].length, RATE);
-        buffer.getChannelData(0).set(samples[0]);
-        buffer.getChannelData(1).set(samples[1]);
-        buffersRef.current.set(UUID.toString(uuid), buffer);
-        sources[source] = uuid;
+        sources[source] = await registerSource(audioContext, buffersRef.current, RATE, samples);
       }
       const { audioUnitBox, trackBox } = project.editing
         .modify(() => project.api.createInstrument(InstrumentFactories.Tape))
