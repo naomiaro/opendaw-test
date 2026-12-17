@@ -141,6 +141,7 @@ const ROW_TABLE: readonly [id: string, family: string, authority: "manual" | "so
   ["control-pan-vs-centre", "control", "manual", "differs"],
   ["control-send-vs-unity", "control", "manual", "differs"],
   ["control-bus-effect-not-sum-of-parts", "control", "manual", "differs"],
+  ["control-mute-as-if-off", "control", "manual", "differs"],
 ];
 
 describe("the strip, flow and bus rows", () => {
@@ -242,6 +243,7 @@ describe("the strip, flow and bus judges", () => {
         map(scale(tone(), 0), (v) => clip(drive * v)), map(scale(toneB(), 0), (v) => clip(drive * v))],
       () => [add(map(scale(tone(), 0), (v) => clip(drive * v)), map(scale(toneB(), 0), (v) => clip(drive * v))),
         map(scale(tone(), 0), (v) => clip(drive * v)), map(scale(toneB(), 0), (v) => clip(drive * v))]],
+    ["control-mute-as-if-off", () => [scale(tone(), 0), scale(tone(), 0)], () => [silent(), scale(tone(), 0)]],
   ];
 
   it("covers every render row of the table", () => {

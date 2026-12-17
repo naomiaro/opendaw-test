@@ -1,7 +1,7 @@
 // Plain Node must load this file: no SDK value imports (the scene types are type-only).
 /**
  * Family 7 (solo, manual: mixer.md §1.9) and family 8 (solo, source: `crates/engine/src/audio_unit/mod.rs`
- * `update_solo`, ~895-983), plus the silence reader's positive control.
+ * `update_solo`, ~895-983), plus the positive controls of the tone-silence and the tone-gain readers.
  *
  * Each unit plays its own tone (A 440 Hz, B 660 Hz, C 990 Hz, each −20 dBFS), so one render tells which units are
  * heard: every tone is read on its own DFT bin over the settled window (0.25–0.75 s, 0.5 s: 220, 330 and 495 whole
@@ -232,5 +232,15 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
     seconds: TONE_SECONDS,
     renders: [{ label: "A and B to the master, nothing soloed", scene: twoUnits(false) }],
     judge: heard({ A: 0, B: "silent" }),
+  }),
+  renderRow({
+    id: "control-master-strip-at-unity", family: "control", authority: "source", label: "Control: the master strip's −6 dB read at 0 dB",
+    claim: "control: solo-master-strip-applied's renders and reader with A judged at 0 dB instead of the master's −6 dB (B silent and the companion at −6 dB, as in the row): must read differs on A's gain alone: the tone-gain reader's positive control",
+    seconds: TONE_SECONDS,
+    renders: [
+      { label: "master at −6 dB, A soloed, B to the master", scene: masterStripScene(true) },
+      { label: "master at −6 dB, nothing soloed (companion, the floor)", scene: masterStripScene(false) },
+    ],
+    judge: heardAgainstCompanion({ A: 0, B: "silent" }, { A: -6, B: -6 }),
   }),
 ];

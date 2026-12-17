@@ -14,6 +14,7 @@ const SOLO_TABLE: readonly [id: string, family: string, authority: "manual" | "s
   ["solo-nested-keeps-both-buses", "solo", "source", "as-source"],
   ["solo-master-strip-applied", "solo", "source", "as-source"],
   ["control-solo-as-if-off", "control", "manual", "differs"],
+  ["control-master-strip-at-unity", "control", "source", "differs"],
 ];
 
 const row = (id: string): MrRow => {
@@ -93,6 +94,7 @@ describe("the solo judges", () => {
     ["solo-master-strip-applied", [{ A: -6, B: S }, { A: -6, B: -6 }], [{ A: 0, B: S }, { A: -6, B: -6 }]],
     // the control's "broken" side is a reader that cannot fail: the claim's prediction reads the claim's status
     ["control-solo-as-if-off", [{ A: 0, B: 0 }], [{ A: 0, B: S }]],
+    ["control-master-strip-at-unity", [{ A: -6, B: S }, { A: -6, B: -6 }], [{ A: 0, B: S }, { A: -6, B: -6 }]],
   ];
 
   it("covers every solo row", () => {
@@ -137,5 +139,16 @@ describe("the solo judges", () => {
     expect(parts.filter((part) => part.startsWith("B ")).every((part) => /silence line/.test(part))).toBe(true);
     expect(verdict.values["B left.outDb"]).toBeGreaterThan(-30);
     expect(verdict.values["A left.gainDb"]).toBeCloseTo(0, 3);
+  });
+  it("control-master-strip-at-unity differs on the tone-gain reader alone: only A's gains differ", () => {
+    const id = "control-master-strip-at-unity";
+    for (const rate of [48000, 44100]) {
+      const verdict = row(id).judge([mix(rate, { A: -6, B: S }), mix(rate, { A: -6, B: -6 })], ctxFor(id, rate));
+      expect(verdict.status).toBe("differs");
+      expect(verdict.values["A left.gainDb"]).toBeCloseTo(-6, 3);
+      expect(verdict.values["A right.gainDb"]).toBeCloseTo(-6, 3);
+      expect(verdict.values["companion A left.gainDb"]).toBeCloseTo(-6, 3);
+      expect(verdict.values["B left.outDb"]).toBeLessThan(-120);
+    }
   });
 });

@@ -26,6 +26,7 @@ const PDC_TABLE: readonly [id: string, family: string, authority: "manual" | "so
   ["control-past-cap-as-aligned", "control", "manual", "differs"],
   ["control-onset-off-timeline", "control", "source", "differs"],
   ["control-click-uncompensated", "control", "manual", "differs"],
+  ["control-post-return-undeclared", "control", "manual", "differs"],
 ];
 
 const row = (id: string): MrRow => {
@@ -69,6 +70,7 @@ describe("the delay compensation rows", () => {
       "control-past-cap-as-aligned": [scriptKey(150, 150)],
       "control-onset-off-timeline": [],
       "control-click-uncompensated": [scriptKey(80, 80)],
+      "control-post-return-undeclared": [scriptKey(50, null)],
     };
     for (const [id] of PDC_TABLE) {
       expect(latencyScripts(id), id).toEqual(expected[id]);
@@ -172,6 +174,9 @@ describe("the delay compensation judges", () => {
       ["control-onset-off-timeline", split("control-onset-off-timeline", [0], [0]), split("control-onset-off-timeline", [f(10)], [f(10)])],
       // the nearest-click reader judged at the uncompensated offset (−80 ms) on a compensated render
       ["control-click-uncompensated", metronome("control-click-uncompensated", 0, 0), metronome("control-click-uncompensated", -f(80), 0)],
+      // the undeclared return 50 ms behind the dry impulse: two peaks; a reader that cannot fail passes one peak of 1 + g
+      ["control-post-return-undeclared", pulse("control-post-return-undeclared", [0, f(50)], [1, g]),
+        pulse("control-post-return-undeclared", [0, 0], [1, g])],
     ];
 
     it(`covers every delay compensation row (${rate})`, () => {

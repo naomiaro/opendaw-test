@@ -1,6 +1,6 @@
 // Plain Node must load this file: no SDK value imports (the scene types are type-only).
 /**
- * Family 9 (delay compensation, manual: delay-compensation.md) and its two positive controls.
+ * Family 9 (delay compensation, manual: delay-compensation.md) and the positive controls of its readers.
  *
  * One render, never across renders: the offline worker drops the settled compensation latency, the REPORTED one, from
  * the start of every render (core-wasm/src/offline-worker.ts `latencyToTrim`), so two renders always line up when a
@@ -108,6 +108,14 @@ const CHAIN = `"Avoid chaining several delaying devices on one track, because th
 const MEETS = `"openDAW measures how late every path through the mixer is and delays all the other paths by the same amount, so everything meets in time at the master." ${WHAT_IS}`;
 const STEMS = ["A", "B"] as const satisfies readonly UnitKey[];
 
+/** A at centre playing one impulse to the master, with a default (Post) send at g into fx carrying `device` */
+const postReturn = (device: DeviceSpec): SceneSpec => ({
+  regions: { A: PULSE.key },
+  buses: [FX],
+  sends: [{ from: "A", to: FX.key, gainDb: PULSE_RETURN_DB }],
+  devices: [device],
+});
+
 const metronomeScene = (ms: number): SceneSpec => ({
   regions: { A: METRO_TRAIN.key, B: METRO_TRAIN.key },
   strips: { A: { panning: 1 }, B: { panning: 1 } },
@@ -169,15 +177,7 @@ export const PDC_ROWS: readonly MrAnyRow[] = [
     id: "pdc-fx-return-post-single-peak", family: "pdc", authority: "manual", label: "A latent Post return sums with its dry source at one frame",
     claim: `${MEETS} — A at centre to the master with a default (Post) send at −6 dB into fx carrying 80 ms, one impulse: each channel one peak of (1 + g) × the impulse (g = −6 dB) at one frame; a second peak is misalignment`,
     seconds: PULSE_SECONDS,
-    renders: [{
-      label: "A at centre, Post send −6 dB into fx carrying 80 ms, one impulse",
-      scene: {
-        regions: { A: PULSE.key },
-        buses: [FX],
-        sends: [{ from: "A", to: FX.key, gainDb: PULSE_RETURN_DB }],
-        devices: [latent(FX.key, 80)],
-      },
-    }],
+    renders: [{ label: "A at centre, Post send −6 dB into fx carrying 80 ms, one impulse", scene: postReturn(latent(FX.key, 80)) }],
     judge: singlePeak,
   }),
   renderRow({
@@ -279,5 +279,15 @@ export const PDC_ROWS: readonly MrAnyRow[] = [
     seconds: TRAIN_SECONDS,
     renders: [{ label: "metronome; A 80 ms and B dry, both hard right, impulses on the beats", scene: metronomeScene(80), metronome: true }],
     judge: clickAt(-80),
+  }),
+  renderRow({
+    id: "control-post-return-undeclared", family: "control", authority: "manual", label: "Control: an undeclared Post return judged as one peak",
+    claim: `control: pdc-fx-return-post-single-peak's single-peak reader on its scene with fx carrying the 50 ms delay that declares nothing: nothing compensates it, so each channel holds the dry impulse and the return 50 ms later, two peaks, and the reader must read differs: the single-peak reader's positive control`,
+    seconds: PULSE_SECONDS,
+    renders: [{
+      label: "A at centre, Post send −6 dB into fx carrying 50 ms undeclared, one impulse",
+      scene: postReturn({ on: FX.key, kind: "latency", script: scriptKey(50, null) }),
+    }],
+    judge: singlePeak,
   }),
 ];

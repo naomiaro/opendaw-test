@@ -2,7 +2,7 @@
 /**
  * Family 2 (strip, manual: mixer.md §1.5–§1.9) and family 3 (strip, source: the balance law of
  * `crates/engine-env/src/channel_strip.rs:118-121`, left × (1 − max(pan, 0)), right × (1 + min(pan, 0))), plus the
- * pan reader's positive control. Unit A plays TONE straight to the master; every level is read against the input.
+ * positive controls of the pan reader and of the peak-silence reader. Unit A plays TONE straight to the master; every level is read against the input.
  */
 import type { Constraints } from "@opendaw/lib-box";
 import { fmt } from "../audioEffectSemanticsJudges";
@@ -95,5 +95,15 @@ export const STRIP_ROWS: readonly MrAnyRow[] = [
     seconds: TONE_SECONDS,
     renders: [{ label: "A at pan +0.5", scene: unitA({ panning: 0.5 }) }],
     judge: sidesEqual,
+  }),
+  renderRow({
+    id: "control-mute-as-if-off", family: "control", authority: "manual", label: "Control: an unmuted unit read as muted",
+    claim: "control: strip-mute-silences' reader (each channel under −120 dBFS by peak, floored on the companion) on A unmuted in both renders, the render mute would give if it did nothing, must read differs: the peak-silence reader's positive control (judgeSilent, which the mute rows and the pan +1 rows share)",
+    seconds: TONE_SECONDS,
+    renders: [
+      { label: "A unmuted", scene: unitA({ mute: false }) },
+      { label: "A unmuted (companion)", scene: unitA({ mute: false }) },
+    ],
+    judge: silentAgainstCompanion,
   }),
 ];
