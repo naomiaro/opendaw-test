@@ -4,7 +4,7 @@ import { AudioFileBox, AudioRegionBox, TrackBox } from "@opendaw/studio-boxes";
 import { AudioUnitFactory, ProjectSkeleton } from "@opendaw/studio-adapters";
 import { AudioUnitType } from "@opendaw/studio-enums";
 import { transact, type Graph } from "@/lib/testing/boxGraphFixtures";
-import { bedRow, distinctSources, lateRemoval, latencyDevices, placeSourceRegions, rowTakesReverb, settleLateRemovals, sourceKey, sourceSamples, sourceUuid } from "./exportRegressionProject";
+import { bedRow, distinctSources, lateRemoval, latencyDevices, placeSourceRegions, registerSource, rowTakesReverb, settleLateRemovals, sourceKey, sourceSamples, sourceUuid } from "./exportRegressionProject";
 import { LATENCY_CASES, buildRows, type ExportRow } from "./exportRegressionRows";
 import { probeSource } from "./exportRegressionSignals";
 
@@ -231,5 +231,43 @@ describe("distinctSources", () => {
         .toEqual([{ signal, sourceRate: 48000, seconds: 4 }]);
     }
     expect(sources.filter(({ signal }) => signal === "bed").map(({ seconds }) => seconds).sort((a, b) => a - b)).toEqual([4, 18]);
+  });
+});
+
+describe("registerSource", () => {
+  /** A stand-in for createBuffer that records its arguments and keeps each channel */
+  const contextStub = () => {
+    const calls: [number, number, number][] = [];
+    const context = {
+      createBuffer: (channels: number, length: number, rate: number) => {
+        calls.push([channels, length, rate]);
+        const data = Array.from({ length: channels }, () => new Float32Array(length));
+        return { length, sampleRate: rate, numberOfChannels: channels, getChannelData: (c: number) => data[c] };
+      },
+    };
+    return { context: context as unknown as BaseAudioContext, calls };
+  };
+
+  it("keys the buffer by UUID.toString of the content uuid, its left and right channels copied in order", async () => {
+    const { context, calls } = contextStub();
+    const buffers = new Map<string, AudioBuffer>();
+    const left = Float32Array.from([0.1, 0.2, 0.3]);
+    const right = Float32Array.from([-0.4, -0.5, -0.6]);
+    const uuid = await registerSource(context, buffers, 44100, [left, right]);
+    expect(UUID.toString(uuid)).toBe(UUID.toString(await sourceUuid(44100, [left, right])));
+    expect([...buffers.keys()]).toEqual([UUID.toString(uuid)]);
+    expect(calls).toEqual([[2, 3, 44100]]);
+    const buffer = buffers.get(UUID.toString(uuid))!;
+    expect(buffer.getChannelData(0)).toEqual(left);
+    expect(buffer.getChannelData(1)).toEqual(right);
+  });
+
+  it("gives the same samples at another rate another uuid", async () => {
+    const samples: [Float32Array, Float32Array] = [Float32Array.from([1, 0]), Float32Array.from([0, 1])];
+    const buffers = new Map<string, AudioBuffer>();
+    const a = await registerSource(contextStub().context, buffers, 48000, samples);
+    const b = await registerSource(contextStub().context, buffers, 44100, samples);
+    expect(UUID.toString(a)).not.toBe(UUID.toString(b));
+    expect(buffers.size).toBe(2);
   });
 });

@@ -368,6 +368,21 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   (ok, not ok, errored) and its summary in `.verify-output/audio-effect-semantics-summary-<token>.json`. Rows
   `src/lib/audit/audioEffectSemanticsRows.ts` and `audioEffectSemanticsRows/`, judges
   `src/lib/audit/audioEffectSemanticsJudges.ts`, note `debug/2026-12-16-audio-effect-semantics/note.md`.
+- After SDK upgrades, also run the mixer and routing audit: `mixer-routing-audit-debug-demo.html` then `?rate=44100` — a
+  real click on Run audit once "Ready" shows, deterministic, offline, no hardware, about five seconds (61 rows). Each row
+  is one claim of the mixer manuals (fader, pan, mute, sends, buses, group buses, solo, delay compensation) or, marked
+  `source`, a rule of the engine's source the manuals leave out (send Pre / Post, send pan, solo across buses and sends,
+  the master), rendered offline; delay compensation is read inside ONE render (dry and latent paths panned apart),
+  because the offline worker trims the reported latency from every render's start. Eleven positive controls must read
+  `differs`. Expect every row OK (`as-claimed`, `as-source`; `differs` for the `control-*` rows) except the one finding
+  `strip-fader-range` (`differs`, the manual's −54..+6 dB against the field's −96..+6). Any other row not OK or an
+  errored row is the finding (an `error` on the Pre-send pan or mute row can be the engine, not the harness); a finding
+  row turning OK is a fix landing. A `?family=` run leaves out the controls: follow it with `?family=control`. A
+  finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="60,1,0"` (ok, not ok, errored)
+  and its summary in `.verify-output/mixer-routing-summary-<token>.json` (`done:no-summary` on a host without the
+  sink, `done:upload-failed` when the upload failed otherwise: the rows stand, the file is missing).
+  Rows `src/lib/audit/mixerRoutingRows.ts` and `mixerRoutingRows/`, judges `src/lib/audit/mixerRoutingJudges.ts`,
+  note `debug/2026-12-16-mixer-routing/note.md`.
 - After SDK upgrades, also run the Freeze vs Bounce audit: `freeze-bounce-audit-debug-demo.html` then `?rate=44100` — a
   real click on Run once "Ready" shows, offline, silent, no hardware, about 13 seconds. Its 13 rows are the project's own
   level (rendered offline, the peak between −20 and −1 dBFS, so no comparison can pass on near-silence) and twelve claims

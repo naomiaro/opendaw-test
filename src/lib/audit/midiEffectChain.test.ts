@@ -7,7 +7,8 @@ import { AudioUnitType } from "@opendaw/studio-enums";
 // by path: the package index reaches for AudioWorkletNode, which Node does not have
 import { EffectFactories } from "../../../node_modules/@opendaw/studio-core/dist/EffectFactories.js";
 import { graphWithZeitgeist, transact } from "@/lib/testing/boxGraphFixtures";
-import { removeMasterMaximizer, removeMidiEffect, removeMidiEffects, zeitgeistGrooveBox } from "./midiEffectChain";
+import type { Project } from "@opendaw/studio-core";
+import { removeCopyMaximizer, removeMasterMaximizer, removeMidiEffect, removeMidiEffects, zeitgeistGrooveBox } from "./midiEffectChain";
 
 describe("removeMidiEffect", () => {
   it("deletes a Zeitgeist and leaves the project's groove", () => {
@@ -110,5 +111,39 @@ describe("removeMasterMaximizer", () => {
     expect(removeMasterMaximizer(editing, chainOf(unit))).toBe(2);
     expect(second.isAttached()).toBe(false);
     expect(chainOf(unit).map((pointer) => pointer.box)).toEqual([stereo]);
+  });
+});
+
+describe("removeCopyMaximizer", () => {
+  // A copy as removeCopyMaximizer reads it: the master through the adapter layer, the chain's pointers standing in for
+  // the adapters (each carries its `box`), the real box graph and editing underneath.
+  const copyOf = (maximizers: number, withOutput = true) => {
+    const skeleton = ProjectSkeleton.empty({ createOutputMaximizer: maximizers > 0, createDefaultUser: false });
+    const unit = skeleton.mandatoryBoxes.primaryAudioUnitBox;
+    const editing = new BoxEditing(skeleton.boxGraph);
+    for (let i = 1; i < maximizers; i++) {
+      editing.modify(() => PluginDevices.createStockEffect(skeleton.boxGraph, "MaximizerDeviceBox", unit.audioEffects, i, `Max ${i}`, {}));
+    }
+    const master = { isOutput: true, audioEffects: Option.wrap({ adapters: () => unit.audioEffects.pointerHub.incoming() }) };
+    const other = { isOutput: false, audioEffects: Option.None };
+    const copy = { editing, rootBoxAdapter: { audioUnits: { adapters: () => (withOutput ? [other, master] : [other]) } } };
+    return { copy: copy as unknown as Project, chain: () => unit.audioEffects.pointerHub.incoming() };
+  };
+  it("removes the one master Maximizer", () => {
+    const { copy, chain } = copyOf(1);
+    expect(chain().length).toBe(1);
+    removeCopyMaximizer(copy);
+    expect(chain().length).toBe(0);
+  });
+  it("throws on a master without one", () => {
+    expect(() => removeCopyMaximizer(copyOf(0).copy)).toThrow("expected one master Maximizer, removed 0");
+  });
+  it("throws on a master with two", () => {
+    expect(() => removeCopyMaximizer(copyOf(2).copy)).toThrow("expected one master Maximizer, removed 2");
+  });
+  it("throws when the copy has no output unit", () => {
+    const { copy, chain } = copyOf(1, false);
+    expect(() => removeCopyMaximizer(copy)).toThrow("the copy has no master unit");
+    expect(chain().length).toBe(1);
   });
 });

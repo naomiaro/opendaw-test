@@ -15,9 +15,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { asInstanceOf, UUID } from "@opendaw/lib-std";
-import { PPQN } from "@opendaw/lib-dsp";
 import { OPENDAW_SDK_VERSION } from "@opendaw/studio-sdk";
-import { AudioFileBox, AudioRegionBox, AudioUnitBox, TrackBox, ValueEventCollectionBox } from "@opendaw/studio-boxes";
+import { AudioUnitBox } from "@opendaw/studio-boxes";
 import { InstrumentFactories, SchemaParameters } from "@opendaw/studio-adapters";
 import type { Project } from "@opendaw/studio-core";
 import { GitHubCorner } from "@/components/GitHubCorner";
@@ -26,16 +25,17 @@ import { BackLink } from "@/components/BackLink";
 import { DebugLinkBar } from "@/components/DebugLinkBar";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { renderOfflineSlice } from "@/lib/offlineScan";
+import { placeSource } from "@/lib/audit/placeSource";
 import { schemaBoxOf } from "@/lib/deviceFields";
 import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
-import { sourceUuid } from "@/lib/audit/exportRegressionProject";
+import { registerSource } from "@/lib/audit/exportRegressionProject";
+import { isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
 import { prepareRenderCopy } from "@/lib/audit/fxContainers";
 import {
   AES_DEVICES, insertDevice, resolveRows, type AesBuild, type AesDevice, type AesRangeRow, type AesRenderRow, type AesRow,
 } from "@/lib/audit/audioEffectSemanticsRows";
 import type { AesStatus, AesVerdict } from "@/lib/audit/audioEffectSemanticsJudges";
-import type { AesSignal } from "@/lib/audit/audioEffectSemanticsSignals";
 import "@radix-ui/themes/styles.css";
 import { Badge, Button, Callout, Card, Container, Flex, Heading, Table, Text, Theme } from "@radix-ui/themes";
 import { InfoCircledIcon, PlayIcon } from "@radix-ui/react-icons";
@@ -89,31 +89,6 @@ interface Boot {
 }
 
 const rowBpm = (row: AesRenderRow): number => row.bpm ?? DEFAULT_BPM;
-
-/** The row's tempo, then its signal on the copy's Tape track: one file, one region from 0 for the signal's length */
-function placeSource(copy: Project, trackUuid: UUID.Bytes, sampleUuid: UUID.Bytes, signal: AesSignal, bpm: number): void {
-  const { boxGraph, editing } = copy;
-  editing.modify(() => copy.timelineBox.bpm.setValue(bpm));
-  const duration = Math.round(PPQN.secondsToPulses(signal.seconds, bpm));
-  editing.modify(() => {
-    const track = asInstanceOf(boxGraph.findBox(trackUuid).unwrap("the Tape's track is not on the copy"), TrackBox);
-    const file = AudioFileBox.create(boxGraph, sampleUuid, (box) => {
-      box.fileName.setValue(signal.key);
-      box.endInSeconds.setValue(signal.seconds);
-    });
-    const events = ValueEventCollectionBox.create(boxGraph, UUID.generate());
-    AudioRegionBox.create(boxGraph, UUID.generate(), (box) => {
-      box.regions.refer(track.regions);
-      box.file.refer(file);
-      box.events.refer(events.owners);
-      box.position.setValue(0);
-      box.duration.setValue(duration);
-      box.loopOffset.setValue(0);
-      box.loopDuration.setValue(duration);
-      box.label.setValue(signal.key);
-    });
-  });
-}
 
 async function renderWith(boot: Boot, row: AesRenderRow, build: AesBuild | null): Promise<Float32Array[]> {
   const sample = boot.sources.get(row.signal.key);
@@ -182,13 +157,7 @@ const App: React.FC = () => {
       const sources = new Map<string, UUID.Bytes>();
       for (const row of ROWS) {
         if (row.kind !== "render" || sources.has(row.signal.key)) continue;
-        const samples = row.signal.make(RATE);
-        const uuid = await sourceUuid(RATE, samples);
-        const buffer = audioContext.createBuffer(2, samples[0].length, RATE);
-        buffer.getChannelData(0).set(samples[0]);
-        buffer.getChannelData(1).set(samples[1]);
-        buffersRef.current.set(UUID.toString(uuid), buffer);
-        sources.set(row.signal.key, uuid);
+        sources.set(row.signal.key, await registerSource(audioContext, buffersRef.current, RATE, row.signal.make(RATE)));
       }
       const { audioUnitBox, trackBox } = project.editing
         .modify(() => project.api.createInstrument(InstrumentFactories.Tape))
@@ -258,7 +227,7 @@ const App: React.FC = () => {
     } catch (error) {
       // the sink exists on the dev server only: the public host answers 404 or 405 and the run still stands
       const message = error instanceof Error ? error.message : String(error);
-      if (!/HTTP 40[45]\b/.test(message)) throw error;
+      if (!isMissingSink(message)) throw error;
       console.warn(`[audio-effect-semantics] summary not uploaded: no /__verify sink on this host (${message})`);
       setStatus(`Done (no /__verify sink on this host: ${message})`);
     }

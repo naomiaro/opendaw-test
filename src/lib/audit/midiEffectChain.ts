@@ -6,7 +6,7 @@
 import { PointerField, type Box } from "@opendaw/lib-box";
 import { GrooveShuffleBox } from "@opendaw/studio-boxes";
 import { deviceField } from "@/lib/deviceFields";
-import type { EffectBox } from "@opendaw/studio-core";
+import type { EffectBox, Project } from "@opendaw/studio-core";
 
 export function zeitgeistGrooveBox(box: Box): GrooveShuffleBox {
   if (box.name !== "ZeitgeistDeviceBox") throw new Error(`${box.name} is not a Zeitgeist`);
@@ -46,4 +46,15 @@ export function removeMasterMaximizer(editing: { modify(fn: () => void): unknown
     .filter((box) => box.name === "MaximizerDeviceBox");
   editing.modify(() => maximizers.forEach((box) => box.delete()));
   return maximizers.length;
+}
+
+/**
+ * A render copy's master Maximizer removed: exactly one, or it throws (a new project carries one, so any other count
+ * means the copy is not what the audit thinks it is). Shared by the offline audits' `mutateCopy` builds.
+ */
+export function removeCopyMaximizer(copy: Project): void {
+  const master = copy.rootBoxAdapter.audioUnits.adapters().find(unit => unit.isOutput);
+  if (master === undefined) throw new Error("the copy has no master unit");
+  const removed = removeMasterMaximizer(copy.editing, master.audioEffects.unwrap("the master hosts no audio effects").adapters());
+  if (removed !== 1) throw new Error(`expected one master Maximizer, removed ${removed}`);
 }
