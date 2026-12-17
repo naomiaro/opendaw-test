@@ -127,15 +127,14 @@ What the figures show, nothing judged:
 | control | 14 | |
 | **total** | **259** | |
 
-The rows name 397 scene references, 214 distinct renders (22 of them determinism's forced second renders), about
-750 s of audio per page rate.
+The rows name 397 scene references, 215 distinct renders (22 of them determinism's forced second renders), about
+870 s of audio per page rate (the clap's five eight-hit pitch scenes, 28 s each, are 140 s of it).
 
 ## Running part of the audit
 
 `?instrument=` and `?check=` select rows (`resolveContractRows`). A `?check=` run that leaves out `idle` runs
-**ungated**: no gate row is selected, so an instrument whose idle output is not silent (Cubed, its empty pattern
-selected) still has its rows rendered and judged. That is the way to read Cubed's figures; a full run stops its
-rows at the gate as `idle not silent`.
+**ungated**: no gate row is selected, so an instrument whose idle row fails still has its rows rendered and judged.
+Cubed is judged against its idle floor (First runs, below), so a full run no longer stops it at the gate.
 
 The run drops an instrument's stored renders once its last row is done (`SceneCache.done`, controls not counted),
 so a full run holds one instrument's scenes at a time instead of about 290 MB; a control re-renders what it reads.
@@ -163,6 +162,25 @@ renders) are marked so.
   blocker, its oversampler and the Cut high-pass are the device's and carry state from one hit to the next.
 - Hash judges report peak |a − b| and the count of differing frames; partials verdicts and refusals carry both peak
   lists; f0 refusals the window's level; release rows the silence frame in seconds from the note-on and note-off.
+
+## First runs
+
+Two full runs on SDK 0.1.8 in Chrome, before the fixes below: token `1797544588079` at 48 kHz (241 OK, 5 not OK,
+13 errored) and `1797544659582` at 44.1 kHz (242, 4, 13); summaries in `.verify-output/`. Every not-OK and errored row
+was classified as the harness's, not the SDK's; each fix has a test that failed before it, and its figures come from
+cited constants or from models of the crates' arithmetic (not renders), never from the runs.
+
+| row | 48 kHz | 44.1 kHz | cause | fix |
+|---|---|---|---|---|
+| `idle-cubed` | differs, −88.69 dBFS from frame 0 | same | not silent by design: the VCA sums the envelopes and `vca_leak` 0.000233 (`device-cubed/src/voice.rs:444`, `generated.rs:116`), so the free-running oscillator leaks with no note (model −88.2 dBFS). Its 11 other rows were gated (`idle not silent`) | a profile `idleFloor`, Cubed's −85 dBFS (the model + 3 dB): the idle gate on the peak; onset on the first frame over −65 dBFS within +16 (derived from the VCA's ramp, in the profile); release under the floor; release-zero reported as never exact. Every other instrument stays on exact silence |
+| (Cubed's pitch, gated) | | | at velocity 1 the note accents (`merger.rs:25-27`, `cubed.md:184`) and fires the wow cutoff sweep (`voice.rs:213`); Env Mod 0 still leaves `env_mod_residual` 0.20359 on the cutoff (`voice.rs:205`, `generated.rs:90`) | `pitchVelocity` 0.5 for the pitch, tune and tuning scenes (`cubed.md:184-185`, a plain step) and Cutoff 1 (`cubed.md:51`); model −0.20 / −0.21 cents |
+| `pitch-surgeon` | refused, 2 partials matched | same | 130.9 Hz is the sub-sine an octave under (`surgeon.md:125`, `pattern.rs:265`); at Length 0 the gate low-pass sweeps at fixed Hz (`voice.rs:192`) and pulls the keys' partials apart | Length 1 (`surgeon.md:123`), over 1 − Held: the gate holds for the note (`pattern.rs:246-249`, `voice.rs:137`); model 10 partials matched |
+| `tune-drum-clap` | error `'tone' reads 750, written 500` | same | the tune row wrote the tune path twice (the clap's overrides set Tone too) | generic: the tune row's second scene drops an override on the tune path before the write |
+| `pitch-drum-clap`, `tuning-drum-clap` | +234.51, +268.03 cents | +211.28 (tuning OK) | one hit's band read varies with its noise (model: 35 cents standard deviation on the octave with long noise, more on the default 60 ms) | Hands 8, Gap 0.04 s, Decay 0.2 s (`opendrum-clap.md:31-32,41`), window 0..1200 ms, and eight hits per scene 3.5 s apart, the band reader summing the bands over each hit's window. An exception to one note per A/B render, which holds because each hit's noise is reseeded from the hit counter (`clap.rs:139-141`): both renders hear the same seeds. Model over 30 seed sets: octave 14 cents standard deviation at 48 kHz (3 x 14 = 43, under 50), +1 semitone 6, the tune 13 (10, 6, 11 at 44.1 kHz); the 11-semitone control 98 cents off on average, never under 68. The rig's region grows to 16 bars to hold the hits |
+| `pitch-drum-perc`, `tune-drum-perc` | −4.97, −2.78 cents (key 60 +5.89) | −4.96, −2.78 | NSDF reads a decaying sine sharp, the bias growing as (decay rate / f0)^2: model +6.4 cents at 120 Hz, Decay 0.2 s, over 10..250 ms | Decay 4 s (the field's maximum; `opendrum-perc.md:42`), model under 0.05 cents. `PITCH_TOLERANCE_CENTS`' doc now says the bias is derived per instrument; checked on the same model: kick +0.22, tom +0.48, Korpus +0.03 cents (the other f0 rows sustain, or ring for seconds) |
+
+The probe's −1.652e-6 for Cubed's idle render (Probe observations) is the sample at its first non-zero frame, frame 0,
+not the render's peak; the runs report the peak.
 
 ## Citations re-read
 

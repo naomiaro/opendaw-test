@@ -6,11 +6,13 @@
  * default note serves onset, release, determinism's first render, pitch 60, tuning 440 and velocity 1) render once.
  *
  * Scene timing: 120 bpm, one note of one beat (960 pulses) at bar 2 (pulse 3840, frame 96 000 at 48 kHz, on the
- * 10-pulse grid), velocity 1, A4 440; the off-grid onset row at 130 bpm, pulse 3847 (a fractional frame at both
- * page rates). Every scene of a profile at one bpm lasts as long as its default scene: the note-on, then the note
- * (sustaining profiles) and the release limit, or the pitch window if it ends later, then TAIL_SECONDS. Every A/B
- * render holds one note, first and alone (the spec's Seeding rule: per-note variation is seeded by a note counter);
- * only `varies` holds two.
+ * 10-pulse grid), velocity 1 (a profile's `pitchVelocity` in its pitch, tune and tuning scenes), A4 440; the
+ * off-grid onset row at 130 bpm, pulse 3847 (a fractional frame at both page rates). Every scene of a profile at one
+ * bpm lasts as long as its default scene: the note-on, then the note (sustaining profiles) and the release limit, or
+ * the pitch window if it ends later, then TAIL_SECONDS. Every A/B render holds one note, first and alone (the spec's
+ * Seeding rule: per-note variation is seeded by a note counter); `varies` holds two, and a profile's `pitchHits`
+ * (the clap: its hits reseeded from the hit counter, so both renders hear the same seeds) its pitch, tune and tuning
+ * scenes hold that many, each lasting to the last hit's pitch window.
  */
 import { fmt, LEVEL_FLOOR_DB, LevelFloorError, num } from "./audioEffectSemanticsJudges";
 import type { MrStatus } from "./mixerRoutingJudges";
