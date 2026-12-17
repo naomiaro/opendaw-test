@@ -55,7 +55,7 @@ next tick.
 
 - `render-start-anchors` is stricter than the spec's "within one quantum of phase". The spec allowed a quantum because
   bar 3 is not a whole number of quanta at 44.1 kHz at 120 bpm. At 187.5 bpm a bar is 1.28 s, 480 quanta at 48 kHz and
-  441 at 44.1 kHz, so the two renders' quanta coincide at both rates and the row holds them to 2 float ulp. Its LFO
+  441 at 44.1 kHz, so the two renders' quanta coincide at both rates and the row holds them to 2.4e-7 (2 ulp at 1.0). Its LFO
   runs at 4 bars, so bar 3 is half a turn in. A render that restarted the turn at 0 would read the sine inverted and
   fail the row. With a 1-bar cycle, bar 3 sat on a whole turn and that defect would have passed.
 - `realign-on-pause-resume` is `realign-on-stop-play`. The offline renderer has no pause: `OfflineEngineRenderer.stop()`
@@ -67,7 +67,7 @@ next tick.
   free-running clock running on from the paused position) is not measurable offline.
 - The loop and marker rows run at 187.5 bpm, not one bar at 120. A bar is then 480 quanta at 48 kHz and 441 at 44.1 kHz,
   whole at both rates, where 120 bpm gives a whole number at 48 kHz only. At 48 kHz every pass is held to the first
-  within 2 float ulp; at 44.1 kHz the wrap can land a quantum late in float, so the first quantum of each pass is left
+  within 2.4e-7 (2 ulp at 1.0); at 44.1 kHz the wrap can land a quantum late in float, so the first quantum of each pass is left
   out there (the spec's one quantum of anchor granularity).
 - Graph rows take a `ModGraphIO` (`modulationGraphIO.ts`) instead of one copy: `applyModScene` runs once per copy, and
   the not-modulatable and pattern rows try each edit on a fresh copy, a refusal being the schema's "does not satisfy any
@@ -153,7 +153,7 @@ read `differs`. All seven read `differs` at both rates:
 | `control-wrong-sign` | negative-depth-inverts' mirror reader | B at +0.3 judged as the −0.3 mirror | worst error 6.00e-1 at tick 0 |
 | `control-wrong-landmark` | `fitProbe` | a Phase-0 sine judged as starting at its peak (Phase 0.25) | worst error 5.66e-1 |
 | `control-different-seed-identical` | random-seed-deterministic's bitwise identity | seeds 4242 and 4243 judged as one | first difference at tick 0 |
-| `control-still-probe-moving` | macro-holds-while-stopped's `judgeConstant` | an LFO-moved probe judged still | span 8.00e-1 |
+| `control-still-probe-moving` | macro-holds-while-stopped's own reader (`heldAfterStopJudge`: still, and at the stopped position's value) | its script with a 1/4 sine also on A, which runs while stopped | span 8.00e-1 on the first build (an LFO-moved probe through a private stillness reader); the rebuilt control's figure comes with the next run |
 | `control-depth-zero-enabled` | nothing-contributes-bit-identical's bitwise identity | depth 0 enabled judged as moving like depth 0.25 | first difference at frame 250; depth 0 against no assignment: 48000 values bit-identical (reported) |
 | `control-steps-order-wrong` | `fitSteps` (the Mode rows) | Forward judged as Backward | worst error 5.20e-1 |
 
@@ -204,6 +204,9 @@ All of these went through Playwright with a real click on Run audit, dev server 
   - `?rate=48000`: counts 77, 7, 0 in 9.0 s. Summary `modulation-summary-1797534381315.json`.
   - `?rate=44100`: counts 77, 7, 0 in 8.9 s. Summary `modulation-summary-1797534401423.json`.
   The seven not-OK rows are the findings above, the same at both rates; every control reads `differs`.
+- 2026-12-17, `modulation-follows-delayed-audio` (pdc family), judged exactly after the one-quantum bracket of the
+  first build was removed: worst 5.52e-8 at 48 kHz (latency 384 frames, 3 quanta; `modulation-summary-1797533714003.json`)
+  and 6.33e-8 at 44.1 kHz (353 frames, 2.76 quanta; `modulation-summary-1797533728440.json`).
 
 ## Reading a later run
 

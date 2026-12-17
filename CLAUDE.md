@@ -390,7 +390,8 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `probe-reference` and `edge-saw` stop the run if not OK. Seven positive controls (`control-*`) must read `differs`.
   Expect every row OK except the seven findings: `loop-does-not-rephase-sync`, `loop-does-not-rephase-free` (a loop
   re-phases both; the manual says both that it does and that it does not), `realign-on-stop-play` (a Free LFO's first
-  quantum after Play is stale), `sync-under-tempo-automation` (Sync advances at the stored bpm), `steps-random-reorders`
+  quantum after Play is stale), `sync-under-tempo-automation` (Sync does not follow the automated tempo; one-off runs in the finding's note show it
+  takes the stored bpm), `steps-random-reorders`
   (Random draws per step), `random-levels-one` (Levels 1 continuous), `random-phase` (Phase a share of one step). Any
   other row not OK or an errored row is the finding; a finding row turning OK is a fix or a manual change landing. A
   `?family=` run leaves out the controls: follow it with `?family=control`. A finished run leaves `#audit-state` at
