@@ -22,22 +22,30 @@ import { EDGE_GUARD_TURNS, LFO_RATE_PULSES, MODEL_TOL, pulseOfFrame, type ModelG
 /** `StepsDirection` (pinned by the test) */
 export const STEP_DIRECTION = { forward: 0, backward: 1, pingPong: 2, alternate: 3, random: 4 } as const;
 
-const mod = (i: number, n: number): number => ((i % n) + n) % n;
-
-/** The pattern step played at step `i` of the sequence in a non-random Mode */
-export function stepOrder(direction: number, i: number, n: number): number {
+/**
+ * One full period of a non-random Mode, written from its words: Forward is one pass up the pattern, Backward one pass
+ * down, Ping-Pong a pass up then a pass down (each end met twice), Alternate a pass up then back down without meeting
+ * either end again. A bounce needs three steps or more to be one: no row draws fewer, so fewer throw.
+ */
+export function modePeriod(direction: number, n: number): readonly number[] {
+  if (!Number.isInteger(n) || n < 1) throw new Error(`a pattern of ${n} steps`);
+  const up = Array.from({ length: n }, (_, k) => k);
+  const down = [...up].reverse();
+  const bounce = direction === STEP_DIRECTION.pingPong || direction === STEP_DIRECTION.alternate;
+  if (bounce && n < 3) throw new Error(`the step model folds a bounce over three steps or more, not ${n}`);
   switch (direction) {
-    case STEP_DIRECTION.forward: return mod(i, n);
-    case STEP_DIRECTION.backward: return n - 1 - mod(i, n);
-    case STEP_DIRECTION.pingPong: return mod(Math.floor(i / n), 2) === 0 ? mod(i, n) : n - 1 - mod(i, n);
-    case STEP_DIRECTION.alternate: {
-      if (n < 3) return mod(i, n);
-      const period = 2 * n - 2;
-      const local = mod(i, period);
-      return local < n ? local : period - local;
-    }
+    case STEP_DIRECTION.forward: return up;
+    case STEP_DIRECTION.backward: return down;
+    case STEP_DIRECTION.pingPong: return [...up, ...down];
+    case STEP_DIRECTION.alternate: return [...up, ...down.slice(1, -1)];
     default: throw new Error(`Mode ${direction} has no fixed order`);
   }
+}
+
+/** The pattern step played at step `i` of the sequence in a non-random Mode: its place in the Mode's period */
+export function stepOrder(direction: number, i: number, n: number): number {
+  const period = modePeriod(direction, n);
+  return period[((i % period.length) + period.length) % period.length];
 }
 
 /** What a stored step value emits before Range (§4) */

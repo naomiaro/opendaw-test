@@ -122,12 +122,35 @@ const OTHER_SEED = renderOf("Random seed 4242 on A, seed 4243 on B", [
   { spec: randomSpec("one"), probe: "A" }, { spec: randomSpec("two", { seed: SEED + 1 }), probe: "B" },
 ]);
 
+/**
+ * The same render from two bars in: a running generator (drawing on from wherever it was started) would play its
+ * first steps again there; a sequence drawn from the seed plays at each step what the render from 0 played there
+ */
+const SAME_SEED_LATER: ModRender = { ...SAME_SEED, label: "the same, rendered from pulse 3840 (step 16) for 1.5 s", startPulse: 3840, seconds: 1.5 };
+const MIN_SHARED_STEPS = 16;
+
 const sameSeedJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
-  requireRenders("random-seed-deterministic", renders, 1);
+  requireRenders("random-seed-deterministic", renders, 2);
   const [a, b] = (["A", "B"] as const).map((probe) => Float32Array.from(ticksOf(renders[0], SAME_SEED, probe, ctx), (tick) => tick.value));
   requireMotion(Array.from(b), "probe B");
-  const verdict = judgeIdentical(holds, a, b, { bitwise: true });
-  return { ...verdict, figure: `two modulators of seed ${SEED}, tick by tick: ${verdict.figure}` };
+  const twins = judgeIdentical(holds, a, b, { bitwise: true });
+  const first = drawsOf(renders[0], SAME_SEED, "A", ctx);
+  const later = drawsOf(renders[1], SAME_SEED_LATER, "A", ctx);
+  const firstAt = new Map(first.map((draw) => [draw.index, draw.value]));
+  const shared = later.filter((draw) => firstAt.has(draw.index));
+  if (shared.length < MIN_SHARED_STEPS) throw new Error(`the renders share ${shared.length} steps, at least ${MIN_SHARED_STEPS} needed`);
+  const differing = shared.filter((draw) => !Object.is(draw.value, firstAt.get(draw.index))).map((draw) => draw.index);
+  return allOf(holds, [
+    { label: "one seed twice", verdict: { ...twins, figure: `two modulators of seed ${SEED}, tick by tick: ${twins.figure}` } },
+    heldPart(holds, first, "A from 0"),
+    heldPart(holds, later, "A from 3840"),
+    {
+      label: "from the seed, not a running generator", verdict: condition(holds, differing.length === 0,
+        differing.length === 0 ? `the render from pulse 3840 plays at each of ${shared.length} shared steps what the render from 0 played`
+          : `${differing.length} of ${shared.length} shared steps differ (first at step ${differing[0]})`,
+        { shared: shared.length, differing: differing.length }),
+    },
+  ]);
 };
 
 /** At least this share of the steps must draw differently under another seed */
@@ -212,8 +235,19 @@ const oneLevelJudge = (holds: MrStatus) => (renders: readonly TransportRender[],
   requireMotion(ticksOf(renders[0], LEVELS_1, "B", ctx).map((tick) => tick.value), "probe B (Levels 0)");
   const draws = drawsOfTicks(ticksOf(renders[0], LEVELS_1, "A", ctx), LEVELS_1, "A", ctx);
   const distinct = distinctOf(draws);
-  return condition(holds, distinct === 1, `Levels 1 on A: ${distinct} distinct values (bit for bit) in ${draws.length} steps, one expected; ${collisionsOf(draws)}`,
-    { distinct, steps: draws.length });
+  // a lost assignment holds A at its base, which is one value too: the one value must be the modulator's
+  const atBase = draws.filter((draw) => Math.abs(draw.raw) <= DRAW_TOL).length;
+  return allOf(holds, [
+    {
+      label: "one value", verdict: condition(holds, distinct === 1,
+        `Levels 1 on A: ${distinct} distinct values (bit for bit) in ${draws.length} steps, one expected; ${collisionsOf(draws)}`, { distinct, steps: draws.length }),
+    },
+    {
+      label: "connected", verdict: condition(holds, atBase === 0,
+        atBase === 0 ? "no step of A sits at its unmodulated base" : `${atBase} of ${draws.length} steps of A sit at its unmodulated base ${BASE}: nothing reaches A there (or its one level is the centre)`,
+        { atBase }),
+    },
+  ]);
 };
 
 // random-smooth-glides: Smooth 1 on A, its Smooth-0 twin (the same seed) on B gives the steps' values
@@ -377,7 +411,7 @@ export const RANDOM_ROWS: readonly ModAnyRow[] = [
   renderRow({
     id: "random-seed-deterministic", family: "random", label: "The same seed gives the same sequence",
     claim: `${RANDOM_CLAIM}" (two modulators of one seed, tick by tick, bit for bit)`,
-    authority: "manual", renders: [SAME_SEED], judge: sameSeedJudge,
+    authority: "manual", renders: [SAME_SEED, SAME_SEED_LATER], judge: sameSeedJudge,
   }),
   renderRow({
     id: "random-seed-changes", family: "random", label: "Another seed gives another sequence",
@@ -406,7 +440,7 @@ export const RANDOM_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "random-levels-one", family: "random", label: "Levels 1 gives one value",
-    claim: `${LEVELS_CLAIM} (Levels 1: "that many values" is one; its Levels-0 twin on B must move)`,
+    claim: `${LEVELS_CLAIM} (Levels 1: "that many values" is one, and not A's unmodulated base; its Levels-0 twin on B must move)`,
     authority: "manual", renders: [LEVELS_1], judge: oneLevelJudge,
   }),
   renderRow({

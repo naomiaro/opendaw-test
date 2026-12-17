@@ -41,9 +41,11 @@ interface Noise {
 
 const drawOf = ({ seed, loop = 0, levels = 0 }: Noise) => (index: number): number => {
   const raw = fakeDraw(seed, loop > 0 ? ((index % loop) + loop) % loop : index);
+  // "quantises the output to that many values": an even grid of `levels` values over −1..1, the nearest one taken;
+  // fewer than two values leave the draw as it is (the row reading that is random-levels-one)
   if (levels < 2) return raw;
-  const steps = levels - 1;
-  return Math.min(steps, Math.max(0, Math.floor((raw + 1) * 0.5 * steps + 0.5))) / steps * 2 - 1;
+  const grid = Array.from({ length: levels }, (_, k) => -1 + (2 * k) / (levels - 1));
+  return grid.reduce((best, level) => (Math.abs(level - raw) < Math.abs(best - raw) ? level : best));
 };
 
 /** Each probe from its noise (base 0.5, depth 0.4) */
@@ -90,7 +92,11 @@ describe("RANDOM_ROWS", () => {
 const CASES: Record<string, { holds: (spec: ModRender) => Partial<Record<ProbeKey, Noise>>; defects: Record<string, (spec: ModRender) => Partial<Record<ProbeKey, Noise>>> }> = {
   "random-seed-deterministic": {
     holds: (spec) => noiseOf(spec),
-    defects: { "B drawing another sequence from the same seed": (spec) => noiseOf(spec, (p, n) => (p === "B" ? { ...n, seed: n.seed + 1 } : n)) },
+    defects: {
+      "B drawing another sequence from the same seed": (spec) => noiseOf(spec, (p, n) => (p === "B" ? { ...n, seed: n.seed + 1 } : n)),
+      // a generator started with the render draws its first steps again from wherever the render starts
+      "a running generator": (spec) => noiseOf(spec, (_p, n) => ({ ...n, phaseSteps: -(spec.startPulse ?? 0) / 240 })),
+    },
   },
   "random-seed-changes": {
     holds: (spec) => noiseOf(spec),
@@ -236,6 +242,20 @@ describe("random-levels-zero-continuous compares bit for bit", () => {
     expect(verdict.status, verdict.figure).toBe("differs");
     expect(verdict.figure).toContain("47 distinct values");
     expect(verdict.figure).toContain("shared: steps 18, 45 at");
+  });
+});
+
+describe("random-levels-one connectivity", () => {
+  it("differs when A is disconnected (its base throughout), though that is one value", () => {
+    const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
+    const spec = row.renders[0];
+    const b = synthNoise(spec, 48000, noiseOf(spec));
+    const frames = b.channels[2].length;
+    const render = renderOfStems([new Float32Array(frames).fill(0.5), b.channels[2]]);
+    const verdict = row.judge([render], { rate: 48000 });
+    expect(verdict.status, verdict.figure).toBe("differs");
+    expect(verdict.figure).toContain("one value holds");
+    expect(verdict.figure).toContain("sit at its unmodulated base");
   });
 });
 

@@ -99,6 +99,11 @@ describe("the step model's constants and folds", () => {
     });
   });
 
+  it("refuses a bounce over fewer than three steps (no row draws one)", () => {
+    for (const direction of [STEP_DIRECTION.pingPong, STEP_DIRECTION.alternate]) expect(() => stepOrder(direction, 0, 2)).toThrow(/three steps/);
+    expect(stepOrder(STEP_DIRECTION.forward, 3, 2)).toBe(1);
+  });
+
   it("folds Ping-Pong and Alternate as the SDK's StepsModulatorBoxAdapter.passes lists them", () => {
     const project = standInProject();
     for (const direction of [STEP_DIRECTION.forward, STEP_DIRECTION.backward, STEP_DIRECTION.pingPong, STEP_DIRECTION.alternate]) {
