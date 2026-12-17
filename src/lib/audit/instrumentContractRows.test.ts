@@ -303,8 +303,10 @@ describe("CONTRACT_ROWS", () => {
       const tune = rowsOf(profile.id, "tune")[0];
       if (tune !== undefined && profile.tuneControl !== null) {
         const base = profile.overrides.tune ?? [];
+        const kept = base.filter((override) => override.path !== profile.tuneControl?.path);
         expect(tune.scenes[0].overrides).toEqual(base);
-        expect(tune.scenes[1].overrides.slice(0, base.length)).toEqual(base);
+        expect(tune.scenes[1].overrides.slice(0, kept.length)).toEqual(kept);
+        expect(tune.scenes[1].overrides).toHaveLength(kept.length + 1);
         expect(tune.scenes[1].overrides.at(-1)).toMatchObject({ path: profile.tuneControl.path, value: profile.tuneControl.value });
       }
       for (const check of ["pitch", "tuning", "velocity"] as const) {
@@ -314,6 +316,21 @@ describe("CONTRACT_ROWS", () => {
       }
       for (const check of ["onset", "release", "determinism", "varies", "idle"] as const) {
         for (const row of rowsOf(profile.id, check)) for (const scene of row.scenes) expect(scene.overrides, row.id).toEqual([]);
+      }
+    }
+  });
+
+  it("writes the tune path once in the tune row's second scene, even where an override also writes it", () => {
+    // the clap's tune control writes 'tone', which its tune overrides also set: a path written twice fails the
+    // engine's read-back of the first write ("'tone' reads 750, written 500")
+    const clap = PROFILES.find((profile) => profile.id === "drum-clap");
+    const tunePath = clap?.tuneControl?.path;
+    expect(tunePath).toBe("tone");
+    expect((clap?.overrides.tune ?? []).some((override) => override.path === tunePath)).toBe(true);
+    for (const row of CONTRACT_ROWS.filter((candidate) => candidate.check === "tune")) {
+      for (const scene of row.scenes) {
+        const paths = scene.overrides.map((override) => override.path);
+        expect(new Set(paths).size, row.id).toBe(paths.length);
       }
     }
   });

@@ -382,7 +382,12 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
     add({
       id: `tune-${id}`, check: "tune", authority: tune.authority, expected: holds,
       claim: `'${tune.path}' = ${tune.value} moves the pitch by ${tune.expectedSemitones} semitones (${reader})`,
-      scenes: [sceneOf(profile, { overrides }), sceneOf(profile, { overrides: [...overrides, write] })],
+      // an override on the tune path itself is dropped from the second scene: the engine reads each write back, and
+      // a path written twice fails the first read-back
+      scenes: [
+        sceneOf(profile, { overrides }),
+        sceneOf(profile, { overrides: [...overrides.filter((override) => override.path !== tune.path), write] }),
+      ],
       judge: (renders, rate) => {
         const [a, b] = two(renders, `tune-${id}`);
         return judgeShift(holds, a, b, pitchWindow(profile, rate), tune.expectedSemitones, reader, tolerance);

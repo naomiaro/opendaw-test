@@ -9,8 +9,9 @@
  * - `overrides.pitch` applies to both renders of the pitch row (keys 60 and 72), `overrides.tune` to both renders of
  *   the tune row, `overrides.tuning` to both renders of the tuning row (A4 440 and 466.16), `overrides.velocity` to
  *   both renders of the velocity row. Onset, release, determinism and varies read the factory default sound.
- * - The tune row's second render applies `overrides.tune` first and the control's write after it, so a control that
- *   writes a path an override also writes replaces it; `expectedSemitones` is the shift from the first render.
+ * - The tune row's second render applies `overrides.tune` without any override on the control's own path, then the
+ *   control's write (each path is written once: the engine reads every write back); `expectedSemitones` is the shift
+ *   from the first render.
  * - A manual quote is copied verbatim from `packages/app/manual/public/devices/instruments/<file>` in the openDAW
  *   checkout pinned to the installed release; `where` is `<file>:<line>` or `<file>:<first>-<last>`.
  */
