@@ -1,0 +1,436 @@
+// Plain Node must load this file: no SDK value imports.
+/**
+ * The synth profiles: Vaporisateur, Neon, Tubular, Korpus, Apparat (the audit's test script), Guitar (Keys mode), Cubed
+ * (its pattern empty) and Surgeon (its pattern selector Off). Source paths are in the openDAW checkout pinned to the
+ * installed release (`crates/stock-devices/…`); manual paths under `packages/app/manual/public/devices/instruments/`.
+ */
+import type { Override } from "../instrumentContractTypes";
+import {
+  C4_HZ, ONSET_ONE_FRAME, ONSET_ONE_FRAME_REASON, RISES_MARGIN_DB, manual, source, type InstrumentProfile,
+} from "./types";
+
+const VAPORISATEUR_PITCH = source(
+  "crates/stock-devices/device-vaporisateur/src/lib.rs:166: the note's frequency is midi_to_hz_base(key + cent, " +
+    "abi::base_frequency()), equal temperament against the project's A4",
+);
+
+/** Shared with the Composite profile, whose one layer is a Vaporisateur */
+export const VAPORISATEUR_RELEASE = {
+  seconds: 0.55,
+  authority: source(
+    "box default Release 0.5 s (plugin.json create: release 0.5, sustain 0.5) falls linearly to 0 in its time " +
+      "(device-vaporisateur/src/adsr.rs:1-4,75, the rate sustain / release); the voice ends once its envelope is " +
+      "complete and its smoothed gain is under SILENCE_THRESHOLD 1e-4 (voice.rs:25,165-166), the gain smoother's " +
+      "3 ms time constant (voice.rs:26) taking ln(1e4) x 3 ms = 28 ms from any level to that threshold: " +
+      "0.5 + 0.028 s, rounded up to 0.55 s",
+  ),
+};
+
+export const vaporisateur: InstrumentProfile = {
+  id: "vaporisateur",
+  label: "Vaporisateur",
+  factory: "Vaporisateur",
+  overrides: {},
+  pitch: { kind: "tracked", reader: "f0", hzAtKey60: C4_HZ, authority: VAPORISATEUR_PITCH },
+  pitchWindowMs: [100, 450],
+  tuneControl: {
+    path: "oscillators.0.tune",
+    value: 100,
+    expectedSemitones: 1,
+    authority: manual("vaporisateur.md:94", "Fine pitch adjustment in cents (-100 to +100)."),
+  },
+  projectTuning: { kind: "follows", authority: VAPORISATEUR_PITCH },
+  velocity: {
+    kind: "rises",
+    marginDb: RISES_MARGIN_DB,
+    velocities: [1, 0.5],
+    authority: source(
+      "crates/stock-devices/device-vaporisateur/src/voice.rs:127: the voice gain is velocity_to_gain(velocity), " +
+        "the identity (crates/dsp/src/lib.rs:75-79)",
+    ),
+  },
+  sustains: true,
+  onsetLimitFrames: ONSET_ONE_FRAME,
+  onsetReason: ONSET_ONE_FRAME_REASON,
+  releaseLimitSeconds: VAPORISATEUR_RELEASE.seconds,
+  releaseAuthority: VAPORISATEUR_RELEASE.authority,
+  exactZero: {
+    judged: true,
+    authority: source(
+      "crates/stock-devices/device-vaporisateur/src/voice.rs:165-166: the voice returns ended once its envelope is " +
+        "complete and its gain under 1e-4; an ended voice adds nothing to the output",
+    ),
+  },
+  variesPerNote: null,
+};
+
+export const neon: InstrumentProfile = {
+  id: "neon",
+  label: "Neon",
+  factory: "Neon",
+  overrides: {},
+  pitch: {
+    kind: "tracked",
+    reader: "f0",
+    hzAtKey60: C4_HZ,
+    authority: source(
+      "crates/stock-devices/device-neon/src/lib.rs:255: midi_to_hz_base(key + cent, abi::base_frequency()); " +
+        "vibrato depth 0 and detune 0 are the box defaults",
+    ),
+  },
+  pitchWindowMs: [100, 450],
+  tuneControl: {
+    path: "octave",
+    value: 1,
+    expectedSemitones: 12,
+    authority: manual("neon.md:66", "Transposes the whole instrument in octaves."),
+  },
+  projectTuning: {
+    kind: "follows",
+    authority: source("crates/stock-devices/device-neon/src/lib.rs:255: midi_to_hz_base(…, abi::base_frequency())"),
+  },
+  velocity: {
+    kind: "rises",
+    marginDb: RISES_MARGIN_DB,
+    velocities: [1, 0.5],
+    authority: source(
+      "crates/stock-devices/device-neon/src/voice.rs:231,359: each sample is scaled by velocity_to_gain(velocity), " +
+        "the identity",
+    ),
+  },
+  sustains: true,
+  onsetLimitFrames: ONSET_ONE_FRAME,
+  onsetReason: ONSET_ONE_FRAME_REASON,
+  releaseLimitSeconds: 0.15,
+  releaseAuthority: source(
+    "the factory's DCA envelopes sustain at step 1 and release at rate 70 (device-neon/plugin.json create: " +
+      "envelopes.2.rate2 / envelopes.5.rate2 = 70), a full 99 → 0 swing at rate 70 taking 0.064 s " +
+      "(device-neon/src/envelope.rs:23-31, the measured ladder); the voice ends when its DCA envelopes finish " +
+      "(voice.rs:274,336). No manual figure. 0.064 s plus 86 ms for any stage after the voices: 0.15 s",
+  ),
+  exactZero: { judged: false },
+  variesPerNote: null,
+};
+
+export const tubular: InstrumentProfile = {
+  id: "tubular",
+  label: "Tubular",
+  factory: "Tubular",
+  overrides: {
+    velocity: [
+      {
+        path: "operators.0.velocitySens",
+        value: 7,
+        reason:
+          "the factory sets every operator's Velocity sensitivity to 0, so velocity moves nothing; the manual gives " +
+          "it 0 to 7 (tubular.md:86); 7 on the only sounding operator (operators.0, output level 99) lets velocity " +
+          "reach the level",
+      },
+    ],
+  },
+  pitch: {
+    kind: "tracked",
+    reader: "f0",
+    hzAtKey60: C4_HZ,
+    authority: source(
+      "crates/stock-devices/device-tubular/src/lib.rs:106,118-120: the project A4 read at init and each key " +
+        "offset against it; the factory sounds operator 0 alone at ratio 1 (coarse 1, detune 7 = centre)",
+    ),
+  },
+  pitchWindowMs: [100, 450],
+  tuneControl: {
+    path: "transpose",
+    value: 31,
+    expectedSemitones: 7,
+    authority: manual("tubular.md:29", "**Transpose** (in semitones, C3 = unchanged)"),
+  },
+  projectTuning: {
+    kind: "follows",
+    authority: source(
+      "crates/stock-devices/device-tubular/src/lib.rs:106: state.base_frequency = abi::base_frequency() at init; " +
+        "the render copy's A4 is set before its renderer is created",
+    ),
+  },
+  velocity: {
+    kind: "rises",
+    marginDb: RISES_MARGIN_DB,
+    // velocity is quantised to 1..127 (lib.rs:119): 127 and 64 sit on that grid
+    velocities: [1, 64 / 127],
+    authority: manual(
+      "tubular.md:86",
+      "**SENS**: **AMS** (amplitude modulation sensitivity 0 to 3 for the LFO), **Velocity** (0 to 7)",
+    ),
+  },
+  sustains: true,
+  onsetLimitFrames: 63,
+  onsetReason:
+    "Tubular renders fixed blocks of N = 64 frames (device-tubular/src/lib.rs:36-37, render_frame every N frames " +
+    "at 127-137), so a note waits for the next block: at most N - 1 = 63 frames",
+  releaseLimitSeconds: 0.25,
+  releaseAuthority: source(
+    "no manual figure. The operator's release stage is Rate 4 = 99, the DX7 envelope's fastest (device-tubular/src/" +
+      "env.rs); the output DC blocker always runs (fx.rs:70,101-108, pole 1 - 126 / rate, a 7.9 ms time constant), " +
+      "so after the voice the output decays by that constant: 12 time constants (95 ms) take a full-scale sample to " +
+      "−120 dBFS. 0.1 s for the release stage plus that, rounded up: 0.25 s",
+  ),
+  exactZero: { judged: false },
+  variesPerNote: null,
+};
+
+export const korpus: InstrumentProfile = {
+  id: "korpus",
+  label: "Korpus",
+  factory: "Korpus",
+  overrides: {},
+  pitch: {
+    kind: "tracked",
+    reader: "f0",
+    hzAtKey60: C4_HZ,
+    authority: source(
+      "crates/stock-devices/device-korpus/src/device.rs:77: midi_to_hz_base(key + cent, abi::base_frequency()); " +
+        "the default object A is Marimba, its first mode at ratio 1 (engine/tables.rs:36)",
+    ),
+  },
+  pitchWindowMs: [50, 450],
+  tuneControl: {
+    path: "tuneA",
+    value: 7,
+    expectedSemitones: 7,
+    authority: manual("korpus.md:149", "Transposes the object in semitones (±24)."),
+  },
+  projectTuning: {
+    kind: "follows",
+    authority: source("crates/stock-devices/device-korpus/src/device.rs:77: midi_to_hz_base(…, abi::base_frequency())"),
+  },
+  velocity: {
+    kind: "rises",
+    marginDb: RISES_MARGIN_DB,
+    velocities: [1, 0.5],
+    authority: manual("korpus.md:224", "Velocity morphs the exciter, not just the level"),
+  },
+  // the default exciter is Strike: the struck object rings by its own decay, the note-off does not end it
+  sustains: false,
+  onsetLimitFrames: ONSET_ONE_FRAME,
+  onsetReason: `the default exciter is Strike, "a raised-cosine force pulse" (korpus.md:43), which starts at 0: ${ONSET_ONE_FRAME_REASON}`,
+  releaseLimitSeconds: 3.5,
+  releaseAuthority: source(
+    "a struck Marimba (object A default) rings by its modes' T60: the first mode's 1.4 s (engine/tables.rs:36) x " +
+      "t60_scale(Damping 0.5) = 0.12 + 3.4 x 0.25 = 0.97 (engine/driven.rs:29-31) x sqrt(1.6) (driven.rs:47) = " +
+      "1.72 s to −60 dB. From full scale to −120 dBFS is twice that, 3.44 s, rounded up to 3.5 s from the note-on. " +
+      "No manual figure (korpus.md:141 'Overall decay time'). Longer than the probe's 2 s after the note: the render " +
+      "is sized from this limit",
+  ),
+  exactZero: { judged: false },
+  variesPerNote: null,
+};
+
+export const apparat: InstrumentProfile = {
+  id: "apparat",
+  label: "Apparat (contract test script)",
+  factory: "Apparat",
+  overrides: {},
+  pitch: {
+    kind: "tracked",
+    reader: "f0",
+    hzAtKey60: C4_HZ,
+    authority: source(
+      "src/lib/audit/instrumentContractBuilders.ts CONTRACT_APPARAT_SCRIPT (this repo): a sine at " +
+        "440 x 2^((key − 69 + cent / 100) / 12)",
+    ),
+  },
+  pitchWindowMs: [100, 450],
+  tuneControl: null,
+  projectTuning: {
+    kind: "reported",
+    authority: source(
+      "no base_frequency read in crates/stock-devices/device-apparat/src (debug/2026-12-17-instrument-contract/" +
+        "note.md, Citations re-read); the host passes a script the key and cents only, and the test script tunes " +
+        "against 440",
+    ),
+  },
+  velocity: {
+    kind: "rises",
+    marginDb: RISES_MARGIN_DB,
+    velocities: [1, 0.5],
+    authority: source("src/lib/audit/instrumentContractBuilders.ts CONTRACT_APPARAT_SCRIPT (this repo): gain = velocity"),
+  },
+  sustains: true,
+  onsetLimitFrames: ONSET_ONE_FRAME,
+  onsetReason: `the test script's sine starts at phase 0: ${ONSET_ONE_FRAME_REASON}`,
+  releaseLimitSeconds: 0.01,
+  releaseAuthority: source(
+    "src/lib/audit/instrumentContractBuilders.ts CONTRACT_APPARAT_SCRIPT (this repo): a 5 ms linear release to " +
+      "exactly 0, then the voice is removed; 5 ms more for the note-off's place inside its 128-frame render quantum " +
+      "(2.7 ms at 48 kHz, 2.9 ms at 44.1 kHz): 0.01 s",
+  ),
+  exactZero: {
+    judged: true,
+    authority: source(
+      "src/lib/audit/instrumentContractBuilders.ts CONTRACT_APPARAT_SCRIPT (this repo): gain falls to 0 and the voice " +
+        "is spliced out, so nothing is added after it",
+    ),
+  },
+  variesPerNote: null,
+};
+
+const GUITAR_PITCH_OVERRIDES: readonly Override[] = [
+  { path: "body", value: 0, reason: "Body Off, \"the bare strings\" (guitar.md:217): no body resonances under the string's period" },
+  {
+    path: "pluckVariation",
+    value: 0,
+    reason: "Pluck's variation \"gives every pick its own color\" (guitar.md:196); 0 keeps the two keys' picks alike",
+  },
+  {
+    path: "dampingVariation",
+    value: 0,
+    reason:
+      "Damping's variation \"lets some picks ring a little longer and brighter\" (guitar.md:204-205); 0 keeps the " +
+      "two keys' strings alike",
+  },
+];
+
+export const guitar: InstrumentProfile = {
+  id: "guitar",
+  label: "Guitar (Keys mode)",
+  factory: "Guitar",
+  overrides: { pitch: GUITAR_PITCH_OVERRIDES, tuning: GUITAR_PITCH_OVERRIDES },
+  pitch: {
+    kind: "tracked",
+    reader: "f0",
+    hzAtKey60: C4_HZ,
+    authority: source(
+      "crates/stock-devices/device-guitar/src/device.rs:546,583: in Keys mode a note plucks a string at its own key " +
+        "plus cents, against abi::base_frequency(); guitar.md:39 \"Every note you play lands on a string\"",
+    ),
+  },
+  // guitar.md:207: "A hard pick starts a little sharp and settles on its pitch" (the twang falls over TWANG_TIME 0.04 s,
+  // string.rs:12): read from 150 ms, before the note-off at 500 ms
+  pitchWindowMs: [150, 450],
+  tuneControl: null,
+  projectTuning: {
+    kind: "follows",
+    authority: source(
+      "crates/stock-devices/device-guitar/src/device.rs:583: the pluck reads abi::base_frequency()",
+    ),
+  },
+  velocity: {
+    kind: "rises",
+    marginDb: RISES_MARGIN_DB,
+    velocities: [1, 0.5],
+    authority: source(
+      "crates/stock-devices/device-guitar/src/device.rs:546: a Keys note plucks at velocity x (0.4 + 0.8 x Velocity) " +
+        "x its variation (the variation's seed is the note's id, the same for both renders' first note)",
+    ),
+  },
+  // Keys mode: the note's string rings until its note-off, which damps it (device.rs:702-709, string.rs:445-451)
+  sustains: true,
+  onsetLimitFrames: 184,
+  onsetReason:
+    "the stroke humanize delay (HUMANIZE 0.012 s, device.rs:26,473) is on the strum path only; in Keys mode the first " +
+    "note is queued with delay 0 (device.rs:535). The string is a delay line one period long (string.rs:392, " +
+    "period = rate / frequency), so the pluck reaches the output within one period of the note: key 60 at 261.63 Hz " +
+    "is 183.5 frames at 48 kHz (168.6 at 44.1 kHz): 184",
+  releaseLimitSeconds: 0.25,
+  releaseAuthority: source(
+    "the note-off releases its string (device.rs:702-709) to RELEASE_T60 0.08 s (string.rs:27,445-451); full scale to " +
+      "−120 dBFS is twice that, 0.16 s; the body's wood ring (body.rs:8, WOOD_TIME 4 ms) after it; rounded up to " +
+      "0.25 s after the note-off",
+  ),
+  exactZero: { judged: false },
+  variesPerNote: {
+    kind: "varies",
+    authority: manual("guitar.md:4", "Every string is a physical model, so no two strokes sound exactly the same."),
+  },
+};
+
+export const cubed: InstrumentProfile = {
+  id: "cubed",
+  label: "Cubed (pattern empty)",
+  factory: "Cubed",
+  overrides: {},
+  pitch: {
+    kind: "tracked",
+    reader: "f0",
+    hzAtKey60: C4_HZ,
+    authority: source(
+      "crates/stock-devices/device-cubed/src/voice.rs:331: 440 x 2^((key − 69 + tuning) / 12); cubed.md:179-180 " +
+        "accepts notes from the piano roll into the same voice",
+    ),
+  },
+  pitchWindowMs: [100, 450],
+  tuneControl: {
+    path: "tuning",
+    value: 700,
+    expectedSemitones: 7,
+    authority: manual("cubed.md:47", "Master tuning in cents, ±1200 (an octave either way)."),
+  },
+  projectTuning: {
+    kind: "reported",
+    authority: source(
+      "crates/stock-devices/device-cubed/src/voice.rs:331: the frequency is computed against a literal 440, not the " +
+        "project's A4; no manual claim either way, so the ratio is shown, not judged",
+    ),
+  },
+  velocity: {
+    kind: "accent",
+    below: [0.5, 0.6],
+    across: [0.6, 1],
+    authority: manual("cubed.md:184", "a note accents at MIDI velocity 100 of 127 or above."),
+  },
+  sustains: true,
+  onsetLimitFrames: ONSET_ONE_FRAME,
+  onsetReason: ONSET_ONE_FRAME_REASON,
+  releaseLimitSeconds: 0.25,
+  releaseAuthority: source(
+    "no manual figure. The amplitude envelope falls 60 dB per veg_fall_ms 25 ms x (1 + 0.52 x (1 − Resonance)) " +
+      "(device-cubed/src/generated.rs:101-102, voice.rs:240-242), 25 ms at the default Resonance 1; the accent's " +
+      "tail 60 dB per accent_release_ms 98.8 ms (generated.rs:104, voice.rs:245-246). 120 dB therefore within 0.2 s; " +
+      "rounded up to 0.25 s after the note-off",
+  ),
+  exactZero: { judged: false },
+  variesPerNote: null,
+};
+
+export const surgeon: InstrumentProfile = {
+  id: "surgeon",
+  label: "Surgeon (pattern Off)",
+  factory: "Surgeon",
+  overrides: {},
+  pitch: {
+    kind: "tracked",
+    // FM with Ratio 1 at 2.41 (not whole: "metallic", surgeon.md): inharmonic partials that all scale with the key
+    reader: "partials",
+    hzAtKey60: null,
+    authority: source(
+      "crates/stock-devices/device-surgeon/src/device.rs:169 and voice.rs:177: a track note plays its key against " +
+        "440 in equal temperament; surgeon.md:36-37 \"While **Off**, Surgeon plays the notes of its track\"",
+    ),
+  },
+  // Length 0 is the shortest hit (SHORTEST 0.05 s to −60 dB, device-surgeon/src/pattern.rs:17,259): read early
+  pitchWindowMs: [5, 100],
+  tuneControl: null,
+  projectTuning: {
+    kind: "reported",
+    authority: source(
+      "crates/stock-devices/device-surgeon/src/voice.rs:177: 440 x 2^((pitch − 69) / 12), a literal 440; the manual " +
+        "sets the pattern's centre in Hz (surgeon.md:23) and makes no claim for track notes",
+    ),
+  },
+  velocity: {
+    kind: "reported",
+    authority: manual("surgeon.md:127", "**Velocity**: how much the velocity of a note changes its strike."),
+  },
+  // Length 0: "from a short hit to a long decay" (surgeon.md:123), the gate envelope ends the note by itself
+  sustains: false,
+  onsetLimitFrames: ONSET_ONE_FRAME,
+  onsetReason: ONSET_ONE_FRAME_REASON,
+  releaseLimitSeconds: 1.5,
+  releaseAuthority: source(
+    "the gate is a hit envelope reaching −60 dB at its decay, SHORTEST 0.05 s to LONGEST 0.9 s by Length " +
+      "(device-surgeon/src/pattern.rs:17-18,259), stopping at −66 dB (hit_envelope.rs:1-6, 0.5 x SILENCE); whatever " +
+      "its curve, idle within 1.43 x decay (the slowest curve's 1 / (1 + rate t)^2 at −66 dB), at most 1.29 s; " +
+      "rounded up to 1.5 s from the note-on",
+  ),
+  exactZero: { judged: false },
+  variesPerNote: null,
+};

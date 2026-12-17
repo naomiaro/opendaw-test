@@ -1,0 +1,165 @@
+// Plain Node must load this file: no SDK value imports.
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { INSTRUMENT_IDS, type InstrumentId } from "../instrumentContractTypes";
+import fieldPaths from "./fieldPaths.json";
+import { PROFILES } from "./index";
+import type { Authority, InstrumentProfile } from "./types";
+
+const byId = (id: InstrumentId): InstrumentProfile => {
+  const profile = PROFILES.find(p => p.id === id);
+  if (profile === undefined) throw new Error(`no profile ${id}`);
+  return profile;
+};
+
+/** Every Authority anywhere in a profile (an object whose kind is "manual" or "source") */
+function authorities(value: unknown, out: Authority[] = []): Authority[] {
+  if (Array.isArray(value)) value.forEach(v => authorities(v, out));
+  else if (value !== null && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if (record.kind === "manual" || record.kind === "source") {
+      if ("where" in record) out.push(record as Authority);
+    }
+    Object.values(record).forEach(v => authorities(v, out));
+  }
+  return out;
+}
+
+const paths = fieldPaths as Record<string, string[]>;
+
+describe("instrument contract profiles", () => {
+  it("has one profile per instrument, in INSTRUMENT_IDS order", () => {
+    expect(PROFILES).toHaveLength(22);
+    expect(PROFILES.map(p => p.id)).toEqual([...INSTRUMENT_IDS]);
+  });
+
+  it("gives every Authority a non-empty quote and where", () => {
+    for (const profile of PROFILES) {
+      const found = authorities(profile);
+      expect(found.length, profile.id).toBeGreaterThan(0);
+      for (const authority of found) {
+        expect(authority.where.trim(), `${profile.id} where`).not.toBe("");
+        if (authority.kind === "manual") expect(authority.quote.trim(), `${profile.id} quote`).not.toBe("");
+      }
+    }
+  });
+
+  it("tracks pitch on every instrument but the shaker", () => {
+    expect(PROFILES.filter(p => p.pitch.kind === "none").map(p => p.id)).toEqual(["drum-shaker"]);
+  });
+
+  it("names the readers the inharmonic and noise drums need", () => {
+    const reader = (id: InstrumentId) => {
+      const pitch = byId(id).pitch;
+      return pitch.kind === "tracked" ? pitch.reader : null;
+    };
+    expect(reader("drum-clap")).toBe("band-shift");
+    for (const id of ["drum-bell", "drum-snare", "drum-perc", "drum-rim", "drum-hat", "drum-cymbal"] as const) {
+      expect(reader(id), id).toBe("partials");
+    }
+  });
+
+  it("reads one key on Playfield", () => {
+    const pitch = byId("playfield").pitch;
+    expect(pitch.kind === "tracked" && pitch.singleKey).toBe(true);
+  });
+
+  it("allows Tubular its 64-frame block", () => {
+    expect(byId("tubular").onsetLimitFrames).toBe(63);
+  });
+
+  it("judges Cubed's velocity as an accent", () => {
+    expect(byId("cubed").velocity.kind).toBe("accent");
+  });
+
+  it("reports the project tuning where no claim either way is known", () => {
+    for (const id of ["cubed", "surgeon", "apparat"] as const) expect(byId(id).projectTuning.kind, id).toBe("reported");
+  });
+
+  it("expects the samplers and the shaker to ignore the project tuning", () => {
+    for (const id of ["nano", "playfield", "sampler", "drum-shaker"] as const) {
+      expect(byId(id).projectTuning.kind, id).toBe("ignores");
+    }
+  });
+
+  it("expects the hat to vary per hit and the rim to repeat", () => {
+    expect(byId("drum-hat").variesPerNote?.kind).toBe("varies");
+    expect(byId("drum-rim").variesPerNote?.kind).toBe("repeats");
+  });
+
+  it("writes only field paths the probe found on that instrument", () => {
+    for (const profile of PROFILES) {
+      const known = new Set(paths[profile.id]);
+      expect(known.size, profile.id).toBeGreaterThan(0);
+      for (const list of Object.values(profile.overrides)) {
+        for (const override of list ?? []) {
+          expect(known.has(override.path), `${profile.id}: ${override.path}`).toBe(true);
+          expect(override.reason.trim(), `${profile.id}: ${override.path} reason`).not.toBe("");
+        }
+      }
+      if (profile.tuneControl !== null) {
+        expect(known.has(profile.tuneControl.path), `${profile.id}: ${profile.tuneControl.path}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps limits, windows and velocities in range", () => {
+    for (const profile of PROFILES) {
+      expect(profile.onsetLimitFrames, profile.id).toBeGreaterThanOrEqual(1);
+      expect(profile.onsetReason.trim(), profile.id).not.toBe("");
+      expect(profile.releaseLimitSeconds, profile.id).toBeGreaterThan(0);
+      const [from, to] = profile.pitchWindowMs;
+      expect(from, profile.id).toBeGreaterThanOrEqual(0);
+      expect(to, profile.id).toBeGreaterThan(from);
+      // the pitch rows' note lasts one beat at 120 bpm: a sustaining sound is read before its note-off
+      if (profile.sustains) expect(to, profile.id).toBeLessThanOrEqual(500);
+      const velocity = profile.velocity;
+      if (velocity.kind === "rises") {
+        expect(velocity.velocities[0], profile.id).toBeGreaterThan(velocity.velocities[1]);
+        expect(velocity.marginDb, profile.id).toBeGreaterThan(0);
+      }
+      if (profile.pitch.kind === "tracked" && profile.pitch.reader !== "f0") {
+        expect(profile.pitch.hzAtKey60, profile.id).toBeNull();
+      }
+    }
+  });
+
+  it("puts the clap's band where the band reader is accurate", () => {
+    const tone = byId("drum-clap").overrides.pitch?.find(o => o.path === "tone")?.value;
+    expect(typeof tone).toBe("number");
+    expect(tone as number).toBeGreaterThanOrEqual(500);
+    expect((tone as number) * 2).toBeLessThanOrEqual(2000);
+    const control = byId("drum-clap").tuneControl;
+    expect(control?.value).toBeLessThanOrEqual(1000);
+  });
+
+  it("uses the accent pairs on both sides of Cubed's threshold", () => {
+    const velocity = byId("cubed").velocity;
+    if (velocity.kind !== "accent") throw new Error("not an accent");
+    const threshold = 100 / 127;
+    expect(velocity.below.every(v => v < threshold)).toBe(true);
+    expect(velocity.across[0]).toBeLessThan(threshold);
+    expect(velocity.across[1]).toBeGreaterThanOrEqual(threshold);
+  });
+
+  // The manuals live in the openDAW checkout beside this repo (OPENDAW_CHECKOUT overrides the path); without it the
+  // quotes are not re-read here.
+  const checkout = process.env.OPENDAW_CHECKOUT ?? resolve(__dirname, "../../../../../openDAWOriginal");
+  const manuals = resolve(checkout, "packages/app/manual/public/devices/instruments");
+  it.skipIf(!existsSync(manuals))("quotes every manual verbatim from the cited lines", () => {
+    const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
+    for (const profile of PROFILES) {
+      for (const authority of authorities(profile)) {
+        if (authority.kind !== "manual") continue;
+        const match = /^([\w-]+\.md):(\d+)(?:-(\d+))?$/.exec(authority.where);
+        expect(match, `${profile.id}: ${authority.where}`).not.toBeNull();
+        if (match === null) continue;
+        const [, file, first, last] = match;
+        const lines = readFileSync(resolve(manuals, file), "utf8").split("\n");
+        const cited = normalise(lines.slice(Number(first) - 1, Number(last ?? first)).join(" "));
+        expect(cited, `${profile.id}: ${authority.where}`).toContain(normalise(authority.quote));
+      }
+    }
+  });
+});
