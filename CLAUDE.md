@@ -412,7 +412,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   check, DSP load) are measured in the same note, not part of the sweep.
 - After SDK upgrades, also run the instrument contract audit: `instrument-contract-audit-debug-demo.html` then
   `?rate=44100` — a real click on Run audit once "Ready" shows, offline, silent, no hardware, about 34 seconds per
-  rate (259 rows). One shared contract (idle silence, onset on and off the 10-pulse grid, pitch, tune, project tuning,
+  rate (259 rows). One shared contract (idle silence, onset on a beat and at a fractional frame, pitch, tune, project tuning,
   velocity, release, determinism, per-note variation) on 22 note-playing instruments, each rendered offline from a
   track note against its profile; 14 positive controls (`control-*`) must read `differs`. Expect every row OK
   (`as-claimed`, `as-source`; `differs` for the controls), no expected not-OK rows. A finished run leaves `#audit-state`
