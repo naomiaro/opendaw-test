@@ -51,3 +51,16 @@ export function readTicks(channel: Float32Array, spec: GridSpec): TickReading[] 
 export function quantumStartFrame(frame: number): number {
     return Math.floor(frame / QUANTUM_FRAMES) * QUANTUM_FRAMES;
 }
+
+/**
+ * Which edge of its render quantum a modulator's value is computed for. The modulator advances once per quantum and a
+ * tick reads the value of the quantum holding it; whether that value belongs to the quantum's first frame or to the
+ * frame after its last is the engine's, read by the calibration row `edge-saw`.
+ * PROVISIONAL: "start" until the calibration run measures it; the browser reading sets it.
+ */
+export const MODULATOR_EDGE: "start" | "end" = "start";
+
+/** The frame (relative to the render start) whose modulator value a tick at `tickFrame` reads */
+export function modelTimeOfTick(tickFrame: number): number {
+    return quantumStartFrame(tickFrame) + (MODULATOR_EDGE === "end" ? QUANTUM_FRAMES : 0);
+}

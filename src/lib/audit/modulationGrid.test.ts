@@ -1,7 +1,8 @@
 import {describe, expect, it} from "vitest";
 import {PPQN} from "@opendaw/lib-dsp";
 import {
-    GridSpec, PPQN_QUARTER, pulseToFrame, quantumStartFrame, readTicks, tickPulses, UPDATE_PULSES
+    GridSpec, modelTimeOfTick, MODULATOR_EDGE, PPQN_QUARTER, pulseToFrame, QUANTUM_FRAMES, quantumStartFrame, readTicks,
+    tickPulses, UPDATE_PULSES
 } from "./modulationGrid";
 
 describe("modulationGrid", () => {
@@ -49,5 +50,15 @@ describe("modulationGrid", () => {
         expect(quantumStartFrame(0)).toBe(0);
         expect(quantumStartFrame(255.9)).toBe(128);
         expect(quantumStartFrame(256)).toBe(256);
+    });
+});
+
+describe("modelTimeOfTick", () => {
+    it("is the start or the end of the quantum holding the tick, per MODULATOR_EDGE", () => {
+        const offset = MODULATOR_EDGE === "end" ? QUANTUM_FRAMES : 0;
+        expect(modelTimeOfTick(0)).toBe(offset);
+        expect(modelTimeOfTick(229.6875)).toBe(128 + offset);
+        expect(modelTimeOfTick(250)).toBe(128 + offset);
+        expect(modelTimeOfTick(256)).toBe(256 + offset);
     });
 });
