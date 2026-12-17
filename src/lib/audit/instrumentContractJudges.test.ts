@@ -6,7 +6,10 @@ import {
   judgeDiffers,
   judgeIdentical,
   judgeIdle,
+  judgeIdleUnder,
   judgeOnset,
+  judgeOnsetOverFloor,
+  ONSET_OVER_FLOOR_DB,
   judgePitchRule,
   judgeQuieter,
   judgeRelease,
@@ -92,6 +95,60 @@ describe("judgeIdle", () => {
     const verdict = judgeIdle(HOLDS, r);
     expect(verdict.status).toBe("differs");
     expect(verdict.values.firstNonZeroFrame).toBe(12345);
+  });
+});
+
+/** A constant hum at `db` dBFS on every frame (an instrument that is not silent with no note) */
+function hum(frames: number, db: number): StereoRender {
+  const r = silence(frames);
+  const amplitude = 10 ** (db / 20);
+  for (let i = 0; i < frames; i++) r.left[i] = r.right[i] = amplitude * Math.sin((2 * Math.PI * 65.4 * i) / RATE);
+  return r;
+}
+
+describe("judgeIdleUnder (an idle floor)", () => {
+  it("holds on a hum under the floor and on exact silence", () => {
+    expect(judgeIdleUnder(HOLDS, hum(RATE, -88), -85).status).toBe(HOLDS);
+    expect(judgeIdleUnder(HOLDS, silence(RATE), -85).status).toBe(HOLDS);
+  });
+  it("differs on one sample over the floor, and reports the peak", () => {
+    const r = hum(RATE, -88);
+    r.right[777] = 10 ** (-80 / 20);
+    const verdict = judgeIdleUnder(HOLDS, r, -85);
+    expect(verdict.status).toBe("differs");
+    expect(verdict.values.peakDb).toBeCloseTo(-80, 6);
+    expect(verdict.values.floorDb).toBe(-85);
+  });
+});
+
+describe("judgeOnsetOverFloor", () => {
+  const frames = 2 * RATE, at = 24000, limit = 16, floor = -85;
+  /** The hum, then a tone at `from` loud enough to clear the onset threshold on its second frame */
+  const humThenNote = (from: number): StereoRender => {
+    const r = hum(frames, -88);
+    const tone = sine(440, 0.5);
+    for (let i = 0; i < tone.length; i++) r.left[from + i] = r.right[from + i] = r.left[from + i] + tone[i];
+    return r;
+  };
+  it("holds when the note clears the floor + 20 dB inside the limit and the hum before it stays under the floor", () => {
+    const verdict = judgeOnsetOverFloor(HOLDS, humThenNote(at), at, limit, floor);
+    expect(verdict.status).toBe(HOLDS);
+    expect(verdict.values.thresholdDb).toBe(floor + ONSET_OVER_FLOOR_DB);
+    expect(verdict.values.firstOverThresholdFrame).toBe(at + 1);
+  });
+  it("differs past the limit", () => {
+    expect(judgeOnsetOverFloor(HOLDS, humThenNote(at + limit), at, limit, floor).status).toBe("differs");
+  });
+  it("differs when the background before the note frame rises over the floor", () => {
+    const r = humThenNote(at);
+    r.left[at - 500] = 10 ** (-80 / 20);
+    expect(judgeOnsetOverFloor(HOLDS, r, at, limit, floor).status).toBe("differs");
+  });
+  it("differs when the note starts early, over the threshold before the note frame", () => {
+    expect(judgeOnsetOverFloor(HOLDS, humThenNote(at - 10), at, limit, floor).status).toBe("differs");
+  });
+  it("throws LevelFloorError on a hum alone", () => {
+    expect(() => judgeOnsetOverFloor(HOLDS, hum(frames, -88), at, limit, floor)).toThrow(LevelFloorError);
   });
 });
 
@@ -377,6 +434,16 @@ describe("judgeRelease", () => {
   });
   it("refuses a note-off past the render's end", () => {
     expect(() => judgeRelease(HOLDS, held(), 0, frames + 1, silentFrom)).toThrow(/outside the render/);
+  });
+  it("judges the tail against an idle floor when one is given", () => {
+    const r = held();
+    for (let i = noteOff; i < frames; i++) r.left[i] = r.right[i] = 10 ** (-90 / 20) * Math.sin((2 * Math.PI * 65.4 * i) / RATE);
+    expect(judgeRelease(HOLDS, r, 0, noteOff, silentFrom).status).toBe("differs");
+    const verdict = judgeRelease(HOLDS, r, 0, noteOff, silentFrom, -85);
+    expect(verdict.status).toBe(HOLDS);
+    expect(verdict.figure).toMatch(/against -85/);
+    r.left[silentFrom + 10] = 10 ** (-80 / 20);
+    expect(judgeRelease(HOLDS, r, 0, noteOff, silentFrom, -85).status).toBe("differs");
   });
   it("throws LevelFloorError when nothing sounds from the note frame on", () => {
     const r = noteAt(0, frames, 0.1);

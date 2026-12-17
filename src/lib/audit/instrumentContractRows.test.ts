@@ -284,6 +284,49 @@ describe("CONTRACT_ROWS", () => {
     expect(zero.status).toBe("differs");
   });
 
+  it("judges Cubed's idle, onset and release against its idle floor, and reports release-zero as never exact", async () => {
+    // Cubed's VCA leaks the free-running oscillator with no note (device-cubed/src/voice.rs:444, generated.rs:116)
+    const floor = PROFILES.find((profile) => profile.id === "cubed")?.idleFloor?.peakDb;
+    expect(floor).toBe(-85);
+    const humDb = -88.69; // the first run's idle peak, both rates
+    for (const rate of RATES) {
+      const withHum = (r: StereoRender): StereoRender => {
+        for (let i = 0; i < r.left.length; i++) {
+          const hum = 10 ** (humDb / 20) * Math.sin((2 * Math.PI * 65.4 * i) / rate);
+          r.left[i] += hum;
+          r.right[i] += hum;
+        }
+        return r;
+      };
+      const idle = rowsOf("cubed", "idle")[0];
+      expect((await idle.judge([withHum(zeros(idle.scenes[0].seconds, rate))], rate)).status, `idle at ${rate}`).toBe("as-source");
+      const nf = noteFrame(NOTE_PULSE, 120, rate);
+      const onset = rowsOf("cubed", "onset")[0];
+      expect((await onset.judge([withHum(toneFrom(onset.scenes[0].seconds, rate, nf))], rate)).status, `onset at ${rate}`).toBe("as-source");
+      const offgrid = rowsOf("cubed", "onset-offgrid")[0];
+      const nfOff = noteFrame(OFFGRID_PULSE, OFFGRID_BPM, rate);
+      expect((await offgrid.judge([withHum(toneFrom(offgrid.scenes[0].seconds, rate, nfOff))], rate)).status).toBe("as-source");
+      // a held note to its note-off, then the hum alone
+      const release = rowsOf("cubed", "release")[0];
+      const held = toneFrom(release.scenes[0].seconds, rate, nf);
+      const off = noteFrame(NOTE_PULSE + 960, 120, rate);
+      held.left.fill(0, off);
+      held.right.fill(0, off);
+      expect((await release.judge([withHum(held)], rate)).status, `release at ${rate}`).toBe("as-source");
+      const zero = rowsOf("cubed", "release-zero")[0];
+      expect(zero.expected).toBe("reported");
+      expect(zero.claim).toMatch(/never exactly 0/);
+    }
+  });
+
+  it("keeps every other instrument's idle row on exact silence", async () => {
+    for (const row of CONTRACT_ROWS.filter((r) => r.check === "idle" && r.instrument !== "cubed")) {
+      const r = zeros(row.scenes[0].seconds, 48000);
+      r.left[100] = 1e-30;
+      expect((await row.judge([r], 48000)).status, row.id).toBe("differs");
+    }
+  });
+
   it("judges the playfield pitch on key 60's absolute f0 and a silent key 72", async () => {
     const rate = 48000;
     const row = rowsOf("playfield", "pitch")[0];

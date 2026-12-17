@@ -123,6 +123,61 @@ export function judgeIdle(holds: MrStatus, r: StereoRender): IcVerdict {
   };
 }
 
+/**
+ * An instrument that is not silent with no note by its design (a profile's `idleFloor`): the idle row holds when
+ * every frame peaks at or under `floorDb` (exact silence included). No level floor: the gate reads no note.
+ */
+export function judgeIdleUnder(holds: MrStatus, r: StereoRender, floorDb: number): IcVerdict {
+  const first = firstNonZeroFrame(r);
+  const peakDb = windowPeakDb(r, 0, r.left.length);
+  return {
+    status: pick(holds, !(peakDb > floorDb)),
+    figure: `peak ${fmt(peakDb)} dBFS against the idle floor ${fmt(floorDb)}; first non-zero frame ${first ?? "none"}`,
+    values: { peakDb: num(peakDb), floorDb, firstNonZeroFrame: first, frames: r.left.length },
+  };
+}
+
+/** An idle floor's onset threshold lies this far over the floor (judgeOnsetOverFloor) */
+export const ONSET_OVER_FLOOR_DB = 20;
+
+/**
+ * The onset over an idle floor: before `noteFrame` every frame at or under `floorDb`, and the first frame at or over
+ * `floorDb` + ONSET_OVER_FLOOR_DB in [noteFrame, noteFrame + limitFrames]. 20 dB keeps the threshold clear of the
+ * background whatever its phase, so the first frame over it is the note's, not the background's.
+ */
+export function judgeOnsetOverFloor(
+  holds: MrStatus,
+  r: StereoRender,
+  noteFrame: number,
+  limitFrames: number,
+  floorDb: number,
+): IcVerdict {
+  const peakDb = requireStereoLevel(r, [noteFrame, r.left.length], "the note");
+  const beforeDb = noteFrame > 0 ? windowPeakDb(r, 0, noteFrame) : -Infinity;
+  const thresholdDb = floorDb + ONSET_OVER_FLOOR_DB;
+  const first = firstAboveFrame(r, 10 ** (thresholdDb / 20));
+  const quiet = !(beforeDb > floorDb);
+  const ok = quiet && first !== null && first >= noteFrame && first <= noteFrame + limitFrames;
+  const lag = first === null ? null : first - noteFrame;
+  return {
+    status: pick(holds, ok),
+    figure:
+      `before the note frame peaks at ${fmt(beforeDb)} dBFS against the idle floor ${fmt(floorDb)}; first frame over ` +
+      `${fmt(thresholdDb)} dBFS ${first} (${lag === null ? "none" : `${lag >= 0 ? "+" : ""}${lag}`} against note frame ` +
+      `${noteFrame}, limit +${limitFrames})`,
+    values: {
+      beforeNotePeakDb: num(beforeDb),
+      floorDb,
+      thresholdDb,
+      firstOverThresholdFrame: first,
+      noteFrame,
+      limitFrames,
+      lagFrames: lag,
+      peakDb: num(peakDb),
+    },
+  };
+}
+
 /** Exactly 0 before `noteFrame`; the first non-zero frame in [noteFrame, noteFrame + limitFrames] */
 export function judgeOnset(holds: MrStatus, r: StereoRender, noteFrame: number, limitFrames: number): IcVerdict {
   const peakDb = requireStereoLevel(r, [noteFrame, r.left.length], "the note");
@@ -424,7 +479,8 @@ export function judgeQuieter(
 
 /**
  * The release: a sustaining note (`soundUntilFrame` its note-off) is still sounding, above the level floor, in the
- * 10 ms before its note-off, and the output is under SILENCE_DB from `silentFromFrame` to the end. A hit
+ * 10 ms before its note-off, and the output is under `silenceDb` (SILENCE_DB, or a profile's idle floor) from
+ * `silentFromFrame` to the end. A hit
  * (`soundUntilFrame` null) is judged on the tail only. The level gate is the note's own: the render must clear the
  * floor somewhere from `noteFrame` on, or LevelFloorError; a note that went silent before its note-off reads `differs`.
  * Throws when the tail starts at or past the render's end (no tail frame to judge), or when the 10 ms before the
@@ -436,6 +492,7 @@ export function judgeRelease(
   noteFrame: number,
   soundUntilFrame: number | null,
   silentFromFrame: number,
+  silenceDb: number = SILENCE_DB,
 ): IcVerdict {
   const notePeakDb = requireStereoLevel(r, [noteFrame, r.left.length], "the note");
   requireInside(r, [silentFromFrame, r.left.length], "the tail");
@@ -450,8 +507,8 @@ export function judgeRelease(
   }
   const sounding = beforeOffDb === null || beforeOffDb >= LEVEL_FLOOR_DB;
   const tailDb = windowPeakDb(r, silentFromFrame, r.left.length);
-  const silent = tailDb < SILENCE_DB;
-  const last = lastAboveDbFrame(r, SILENCE_DB);
+  const silent = tailDb < silenceDb;
+  const last = lastAboveDbFrame(r, silenceDb);
   const belowFrom = last === null ? 0 : last + 1;
   const afterOn = (belowFrom - noteFrame) / r.rate;
   const afterOff = soundUntilFrame === null ? null : (belowFrom - soundUntilFrame) / r.rate;
@@ -463,8 +520,8 @@ export function judgeRelease(
       (beforeOffDb === null
         ? ""
         : `last 10 ms before the note-off peaks at ${fmt(beforeOffDb)} dBFS against the ${LEVEL_FLOOR_DB} dBFS floor; `) +
-      `tail from frame ${silentFromFrame} peaks at ${fmt(tailDb)} dBFS against ${fmt(SILENCE_DB)}; ` +
-      `below ${fmt(SILENCE_DB)} from frame ${belowFrom} (${belowWhen})`,
+      `tail from frame ${silentFromFrame} peaks at ${fmt(tailDb)} dBFS against ${fmt(silenceDb)}; ` +
+      `below ${fmt(silenceDb)} from frame ${belowFrom} (${belowWhen})`,
     values: {
       noteFrame,
       notePeakDb: num(notePeakDb),
@@ -472,6 +529,7 @@ export function judgeRelease(
       beforeNoteOffPeakDb: beforeOffDb === null ? null : num(beforeOffDb),
       silentFromFrame,
       tailPeakDb: num(tailDb),
+      silenceDb,
       belowSilenceFromFrame: belowFrom,
       belowSilenceSecondsAfterNoteOn: afterOn,
       belowSilenceSecondsAfterNoteOff: afterOff,

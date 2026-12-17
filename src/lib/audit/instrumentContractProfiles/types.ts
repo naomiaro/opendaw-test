@@ -57,10 +57,19 @@ export interface InstrumentProfile {
   /** True: a held note sounds until its note-off and `releaseLimitSeconds` counts from the note-off. False: a hit
    *  that ends by itself, `releaseLimitSeconds` counts from the note-on. */
   sustains: boolean;
-  /** The first non-zero frame lies in [noteFrame, noteFrame + onsetLimitFrames] at either page rate */
+  /**
+   * An instrument that is not silent with no note by its design: its idle row holds when every frame peaks at or
+   * under `peakDb`, and passes the gate; its onset rows judge the first frame over `peakDb` + ONSET_OVER_FLOOR_DB
+   * (instrumentContractJudges.ts) with the background before the note under `peakDb`; its release row the tail under
+   * `peakDb`; release-zero is reported (never exactly 0). Absent: exact silence (every instrument but Cubed).
+   */
+  idleFloor?: { peakDb: number; authority: Authority };
+  /** The first non-zero frame (over the idle floor + 20 dB with an `idleFloor`) lies in [noteFrame, noteFrame +
+   *  onsetLimitFrames] at either page rate */
   onsetLimitFrames: number;
   onsetReason: string;
-  /** Under −120 dBFS from this many seconds after the note-off (sustains) or the note-on (hits) to the render's end */
+  /** Under −120 dBFS (under `idleFloor.peakDb` where given) from this many seconds after the note-off (sustains) or
+   *  the note-on (hits) to the render's end */
   releaseLimitSeconds: number;
   releaseAuthority: Authority;
   /** Judged: exactly 0 from the same frame as the release limit to the render's end, by the cited authority */

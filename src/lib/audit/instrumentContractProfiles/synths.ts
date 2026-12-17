@@ -401,9 +401,10 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
 ];
 
 /**
- * Cubed's probe read a non-zero idle render (−1.652e-6 from frame 0 at 48 kHz, debug/2026-12-17-instrument-contract/
- * note.md, Probe observations), so its `idle` gate is expected to fail and stop every other Cubed row at run time;
- * the full profile stands for the day the gate passes.
+ * Cubed is not silent with no note, by design: its VCA adds a constant leak to the envelopes, output = y4 x gain x
+ * (veg + accent + meg + vca_leak) x volume (device-cubed/src/voice.rs:444), vca_leak 0.000233 (generated.rs:116), and
+ * its oscillator runs ungated from the voice's start (voice.rs:331-353, at semitone 36, voice.rs:93). Its idle row is
+ * judged against an idle floor, and so are the rows that read a silent background (onset, release, release-zero).
  */
 export const cubed: InstrumentProfile = {
   id: "cubed",
@@ -440,14 +441,38 @@ export const cubed: InstrumentProfile = {
     authority: manual("cubed.md:184", "a note accents at MIDI velocity 100 of 127 or above."),
   },
   sustains: true,
-  onsetLimitFrames: ONSET_ONE_FRAME,
-  onsetReason: ONSET_ONE_FRAME_REASON,
+  idleFloor: {
+    peakDb: -85,
+    authority: source(
+      "crates/stock-devices/device-cubed/src/voice.rs:444: the VCA sums the envelopes and cal.vca_leak 0.000233 " +
+        "(generated.rs:116), so the free-running oscillator (voice.rs:331-353) leaks through the ladder with no note. " +
+        "A model of the leak (the oscillator at semitone 36, voice.rs:93, through the ladder at the idle cutoff) peaks " +
+        "at −88.2 dBFS; the floor adds 3 dB for the parts the model leaves out (the mip tables, the per-sample control " +
+        "interpolation): at or under −85 dBFS. The first run read −88.69 at both rates",
+    ),
+  },
+  // Velocity 1 accents (merger.rs:25-27): the VCA's accent term carries the onset
+  onsetLimitFrames: 16,
+  onsetReason:
+    "judged over the idle floor: the first frame at or over −65 dBFS (the floor + 20 dB). The VCA's control terms move " +
+    "once per block and are interpolated across it (voice.rs:412,442-443): from the note frame the accent term " +
+    "approaches accent_vca_depth 1.349 (generated.rs:105; Accent 1, a full charge, voice.rs:247-257) with " +
+    "accent_vca_rc_ms 2.8 (generated.rs:103) and the MEG term meg_to_vca_depth 0.19 (generated.rs:115, voice.rs:" +
+    "262-266) alike, at least 0.0073 per frame at 48 kHz and 0.0077 at 44.1 kHz (a 128-frame block, the slowest " +
+    "per frame). −65 dBFS lies 23 dB (x 14.5) over the leak's −88.2, so the product of the VCA and the ladder's " +
+    "output must reach 14.5 x vca_leak x the idle peak: even from a zero crossing of the idle waveform (65.4 Hz, " +
+    "rising 2 pi x 65.4 / rate of its peak per frame) that is frame 8 at 48 kHz and 7 at 44.1 kHz. Doubled for what " +
+    "the bound leaves out (the ladder opening and the new pitch within those frames): +16",
   releaseLimitSeconds: 0.25,
   releaseAuthority: source(
-    "no manual figure. The amplitude envelope falls 60 dB per veg_fall_ms 25 ms x (1 + 0.52 x (1 − Resonance)) " +
-      "(device-cubed/src/generated.rs:101-102, voice.rs:240-242), 25 ms at the default Resonance 1; the accent's " +
-      "tail 60 dB per accent_release_ms 98.8 ms (generated.rs:104, voice.rs:245-246). 120 dB therefore within 0.2 s; " +
-      "rounded up to 0.25 s after the note-off",
+    "no manual figure; the tail is judged under the idle floor (−85 dBFS), not −120: the leak never stops. The " +
+      "amplitude envelope falls 60 dB per veg_fall_ms 25 ms x (1 + 0.52 x (1 − Resonance)) (device-cubed/src/" +
+      "generated.rs:101-102, voice.rs:240-242), 25 ms at the default Resonance 1, and stops (voice.rs:393-395); the " +
+      "accent's tail 60 dB per accent_release_ms 98.8 ms (generated.rs:104, voice.rs:245-246,259), 0.25 s after the " +
+      "note-off 152 dB under its level, 76 dB under the leak. The cutoff is back at idle (the MEG halves every " +
+      "meg_decay_min_ms 238 ms / 2 on an accented note, voice.rs:176-183, generated.rs:86: 0.013 of its peak 0.75 s " +
+      "after the note-on, the cutoff within 0.2 % of idle), and the oscillator stays at the note's key, 3.2 dB under " +
+      "the idle level through the same ladder (a model). 0.25 s after the note-off",
   ),
   exactZero: { judged: false },
   variesPerNote: null,

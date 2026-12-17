@@ -82,6 +82,21 @@ describe("runContractRows", () => {
     expect(tally(out)).toEqual({ ok: 1, notOk: 1, errored: 1 });
   });
 
+  it("passes Cubed's real gate on a hum under its idle floor, so its later rows run", async () => {
+    const cubedRows = CONTRACT_ROWS.filter((r) => r.instrument === "cubed" && (r.check === "idle" || r.check === "determinism"));
+    const hum = async (s: Scene): Promise<StereoRender> => {
+      const frames = Math.floor(s.seconds * 48000);
+      const left = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) left[i] = 10 ** (-88.69 / 20) * Math.sin((2 * Math.PI * 65.4 * i) / 48000);
+      return { left, right: Float32Array.from(left), rate: 48000 };
+    };
+    const out = await runContractRows(cubedRows, hum, 48000);
+    expect(out.map((r) => [r.id, r.ok])).toEqual([["idle-cubed", true], ["determinism-cubed", false]]);
+    // determinism ran (the hum alone is under its level floor) rather than being stopped by the gate
+    expect(out[1].error).toMatch(/^LevelFloorError/);
+    expect(out[1].error).not.toBe(GATED_ERROR);
+  });
+
   it("an errored gate row stops its instrument too", async () => {
     const out = await runContractRows([row("onset-nano", "nano"), row("idle-nano", "nano", { gate: true, throws: "no" })], renderAsync, 48000);
     expect(out.map((r) => r.id)).toEqual(["idle-nano", "onset-nano"]);

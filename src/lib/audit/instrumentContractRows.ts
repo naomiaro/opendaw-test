@@ -19,12 +19,15 @@ import {
   judgeDiffers,
   judgeIdentical,
   judgeIdle,
+  judgeIdleUnder,
   judgeOnset,
+  judgeOnsetOverFloor,
   judgePitchRule,
   judgeQuieter,
   judgeRelease,
   judgeRepeats,
   judgeShift,
+  ONSET_OVER_FLOOR_DB,
   ReaderRefusedError,
   REPEAT_FLOOR_DB,
   reportExactZero,
@@ -317,26 +320,40 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
   const base = sceneOf(profile);
   const add = (row: Omit<ContractRow, "instrument">) => rows.push({ ...row, instrument: id });
 
+  /** The instrument's idle floor in dBFS; null: exact silence */
+  const floor = profile.idleFloor?.peakDb ?? null;
   add({
-    id: `idle-${id}`, check: "idle", gate: true, authority: IDLE_AUTHORITY, expected: "as-source",
-    claim: "with no note the output is exactly 0 on every frame and channel",
+    id: `idle-${id}`, check: "idle", gate: true, authority: profile.idleFloor?.authority ?? IDLE_AUTHORITY,
+    expected: "as-source",
+    claim:
+      floor === null
+        ? "with no note the output is exactly 0 on every frame and channel"
+        : `with no note every frame peaks at or under the idle floor, ${floor} dBFS (not silent by design)`,
     scenes: [sceneOf(profile, { notes: [] })],
-    judge: (renders) => judgeIdle("as-source", one(renders, `idle-${id}`)),
+    judge: (renders) =>
+      floor === null ? judgeIdle("as-source", one(renders, `idle-${id}`)) : judgeIdleUnder("as-source", one(renders, `idle-${id}`), floor),
   });
 
   const onsetAuthority = source(`crates/dsp/src/ppqn.rs:50-52 (the note frame, floored); ${profile.onsetReason}`);
+  const onsetAt = (r: StereoRender, nf: number): IcVerdict =>
+    floor === null
+      ? judgeOnset("as-source", r, nf, profile.onsetLimitFrames)
+      : judgeOnsetOverFloor("as-source", r, nf, profile.onsetLimitFrames, floor);
   add({
     id: `onset-${id}`, check: "onset", authority: onsetAuthority, expected: "as-source",
-    claim: `exactly 0 before the note frame; the first non-zero frame within +${profile.onsetLimitFrames} of it`,
+    claim:
+      floor === null
+        ? `exactly 0 before the note frame; the first non-zero frame within +${profile.onsetLimitFrames} of it`
+        : `at or under the idle floor (${floor} dBFS) before the note frame; the first frame over ` +
+          `${floor + ONSET_OVER_FLOOR_DB} dBFS within +${profile.onsetLimitFrames} of it`,
     scenes: [base],
-    judge: (renders, rate) => judgeOnset("as-source", one(renders, `onset-${id}`), defaultNoteFrame(rate), profile.onsetLimitFrames),
+    judge: (renders, rate) => onsetAt(one(renders, `onset-${id}`), defaultNoteFrame(rate)),
   });
   add({
     id: `onset-offgrid-${id}`, check: "onset-offgrid", authority: onsetAuthority, expected: "as-source",
     claim: `off the grid (pulse ${OFFGRID_PULSE} at ${OFFGRID_BPM} bpm, a fractional frame floored): as the onset row`,
     scenes: [sceneOf(profile, { pulse: OFFGRID_PULSE, bpm: OFFGRID_BPM })],
-    judge: (renders, rate) =>
-      judgeOnset("as-source", one(renders, `onset-offgrid-${id}`), noteFrame(OFFGRID_PULSE, OFFGRID_BPM, rate), profile.onsetLimitFrames),
+    judge: (renders, rate) => onsetAt(one(renders, `onset-offgrid-${id}`), noteFrame(OFFGRID_PULSE, OFFGRID_BPM, rate)),
   });
 
   /** The profile's own pitch tolerance for the pitch and tune rows; null: the reader's */
@@ -482,12 +499,13 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
       id: `release-${id}`, check: "release", authority: profile.releaseAuthority, expected: holds,
       claim:
         (profile.sustains ? "still sounding in the 10 ms before the note-off; " : "") +
-        `under −120 dBFS from ${profile.releaseLimitSeconds} s after the ${from} to the render's end`,
+        `under ${floor === null ? "−120 dBFS" : `the idle floor, ${floor} dBFS,`} from ${profile.releaseLimitSeconds} s ` +
+        `after the ${from} to the render's end`,
       scenes: [base],
       judge: (renders, rate) =>
         judgeRelease(
           holds, one(renders, `release-${id}`), defaultNoteFrame(rate),
-          profile.sustains ? defaultNoteOffFrame(rate) : null, releaseFromFrame(profile, rate),
+          profile.sustains ? defaultNoteOffFrame(rate) : null, releaseFromFrame(profile, rate), floor ?? undefined,
         ),
     });
     const zero = profile.exactZero;
@@ -503,7 +521,10 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
     } else {
       add({
         id: `release-zero-${id}`, check: "release-zero", authority: profile.releaseAuthority, expected: "reported",
-        claim: `the frame from which the output is exactly 0 (no source constant sets it; counted from the release limit)`,
+        claim:
+          floor === null
+            ? `the frame from which the output is exactly 0 (no source constant sets it; counted from the release limit)`
+            : "never exactly 0: the idle floor's leak runs on after the note (reported, counted from the release limit)",
         scenes: [base],
         judge: (renders, rate) => reportExactZero(one(renders, `release-zero-${id}`), releaseFromFrame(profile, rate)),
       });

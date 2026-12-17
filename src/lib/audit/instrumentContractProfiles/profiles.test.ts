@@ -98,6 +98,11 @@ describe("instrument contract profiles", () => {
     }
   });
 
+  it("gives only Cubed an idle floor, 3 dB over its modelled leak (−88.2 dBFS)", () => {
+    expect(PROFILES.filter(p => p.idleFloor !== undefined).map(p => p.id)).toEqual(["cubed"]);
+    expect(byId("cubed").idleFloor?.peakDb).toBe(-85);
+  });
+
   it("tracks pitch on every instrument but the shaker", () => {
     expect(PROFILES.filter(p => p.pitch.kind === "none").map(p => p.id)).toEqual(["drum-shaker"]);
   });
