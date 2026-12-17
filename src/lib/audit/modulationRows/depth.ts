@@ -117,9 +117,9 @@ const modulatedJudge = (holds: MrStatus) => (renders: readonly TransportRender[]
 // modulator-param-automated: Sync stepped from 1/4 (index 6, unit 6/12) to 1/8 (index 8, unit 8/12) at pulse 3850, the
 // field's `ValueMapping.linearInteger(0, 12)`; 3850 sits inside a quantum at both rates. Judged tick by tick: the rate
 // integrates ("Both rates integrate rather than reading a clock", crates/engine/src/modulation.rs:338), one quantum at a
-// time with the rate the modulator was refreshed with at the previous quantum's position (it advances, then refreshes:
-// crates/engine/src/lib.rs:2768, :2772), so the phase is the sum over the quanta before the tick's of
-// quantum pulses / the cycle at that quantum's start.
+// time: each quantum's span advances at the rate refreshed at that quantum's own start (the engine advances over a
+// quantum at the next quantum's start, then refreshes: crates/engine/src/lib.rs:2768, :2772), so the phase is the sum
+// over the quanta before the tick's of quantum pulses / the cycle at that quantum's start.
 export const RATE_STEP = BAR + 10;
 export const RATE_LANE = [{ pulse: 0, value: 6 / 12, interpolation: "step" as const }, { pulse: RATE_STEP, value: 8 / 12, interpolation: "step" as const }];
 export const RATE_SECONDS = 2;

@@ -393,8 +393,10 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   quantum after Play is stale), `sync-under-tempo-automation` (Sync advances at the stored bpm), `steps-random-reorders`
   (Random draws per step), `random-levels-one` (Levels 1 continuous), `random-phase` (Phase a share of one step). Any
   other row not OK or an errored row is the finding; a finding row turning OK is a fix or a manual change landing. A
-  finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="77,7,0"` (ok, not ok, errored) and
-  its summary in `.verify-output/modulation-summary-<token>.json`. Rows `src/lib/audit/modulationRows.ts` and
+  `?family=` run leaves out the controls: follow it with `?family=control`. A finished run leaves `#audit-state` at
+  `data-audit-state="done"` with `data-counts="77,7,0"` (ok, not ok, errored) and its summary in
+  `.verify-output/modulation-summary-<token>.json` (`done:no-summary` on a host without the sink, `done:upload-failed`
+  when the upload failed otherwise: the rows stand, the file is missing). Rows `src/lib/audit/modulationRows.ts` and
   `modulationRows/`, judges `src/lib/audit/modulationJudges.ts`, note `debug/2026-12-17-modulation/note.md` (each
   finding in its own `debug/2026-12-17-<topic>/` folder).
 - After SDK upgrades, also run the Freeze vs Bounce audit: `freeze-bounce-audit-debug-demo.html` then `?rate=44100` — a

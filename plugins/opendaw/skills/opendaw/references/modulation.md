@@ -75,7 +75,8 @@ Consequences:
   read at the update itself. A modulated parameter is a staircase, at most a quantum stale. A fast modulator (1/32 at
   a high tempo) is sampled coarsely. Each assignment's contributions, Range, Pow, the clamp to 0..1 and an integer or
   switch parameter's rounding then match the formula above to float precision. (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation/note.md)
-- A disabled assignment or modulator renders bit-identical to no assignment (the engine sends "no sum", not 0); an
+- A disabled assignment or modulator renders bit-identical to no assignment (measured; the reason is read from the source:
+  a disabled term leaves a NaN sum, which takes the parameter's unmodulated path, upstream crate: crates/abi/src/lib.rs:631); an
   enabled assignment at depth 0 also rendered bit-identical on a stock dB parameter, so on such a parameter the two
   cannot be told apart by ear or by render. (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation/note.md)
 - `StepsModulatorBoxAdapter.emitted(stored)` / `stored(emitted)` / `neutral` give the per-step value
@@ -104,7 +105,9 @@ Measured on offline renders (measured: https://github.com/naomiaro/opendaw-test/
   in the first quantum only). Sync is right from the first quantum.
 - **Under tempo automation a Sync modulator advances at the project's stored bpm**, not the automated tempo: after a
   step from 187.5 to 240 bpm a 1/4 Sync sine kept turning at 187.5 bpm's rate and drifted off the beat. Do not rely on
-  Sync staying locked through tempo changes; Free (Hz) is unaffected by tempo.
+  Sync staying locked through tempo changes. Free (Hz) ignores the project tempo when that tempo is constant (2 Hz
+  at 90 and at 150 bpm both on the model); Free under tempo automation was not run (read from the source, it advances
+  by seconds, not pulses).
 - Sync Off with Free 0 holds still at its Phase; Sync and Free add; Phase is a share of the cycle on an LFO, of the
   pattern on Steps, and of ONE STEP on Random (a looped Random sequence at Phase 0.25 moves by a quarter step).
 - An automated Sync bends the phase from the quantum where it changes (the rate integrates; nothing jumps).

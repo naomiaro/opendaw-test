@@ -1,7 +1,7 @@
 /**
  * Transport-script renders for the modulation audit: the offline engine's own transport (play, stop, setPosition,
- * step) driven op by op on a render copy, so a row can read what a modulator does while stopped, on pause and resume
- * and on a locate. `renderOfflineSlice` plays one span from a start position; a script is the general form.
+ * step) driven op by op on a render copy, so a row can read what a modulator does while stopped, on a stop and a play
+ * (the offline renderer has no pause: its stop rewinds) and on a locate. `renderOfflineSlice` plays one span from a start position; a script is the general form.
  *
  * `@opendaw/studio-core` is imported inside `renderTransportScript` only: its index extends `AudioWorkletNode`, which plain
  * Node lacks, so the pure helpers stay loadable by the tests.
