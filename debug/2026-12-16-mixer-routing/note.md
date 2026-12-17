@@ -30,7 +30,7 @@ do what its source says?
 
 - **Two authorities.** A `manual` row quotes its manual sentence with the section; its prediction and tolerance come
   from the manual, fixed before the first run. A `source` row names its `file:line` in the engine crates (read before
-  the runs, for behaviour no manual describes) and is marked as such. The crates were read only after the runs to
+  the runs, for behaviour no manual describes) and is marked as such. Beyond those, the crates were read only after the runs to
   explain a row that is not OK; none of the predictions was fitted to a run.
 - **Statuses:** `as-claimed` (manual row holds), `as-source` (source row holds), `differs`, `error` (a throw or a failed
   level floor). A row is OK when its status equals its `expected`. A manual or source row keeps `expected: as-claimed`
@@ -117,6 +117,9 @@ do what its source says?
 - **`pdc-past-cap-dry-on-timeline` reads only that the trim equals the delay applied**: the dry path lands on its
   timeline frame, so whatever the engine delayed it by, the render trimmed the same. The size of that delay is trimmed
   away. `pdc-stems-start-in-time`'s timeline half reads the same way.
+- **Harness costs, not defects.** The past-cap scene is rendered twice, once for `pdc-past-cap-150` and once for
+  `pdc-past-cap-dry-on-timeline` (about a second per rate). `buildLiveRig` compiles every script in `MR_SCRIPTS` at
+  boot even on a `?row=` run (`mixer-routing-audit-debug-demo.tsx:197`).
 
 ## Runs
 
@@ -192,7 +195,8 @@ Heard tones read against their input; silenced tones on their own bin. Every com
 | solo-nested-keeps-both-buses | source | as-source | A two buses deep soloed: A 0.00, B −331.1, C −337.1 dBFS | A 0.00, B −216.0, C −341.3 |
 | solo-master-strip-applied | source | as-source | master −6, A soloed: A −6.00 dB, B −337.7 dBFS | A −6.00, B −206.1 |
 
-At 44.1 kHz the 660 Hz bin carries −206 to −216 dBFS of float leakage from the 440 Hz tone, far under −120.
+At 44.1 kHz the 660 Hz bin reads −206 to −216 dBFS where 48 kHz reads about −331, far under −120 either way; the
+cause (inferred, not measured) is float leakage from the 440 Hz tone.
 
 ### Delay compensation (15 rows)
 
@@ -229,7 +233,8 @@ At 44.1 kHz the 660 Hz bin carries −206 to −216 dBFS of float leakage from t
 
 ## Findings and questions
 
-The crates were read only after the runs, to explain the rows below; no prediction was taken from them.
+The manual rows' predictions come from the manuals; the source rows' predictions (behind findings 2 and 3) were fixed
+from the crates before the first run, as the Method says. The lines that explain finding 1 were read after the runs.
 
 ### 1. The fader range: the manual says −54..+6 dB, the volume field runs −96..+6 dB (manual)
 
@@ -282,12 +287,19 @@ intent rather than a defect:
 Maximizer in SEPARATE offline renders and reads the lag between them. Because the offline worker trims the reported
 latency from the start of every render, that lag is 0 whenever the device's reported latency equals its real delay,
 whatever the junctions do. So the page guards that a device reports what it delays (a look-ahead that reported 0, or
-reported more than it buffers, would read a lag), not junction alignment. Junction alignment across routing (unit to
+reported more than it buffers, would read a lag: reasoned from the trim, not measured on a misreporting device), not
+junction alignment. Junction alignment across routing (unit to
 bus, bus inserts, FX returns Pre and Post, nesting, the cap, chains, stems, the metronome) is this audit's `pdc-*`
 rows, each read inside one render.
 
 ## Not covered
 
+- **Approaches not taken.** This offline page was chosen: deterministic, both rates, beside the other offline audits,
+  and the offline worker runs the same engine (strip, sends, solo and compensation are engine-side). A live page
+  tapping the output adds only real-time behaviour (de-clicks, toggles during play) and needs a real click, an
+  uncovered window and tolerances: deferred. Node tests rendering through `engine.wasm` are ruled out for now: upstream
+  does render through the wasm engine in Node (`core-wasm/test/delay-compensation.test.ts`, covering master, bus, send,
+  stems and Werkstatt under the cap), but the repo's skill documents only sync and checksum in Node.
 - **The other half of the cap claim**: "the other paths are delayed by the full 100 ms and no more" is the trimmed
   latency itself, invisible in an offline render's audio. Deferred to a live arm.
 - **"Automation on devices after a delaying device follows its delayed audio"**: deferred with automation (a later

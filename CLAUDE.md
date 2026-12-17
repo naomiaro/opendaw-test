@@ -378,7 +378,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `strip-fader-range` (`differs`, the manual's −54..+6 dB against the field's −96..+6). Any other row not OK or an
   errored row is the finding (an `error` on the Pre-send pan or mute row can be the engine, not the harness); a finding
   row turning OK is a fix landing. A `?family=` run leaves out the controls: follow it with `?family=control`. A
-  finished run leaves `data-counts="57,1,0"` and its summary in `.verify-output/mixer-routing-summary-<token>.json`.
+  finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="57,1,0"` (ok, not ok, errored) and its summary in `.verify-output/mixer-routing-summary-<token>.json`.
   Rows `src/lib/audit/mixerRoutingRows.ts` and `mixerRoutingRows/`, judges `src/lib/audit/mixerRoutingJudges.ts`,
   note `debug/2026-12-16-mixer-routing/note.md`.
 - After SDK upgrades, also run the Freeze vs Bounce audit: `freeze-bounce-audit-debug-demo.html` then `?rate=44100` — a
