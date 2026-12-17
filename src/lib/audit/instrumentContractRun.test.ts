@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ContractRow } from "./instrumentContractRows";
-import { CONTRACT_ROWS } from "./instrumentContractRows";
+import { CONTRACT_ROWS, SceneCache } from "./instrumentContractRows";
 import {
-  buildSummary, countsAttribute, gateFirst, GATED_ERROR, overridesText, runContractRows, summaryFileName, tally,
+  buildSummary, countsAttribute, renderWithinDeadline, SCENE_DEADLINE_BASE_MS, SCENE_DEADLINE_PER_SECOND_MS,
+  sceneDeadlineMs, gateFirst, GATED_ERROR, overridesText, runContractRows, summaryFileName, tally,
 } from "./instrumentContractRun";
 import type { InstrumentId, Scene, StereoRender } from "./instrumentContractTypes";
 
@@ -163,5 +164,40 @@ describe("summary", () => {
       runToken: 8, sdkVersion: "0.1.8", rate: 48000, instrument: null, check: "onset", elapsedMs: 5, userAgent: "ua", rows,
     });
     expect(filtered.filters).toEqual({ instrument: "all", check: "onset", gateAdded: true });
+  });
+});
+
+describe("render deadline", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("grows with the scene's length", () => {
+    expect(sceneDeadlineMs({ ...scene("nano", 1), seconds: 28 })).toBe(SCENE_DEADLINE_BASE_MS + 28 * SCENE_DEADLINE_PER_SECOND_MS);
+  });
+
+  it("refuses a hidden page without rendering", async () => {
+    let rendered = false;
+    const r = renderWithinDeadline(scene("nano", 1), async () => { rendered = true; return render(scene("nano", 1)); }, () => false);
+    await expect(r).rejects.toThrow(/document is hidden/);
+    expect(rendered).toBe(false);
+  });
+
+  it("errors the hung row and the rows sharing its scene, and the run goes on", async () => {
+    const hung = scene("nano", 1), other = scene("nano", 2);
+    const rows = [row("a", "nano"), row("b", "nano"), row("c", "nano")];
+    rows[0] = { ...rows[0], scenes: [hung] };
+    rows[1] = { ...rows[1], scenes: [hung] };
+    rows[2] = { ...rows[2], scenes: [other] };
+    const cache = new SceneCache();
+    const running = runContractRows(
+      rows,
+      (s) => cache.get(s, () => renderWithinDeadline(s, () => (s === hung ? new Promise<never>(() => {}) : Promise.resolve(render(s))))),
+      48000,
+    );
+    await vi.advanceTimersByTimeAsync(sceneDeadlineMs(hung));
+    const out = await running;
+    const seconds = sceneDeadlineMs(hung) / 1000;
+    expect(out.map((r) => r.error)).toEqual([`DeadlineError: render timed out after ${seconds}s`, `DeadlineError: render timed out after ${seconds}s`, null]);
+    expect(out[2].ok).toBe(true);
   });
 });

@@ -164,6 +164,11 @@ The rows name 397 scene references, 215 distinct renders (22 of them determinism
 adds each selected instrument's idle gate row back, so an instrument whose idle row fails stops there as in a full
 run; the summary records it (`filters.gateAdded: true`). Cubed is judged against its idle floor (First runs, below).
 
+Each scene render has a deadline, 30 s plus twice the scene's length (`sceneDeadlineMs`: the renderer runs far faster
+than real time, so a render past it has stopped), and is refused on a hidden page, where the deadline's timer may be
+throttled. A render past it errors its rows, and every row sharing the scene, with "render timed out after N s"; the
+run goes on.
+
 The run drops an instrument's stored renders once its last row is done (`SceneCache.done`, controls not counted),
 so a full run holds one instrument's scenes at a time instead of about 290 MB; a control re-renders what it reads.
 

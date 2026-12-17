@@ -4,7 +4,7 @@
 //   instrument-contract-audit-debug-demo.html?probe=1[&rate=48000|44100]
 //
 // The live project holds every instrument the audit covers twice (`main`, `twin`) plus a bare Vaporisateur, each on
-// its own unit with an empty note region over bars 1–4 (src/lib/audit/instrumentContractBuilders.ts). Every render is
+// its own unit with an empty note region over bars 1–16 (src/lib/audit/instrumentContractBuilders.ts). Every render is
 // an offline render of a copy with one scene applied (src/lib/audit/instrumentContractScene.ts: every other unit
 // deleted on the copy, the scene's notes and overrides written, the master Maximizer removed).
 //
@@ -12,7 +12,10 @@
 // its scenes' renders; identical scenes render once (`SceneCache`). The run loop (src/lib/audit/instrumentContractRun.ts)
 // puts each instrument's gate row (idle) first; a gate row not OK marks that instrument's later rows errored with
 // "idle not silent" without rendering them. A row is OK when its verdict's status is the one it expects; a throw marks
-// only its own row errored. A filtered run leaves out the controls: follow it with `?check=control`.
+// only its own row errored. Each scene render has a deadline (`sceneDeadlineMs`, 30 s plus twice the scene's length)
+// and is refused on a hidden page: a render past it errors its rows ("render timed out after N s") and the run goes
+// on. A check filter other than idle or control adds each selected instrument's gate row back (`filters.gateAdded`).
+// A filtered run leaves out the controls: follow it with `?check=control`.
 // DOM contract: #audit-state carries data-audit-state walking ready → running → done | done:no-summary (a host without
 // the /__verify sink) | done:upload-failed (the rows finished, the upload failed otherwise) | error:<message>,
 // data-counts "ok,notOk,errored" and data-elapsed-ms once the rows finished. The summary goes to the dev server's
@@ -43,7 +46,7 @@ import { renderScene } from "@/lib/audit/instrumentContractScene";
 import { INSTRUMENT_IDS, noteFrame, type InstrumentId, type Scene, type StereoRender } from "@/lib/audit/instrumentContractTypes";
 import { resolveContractRows, SceneCache, type ContractRow } from "@/lib/audit/instrumentContractRows";
 import {
-  authorityText, buildSummary, countsAttribute, gateFirst, overridesText, runContractRows, summaryFileName, tally,
+  authorityText, buildSummary, renderWithinDeadline, countsAttribute, gateFirst, overridesText, runContractRows, summaryFileName, tally,
   type IcRowRecord,
 } from "@/lib/audit/instrumentContractRun";
 import "@radix-ui/themes/styles.css";
@@ -66,6 +69,8 @@ try {
 }
 
 const LOG_TAG = "[instrument-contract]";
+/** The footing of a render's deadline: its timer is not throttled while the page is visible */
+const isVisible = (): boolean => document.visibilityState === "visible";
 const PROBE_SCHEMA_VERSION = 1;
 const BPM = 120;
 const NOTE_PULSE = 3840; // bar 2
@@ -199,6 +204,9 @@ function useContractBoot(
   return boot;
 }
 
+const probeRender = (project: Project, rig: ContractRig, scene: Scene): Promise<StereoRender> =>
+  renderWithinDeadline(scene, () => renderScene(project, rig, scene, RATE), isVisible);
+
 async function probeInstrument(project: Project, rig: ContractRig, instrument: InstrumentId): Promise<ProbeLine> {
   const started = performance.now();
   const unit = rig.units.get(rigKey(instrument, "main"));
@@ -208,19 +216,19 @@ async function probeInstrument(project: Project, rig: ContractRig, instrument: I
     fieldPaths: box === undefined ? [] : overridePaths(box), renderMs: 0,
   };
   try {
-    const idle = await renderScene(project, rig, sceneOf(instrument, []), RATE);
+    const idle = await probeRender(project, rig, sceneOf(instrument, []));
     const first = firstFrame(idle, 0);
     line.idle = { exactZero: first === null, firstNonZeroFrame: first, value: first === null ? null : idle.left[first] || idle.right[first] };
-    const k60 = await renderScene(project, rig, sceneOf(instrument, [note(60)]), RATE);
+    const k60 = await probeRender(project, rig, sceneOf(instrument, [note(60)]));
     line.peakDb = peakDb(k60);
     line.firstNonZeroFrame = firstFrame(k60, 0);
     line.firstAbove1e6Frame = firstFrame(k60, LEVEL_120);
     line.below120FromFrame = quietFrom(k60, LEVEL_120);
     line.exactZeroFromFrame = quietFrom(k60, 0);
-    const k72 = await renderScene(project, rig, sceneOf(instrument, [note(72)]), RATE);
-    const a466 = await renderScene(project, rig, sceneOf(instrument, [note(60)], RAISED_A4), RATE);
+    const k72 = await probeRender(project, rig, sceneOf(instrument, [note(72)]));
+    const a466 = await probeRender(project, rig, sceneOf(instrument, [note(60)], RAISED_A4));
     line.f0 = { key60: f0Window(k60), key72: f0Window(k72), a466: f0Window(a466) };
-    const v05 = await renderScene(project, rig, sceneOf(instrument, [note(60, 0.5)]), RATE);
+    const v05 = await probeRender(project, rig, sceneOf(instrument, [note(60, 0.5)]));
     const peakDb05 = peakDb(v05);
     line.velocity = { peakDb1: line.peakDb, peakDb05, stepDb: line.peakDb - peakDb05 };
   } catch (error) {
@@ -395,7 +403,7 @@ const AuditApp: React.FC = () => {
     setAuditState("running");
     const out = await runContractRows(
       ROWS,
-      (scene) => cache.get(scene, () => renderScene(b.project, b.rig, scene, RATE)),
+      (scene) => cache.get(scene, () => renderWithinDeadline(scene, () => renderScene(b.project, b.rig, scene, RATE), isVisible)),
       RATE,
       {
         onStart: (row, index) => {

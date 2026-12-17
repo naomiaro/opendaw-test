@@ -5,6 +5,7 @@
  * not OK marks every later row of its instrument `idle not silent` without rendering), the counts and the summary.
  */
 import type { Authority } from "./instrumentContractProfiles/types";
+import { withDeadline } from "../deadline";
 import { gateAdded, type ContractRow } from "./instrumentContractRows";
 import type { InstrumentId, Override, Scene, StereoRender } from "./instrumentContractTypes";
 import type { MrStatus } from "./mixerRoutingJudges";
@@ -69,6 +70,30 @@ export function gateFirst(rows: readonly ContractRow[]): ContractRow[] {
     if (row.gate !== true) out.push(row);
   }
   return out;
+}
+
+/**
+ * A scene render's deadline: SCENE_DEADLINE_BASE_MS plus SCENE_DEADLINE_PER_SECOND_MS per second of the scene. The
+ * offline renderer runs far faster than real time (a full page run renders about 870 s of audio in about 34 s, the
+ * note's Running part of the audit and Runs sections), so a render still running at twice its own length plus 30 s
+ * for the copy and its loading has stopped, not slowed: generous by an order of magnitude, and never fitted to a run.
+ */
+export const SCENE_DEADLINE_BASE_MS = 30_000;
+export const SCENE_DEADLINE_PER_SECOND_MS = 2_000;
+export const sceneDeadlineMs = (scene: Scene): number => SCENE_DEADLINE_BASE_MS + SCENE_DEADLINE_PER_SECOND_MS * scene.seconds;
+
+/**
+ * One scene's render under its deadline (`DeadlineError`, "render timed out after N s"), refused on a hidden page,
+ * where the deadline's timer may be throttled. Put it inside the `SceneCache`'s render, so the rows sharing a hung
+ * scene error with it; the run goes on with the next row.
+ */
+export function renderWithinDeadline(
+  scene: Scene,
+  render: () => Promise<StereoRender>,
+  visible: () => boolean = () => true,
+): Promise<StereoRender> {
+  if (!visible()) return Promise.reject(new Error("the document is hidden: the render deadline's timer may be throttled"));
+  return withDeadline(render(), sceneDeadlineMs(scene), "render");
 }
 
 /** An error's message, its class named unless it is a plain Error */
