@@ -92,6 +92,12 @@ describe("instrument contract profiles", () => {
     const HELD_DEFAULT = 0.08;
     const surgeon = byId("surgeon");
     for (const check of ["pitch", "tuning"] as const) {
+      // a track note takes the pattern's lane amounts while the transport plays (device-surgeon/src/engine.rs:
+      // 191-199, pattern.rs:238-243): every default non-zero amount on Strike, Feedback, Fold and Length is zeroed,
+      // and Strike's own value
+      for (const path of ["live.strikeB", "live.feedbackA", "live.foldC", "live.lengthD", "live.strike"]) {
+        expect((surgeon.overrides[check] ?? []).find(o => o.path === path)?.value, `${check} ${path}`).toBe(0);
+      }
       const length = (surgeon.overrides[check] ?? []).find(o => o.path === "live.length");
       expect(length?.value, check).toBeTypeOf("number");
       expect(length?.value as number, check).toBeGreaterThanOrEqual(1 - HELD_DEFAULT);
@@ -249,6 +255,39 @@ describe("instrument contract profiles", () => {
   // quotes are not re-read here.
   const checkout = process.env.OPENDAW_CHECKOUT ?? resolve(__dirname, "../../../../../openDAWOriginal");
   const manuals = resolve(checkout, "packages/app/manual/public/devices/instruments");
+  // The profiles, the rows and the readers and judges they cite from. A citation with a directory names its file from
+  // the checkout's root (`crates/…`); a bare file name after it (`voice.rs:177`) is read in that directory and not
+  // checked here. Strings split over `" +` lines are joined first, so a path broken across two lines is caught too.
+  const sourceFiles = [
+    ...["types.ts", "drums.ts", "synths.ts", "samplers.ts", "composite.ts", "index.ts"].map(f => resolve(__dirname, f)),
+    ...["Rows", "Judges", "Readers", "Scene", "Types"].map(f => resolve(__dirname, `../instrumentContract${f}.ts`)),
+  ];
+  it.skipIf(!existsSync(resolve(checkout, "crates")))(
+    `names an existing crate file with enough lines in every …/….rs:N citation (needs the checkout at ${checkout})`,
+    () => {
+      const citation = /[\w./-]*\/[\w.-]+\.rs:\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*/g;
+      let found = 0;
+      for (const file of sourceFiles) {
+        const text = readFileSync(file, "utf8").replace(/["`]\s*\+\s*\n\s*(?:\/\/\s*)?["`]/g, "").replace(/\n\s*(?:\/\/|\*)\s*/g, "");
+        for (const cited of text.match(citation) ?? []) {
+          found++;
+          const [path, lines] = cited.split(".rs:");
+          expect(path.startsWith("crates/"), `${file}: ${cited} does not start at crates/`).toBe(true);
+          const target = resolve(checkout, `${path}.rs`);
+          expect(existsSync(target), `${file}: ${cited}`).toBe(true);
+          if (!existsSync(target)) continue;
+          const count = readFileSync(target, "utf8").split("\n").length;
+          const highest = Math.max(...lines.split(/[,-]/).map(Number));
+          expect(highest, `${file}: ${cited} (${count} lines)`).toBeLessThanOrEqual(count);
+        }
+      }
+      expect(found).toBeGreaterThan(50);
+    },
+  );
+  if (!existsSync(resolve(checkout, "crates"))) {
+    console.warn(`crate citations not checked: no openDAW checkout at ${checkout} (set OPENDAW_CHECKOUT)`);
+  }
+
   it.skipIf(!existsSync(manuals))("quotes every manual verbatim from the cited lines", () => {
     const normalise = (text: string) => text.replace(/\s+/g, " ").trim();
     for (const profile of PROFILES) {

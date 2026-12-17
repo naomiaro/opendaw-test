@@ -20,7 +20,7 @@ export const VAPORISATEUR_RELEASE = {
   seconds: 0.55,
   authority: source(
     "box default Release 0.5 s (plugin.json create: release 0.5, sustain 0.5) falls linearly to 0 in its time " +
-      "(device-vaporisateur/src/adsr.rs:1-4,75, the rate sustain / release); the voice ends once its envelope is " +
+      "(crates/stock-devices/device-vaporisateur/src/adsr.rs:1-4,75, the rate sustain / release); the voice ends once its envelope is " +
       "complete and its smoothed gain is under SILENCE_THRESHOLD 1e-4 (voice.rs:25,165-166), the gain smoother's " +
       "3 ms time constant (voice.rs:26) taking ln(1e4) x 3 ms = 28 ms from any level to that threshold: " +
       "0.5 + 0.028 s, rounded up to 0.55 s",
@@ -106,7 +106,7 @@ export const neon: InstrumentProfile = {
   releaseAuthority: source(
     "the factory's DCA envelopes sustain at step 1 and release at rate 70 (device-neon/plugin.json create: " +
       "envelopes.2.rate2 / envelopes.5.rate2 = 70), a full 99 → 0 swing at rate 70 taking 0.064 s " +
-      "(device-neon/src/envelope.rs:23-31, the measured ladder); the voice ends when its DCA envelopes finish " +
+      "(crates/stock-devices/device-neon/src/envelope.rs:23-31, the measured ladder); the voice ends when its DCA envelopes finish " +
       "(voice.rs:274,336), after which the voice adds nothing. No manual figure. The stage runs from the current " +
       "level, so a full swing is the longest: 0.064 s; padded to 0.15 s because the factory's other DCA envelope " +
       "(envelopes.5, line 2) releases at the same rate and the probe's tail is not exactly 0 (an unread stage after " +
@@ -146,7 +146,7 @@ export const tubular: InstrumentProfile = {
     path: "transpose",
     value: 31,
     expectedSemitones: 7,
-    // the field's 24 is C3, unchanged (device-tubular/src/synth.rs:14, TRANSPOSE_CENTRE = 24): 31 is 7 up
+    // the field's 24 is C3, unchanged (crates/stock-devices/device-tubular/src/synth.rs:14, TRANSPOSE_CENTRE = 24): 31 is 7 up
     authority: manual("tubular.md:29", "**Transpose** (in semitones, C3 = unchanged)"),
   },
   projectTuning: {
@@ -169,12 +169,12 @@ export const tubular: InstrumentProfile = {
   sustains: true,
   onsetLimitFrames: 63,
   onsetReason:
-    "Tubular renders fixed blocks of N = 64 frames (device-tubular/src/lib.rs:36-37, render_frame every N frames " +
+    "Tubular renders fixed blocks of N = 64 frames (crates/stock-devices/device-tubular/src/lib.rs:36-37, render_frame every N frames " +
     "at 127-137), so a note waits for the next block: at most N - 1 = 63 frames",
   releaseLimitSeconds: 0.25,
   releaseAuthority: source(
     "no manual figure. The operator's release stage is Rate 4 = 99 (schema default), the DX7 envelope's fastest: " +
-      "its decrement at qrate 63 is (4 + 3) << (2 + LG_N + 15) per 64-frame block (device-tubular/src/env.rs:107-123, " +
+      "its decrement at qrate 63 is (4 + 3) << (2 + LG_N + 15) per 64-frame block (crates/stock-devices/device-tubular/src/env.rs:107-123, " +
       "qrate = 99 x 41 >> 6 = 63, in Q24 log units per doubling), 3.5 doublings (21 dB) per block, so the 96 dB envelope range takes under 5 blocks " +
       "(7 ms at 44.1 kHz); the output DC blocker always runs (fx.rs:70,101-108, pole 1 − 126 / rate, a 7.9 ms time " +
       "constant), and 12 time constants (95 ms) take a full-scale sample to −120 dBFS. 7 + 95 ms ≈ 0.1 s; doubled " +
@@ -195,7 +195,7 @@ export const korpus: InstrumentProfile = {
     hzAtKey60: C4_HZ,
     authority: source(
       "crates/stock-devices/device-korpus/src/device.rs:77: midi_to_hz_base(key + cent, abi::base_frequency()); " +
-        "the default object A is Marimba, its first mode at ratio 1 (engine/tables.rs:36)",
+        "the default object A is Marimba, its first mode at ratio 1 (crates/stock-devices/device-korpus/src/engine/tables.rs:36)",
     ),
   },
   pitchWindowMs: [50, 450],
@@ -221,8 +221,8 @@ export const korpus: InstrumentProfile = {
   onsetReason: `the default exciter is Strike, "a raised-cosine force pulse" (korpus.md:43), which starts at 0: ${ONSET_ONE_FRAME_REASON}`,
   releaseLimitSeconds: 3.5,
   releaseAuthority: source(
-    "a struck Marimba (object A default) rings by its modes' T60: the first mode's 1.4 s (engine/tables.rs:36) x " +
-      "t60_scale(Damping 0.5) = 0.12 + 3.4 x 0.25 = 0.97 (engine/driven.rs:29-31) x sqrt(1.6) (driven.rs:47) = " +
+    "a struck Marimba (object A default) rings by its modes' T60: the first mode's 1.4 s (crates/stock-devices/device-korpus/src/engine/tables.rs:36) x " +
+      "t60_scale(Damping 0.5) = 0.12 + 3.4 x 0.25 = 0.97 (crates/stock-devices/device-korpus/src/engine/driven.rs:29-31) x sqrt(1.6) (driven.rs:47) = " +
       "1.72 s to −60 dB. From full scale to −120 dBFS is twice that, 3.44 s, rounded up to 3.5 s from the note-on. " +
       "No manual figure (korpus.md:141 'Overall decay time'). Longer than the probe's 2 s after the note: the render " +
       "is sized from this limit",
@@ -404,7 +404,7 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
     reason:
       "\"Filter cutoff frequency. This is the resting point of the filter, the envelope moves upward from here.\" " +
       "(cubed.md:51): fully open. Env Mod 0 still leaves env_mod_residual 0.20359 of the envelope on the cutoff " +
-      "(device-cubed/src/voice.rs:205, generated.rs:90), and a cutoff moving near the fundamental moves the read f0; " +
+      "(crates/stock-devices/device-cubed/src/voice.rs:205, generated.rs:90), and a cutoff moving near the fundamental moves the read f0; " +
       "opened, the ladder sits far over it (a model: key 60 −0.20, key 72 −0.21 cents at velocity 0.5, the octave " +
       "within 0.02)",
   },
@@ -412,7 +412,7 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
 
 /**
  * Cubed is not silent with no note, by design: its VCA adds a constant leak to the envelopes, output = y4 x gain x
- * (veg + accent + meg + vca_leak) x volume (device-cubed/src/voice.rs:444), vca_leak 0.000233 (generated.rs:116), and
+ * (veg + accent + meg + vca_leak) x volume (crates/stock-devices/device-cubed/src/voice.rs:444), vca_leak 0.000233 (generated.rs:116), and
  * its oscillator runs ungated from the voice's start (voice.rs:331-353, at semitone 36, voice.rs:93). Its idle row is
  * judged against an idle floor, and so are the rows that read a silent background (onset, release, release-zero).
  */
@@ -484,7 +484,7 @@ export const cubed: InstrumentProfile = {
   releaseLimitSeconds: 0.25,
   releaseAuthority: source(
     "no manual figure; the tail is judged under the idle floor (−85 dBFS), not −120: the leak never stops. The " +
-      "amplitude envelope falls 60 dB per veg_fall_ms 25 ms x (1 + 0.52 x (1 − Resonance)) (device-cubed/src/" +
+      "amplitude envelope falls 60 dB per veg_fall_ms 25 ms x (1 + 0.52 x (1 − Resonance)) (crates/stock-devices/device-cubed/src/" +
       "generated.rs:101-102, voice.rs:240-242), 25 ms at the default Resonance 1, and stops (voice.rs:393-395); the " +
       "accent's tail 60 dB per accent_release_ms 98.8 ms (generated.rs:104, voice.rs:245-246,259), 0.25 s after the " +
       "note-off 152 dB under its level, 76 dB under the leak. The cutoff is back at idle (the MEG halves every " +
@@ -502,10 +502,51 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     value: 1,
     reason:
       "\"Length: from a short hit to a long decay\" (surgeon.md:123): at 1, over 1 − Held (box default 0.08), the gate " +
-      "holds for the note (device-surgeon/src/pattern.rs:246-249, voice.rs:137) and the gate low-pass, whose cutoff " +
+      "holds for the note (crates/stock-devices/device-surgeon/src/pattern.rs:246-249, voice.rs:137) and the gate low-pass, whose cutoff " +
       "follows the gate in fixed Hz (voice.rs:192), stays open. At the default 0 it sweeps down over the hit and pulls " +
       "key 60's and key 72's partials apart (the first run matched 2; a model of the gate filter matches 10 of them " +
       "held, 1 at Length 0)",
+  },
+  {
+    path: "live.strikeB",
+    value: 0,
+    reason:
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Strike's lane B's box default 0.75, " +
+      "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
+      "pattern.rs:238-243)",
+  },
+  {
+    path: "live.feedbackA",
+    value: 0,
+    reason:
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Feedback's lane A's box default 0.8, " +
+      "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
+      "pattern.rs:238-243)",
+  },
+  {
+    path: "live.foldC",
+    value: 0,
+    reason:
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Fold's lane C's box default 0.5, " +
+      "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
+      "pattern.rs:238-243)",
+  },
+  {
+    path: "live.lengthD",
+    value: 0,
+    reason:
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Length's lane D's box default 1, " +
+      "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
+      "pattern.rs:238-243)",
+  },
+  {
+    path: "live.strike",
+    value: 0,
+    reason:
+      "\"Strike: extra depth at the start of every note.\" (surgeon.md:117): 0, no decaying modulation index. With the " +
+      "Rectified wave's non-zero mean (crates/stock-devices/device-surgeon/src/voice.rs:22,182,187) a decaying index " +
+      "adds a phase ramp that does not scale with the key and moves the carrier's sidebands by a fixed few Hz (a model " +
+      "with the lanes' Strike and Feedback matched 1 partial; with both at 0, 11)",
   },
 ];
 
@@ -524,7 +565,7 @@ export const surgeon: InstrumentProfile = {
         "440 in equal temperament; surgeon.md:36-37 \"While **Off**, Surgeon plays the notes of its track\"",
     ),
   },
-  // read early: the default sound (Length 0) is the shortest hit (SHORTEST 0.05 s to −60 dB, device-surgeon/src/
+  // read early: the default sound (Length 0) is the shortest hit (SHORTEST 0.05 s to −60 dB, crates/stock-devices/device-surgeon/src/
   // pattern.rs:17,259). The window holds the sub-sine an octave under the key (Sine Pitch 0, "a plain sine under the
   // sound, at the pitch or an octave below", surgeon.md:125; sine_ratio 0.5, pattern.rs:265), which moves with the key
   pitchWindowMs: [5, 100],
@@ -547,7 +588,7 @@ export const surgeon: InstrumentProfile = {
   releaseLimitSeconds: 1.5,
   releaseAuthority: source(
     "the gate is a hit envelope reaching −60 dB at its decay, SHORTEST 0.05 s to LONGEST 0.9 s by Length " +
-      "(device-surgeon/src/pattern.rs:17-18,259), stopping at −66 dB (hit_envelope.rs:1-6, 0.5 x SILENCE); whatever " +
+      "(crates/stock-devices/device-surgeon/src/pattern.rs:17-18,259), stopping at −66 dB (hit_envelope.rs:1-6, 0.5 x SILENCE); whatever " +
       "its curve, idle within 1.43 x decay (the slowest curve's 1 / (1 + rate t)^2 at −66 dB), at most 1.29 s; " +
       "rounded up to 1.5 s from the note-on",
   ),

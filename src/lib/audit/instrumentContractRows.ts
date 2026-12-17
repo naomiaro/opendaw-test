@@ -95,7 +95,7 @@ const PULSES_PER_BEAT = 960;
 
 const IDLE_AUTHORITY = source(
   "no note, no output: the audit's gate (design: The checks, 0); a running sequencer or a constant in a filter path " +
-    "(device-tubular/src/fx.rs:94,113) would make it non-zero",
+    "(crates/stock-devices/device-tubular/src/fx.rs:94,113) would make it non-zero",
 );
 const DETERMINISM_AUTHORITY = source(
   "the SDK's determinism design (note chance from a hash of TimelineBox.seed, \"the same project always keeps the " +

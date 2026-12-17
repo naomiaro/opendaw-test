@@ -174,10 +174,26 @@ cited constants or from models of the crates' arithmetic (not renders), never fr
 |---|---|---|---|---|
 | `idle-cubed` | differs, −88.69 dBFS from frame 0 | same | not silent by design: the VCA sums the envelopes and `vca_leak` 0.000233 (`device-cubed/src/voice.rs:444`, `generated.rs:116`), so the free-running oscillator leaks with no note (model −88.2 dBFS). Its 11 other rows were gated (`idle not silent`) | a profile `idleFloor`, Cubed's −85 dBFS (the model + 3 dB): the idle gate on the peak; onset on the first frame over −65 dBFS within +16 (derived from the VCA's ramp, in the profile); release under the floor; release-zero reported as never exact. Every other instrument stays on exact silence |
 | (Cubed's pitch, gated) | | | at velocity 1 the note accents (`merger.rs:25-27`, `cubed.md:184`) and fires the wow cutoff sweep (`voice.rs:213`); Env Mod 0 still leaves `env_mod_residual` 0.20359 on the cutoff (`voice.rs:205`, `generated.rs:90`) | `pitchVelocity` 0.5 for the pitch, tune and tuning scenes (`cubed.md:184-185`, a plain step) and Cutoff 1 (`cubed.md:51`); model −0.20 / −0.21 cents |
-| `pitch-surgeon` | refused, 2 partials matched | same | 130.9 Hz is the sub-sine an octave under (`surgeon.md:125`, `pattern.rs:265`); at Length 0 the gate low-pass sweeps at fixed Hz (`voice.rs:192`) and pulls the keys' partials apart | Length 1 (`surgeon.md:123`), over 1 − Held: the gate holds for the note (`pattern.rs:246-249`, `voice.rs:137`); model 10 partials matched |
+| `pitch-surgeon` | refused, 2 partials matched | same | 130.9 Hz is the sub-sine an octave under (`surgeon.md:125`, `pattern.rs:265`). First read as the gate low-pass sweeping at fixed Hz under Length 0 (`voice.rs:192`); the second runs refuted that (below) | Length 1 (`surgeon.md:123`), kept; then the lane amounts and Strike (below) |
 | `tune-drum-clap` | error `'tone' reads 750, written 500` | same | the tune row wrote the tune path twice (the clap's overrides set Tone too) | generic: the tune row's second scene drops an override on the tune path before the write |
 | `pitch-drum-clap`, `tuning-drum-clap` | +234.51, +268.03 cents | +211.28 (tuning OK) | one hit's band read varies with its noise (model: 35 cents standard deviation on the octave with long noise, more on the default 60 ms) | Hands 8, Gap 0.04 s, Decay 0.2 s (`opendrum-clap.md:31-32,41`), window 0..1200 ms, and eight hits per scene 3.5 s apart, the band reader summing the bands over each hit's window. An exception to one note per A/B render, which holds because each hit's noise is reseeded from the hit counter (`clap.rs:139-141`): both renders hear the same seeds. Model over 30 seed sets: octave 14 cents standard deviation at 48 kHz (3 x 14 = 43, under 50), +1 semitone 6, the tune 13 (10, 6, 11 at 44.1 kHz); the 11-semitone control 98 cents off on average, never under 68. The rig's region grows to 16 bars to hold the hits |
 | `pitch-drum-perc`, `tune-drum-perc` | −4.97, −2.78 cents (key 60 +5.89) | −4.96, −2.78 | NSDF reads a decaying sine sharp, the bias growing as (decay rate / f0)^2: model +6.4 cents at 120 Hz, Decay 0.2 s, over 10..250 ms | Decay 4 s (the field's maximum; `opendrum-perc.md:42`), model under 0.05 cents. `PITCH_TOLERANCE_CENTS`' doc now says the bias is derived per instrument; checked on the same model: kick +0.22, tom +0.48, Korpus +0.03 cents (the other f0 rows sustain, or ring for seconds) |
+
+Second runs, with those fixes: token `1797546672994` at 48 kHz and `1797546744568` at 44.1 kHz, 258 OK, 0 not OK,
+1 errored at both rates. Every fix held but Surgeon's: `pitch-surgeon` still refused with Length 1 applied (2 partials
+matched; a 130.9, 514.2, 2202.8, 3230.2 Hz, b 261.3, 1038.1 Hz at 48 kHz). The corrected cause: a track note with the
+slot Off takes the pattern's lane amounts while the transport plays (`crates/stock-devices/device-surgeon/src/
+engine.rs:191-199`, `pattern.rs:238-243`), and the box defaults set Feedback's lane A 0.8, Strike's lane B 0.75, Fold's
+lane C 0.5 and Length's lane D 1. The raised Strike and Feedback, a decaying modulation index on the Rectified wave's
+non-zero mean (`voice.rs:22,182,187`), add a phase ramp that does not scale with the key and move the carrier's ±2
+sidebands by ∓9 Hz (model: 1 partial matched with Strike 7 and Feedback 0.8, 11 with both at 0). Fix: the pitch and
+tuning scenes zero those four lane amounts (`surgeon.md:106-107`, "The rows **A** to **D** say how much each lane adds
+to it") and Strike (`surgeon.md:117`), keeping Length 1, the partials reader and 5..100 ms. Not yet run.
+
+The Surgeon citations had dropped the `stock-devices/` segment; a profiles test now resolves every `…/….rs:N`
+citation in the profiles, rows, judges, readers, scene and types files against the checkout (the file exists, its
+highest cited line is inside it, and a citation with a directory starts at `crates/`). It caught 49 paths written
+from a device's folder rather than the checkout's root, all rewritten.
 
 The probe's −1.652e-6 for Cubed's idle render (Probe observations) is the sample at its first non-zero frame, frame 0,
 not the render's peak; the runs report the peak.

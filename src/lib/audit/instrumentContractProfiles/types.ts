@@ -90,8 +90,8 @@ export interface InstrumentProfile {
    * Two identical notes in one render: "varies" differ, "repeats" are identical; null: no claim, no row. The two notes
    * are compared over equal windows from their own note-ons, so the second must start only once the first is over:
    * a hit's second note-on lies at least `releaseLimitSeconds` after the first's (drums play Mono, a new hit cuts the
-   * ringing one, opendrum/src/common.rs:13; the rim keeps its click filter and drive state while a voice is active,
-   * rim.rs:80, and its `rest()` is a no-op, opendrum-device/src/lib.rs:89); a sustaining profile's second note-on lies
+   * ringing one, crates/stock-devices/opendrum/opendrum/src/common.rs:13; the rim keeps its click filter and drive state while a voice is active,
+   * rim.rs:80, and its `rest()` is a no-op, crates/stock-devices/opendrum/opendrum-device/src/lib.rs:89); a sustaining profile's second note-on lies
    * at least `releaseLimitSeconds` after the first's note-off. Each note's compared window is its own note-on plus
    * the same span, inside that spacing.
    */
