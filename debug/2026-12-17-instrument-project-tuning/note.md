@@ -1,8 +1,7 @@
 # Cubed, Surgeon and Apparat do not follow the project's A4
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. A question (is the project tuning meant to reach these
-instruments?), not a defect report: nothing user-facing says which instruments follow it. Draft:
-[`drafts/TO-REVIEW-openDAW-instrument-project-tuning.md`](./drafts/TO-REVIEW-openDAW-instrument-project-tuning.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#637](https://github.com/andremichelle/openDAW/issues/637) (2026-12-17). A question (is the project tuning meant to reach these
+instruments?), not a defect report: nothing user-facing says which instruments follow it. Posted text: [`drafts/posted-openDAW-637-instrument-project-tuning.md`](./drafts/posted-openDAW-637-instrument-project-tuning.md).
 **Found by:** the instrument contract audit ([note](../2026-12-17-instrument-contract/note.md)), rows `tuning-*`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 

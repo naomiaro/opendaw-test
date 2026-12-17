@@ -1,8 +1,7 @@
 # Cubed at Env Mod 0: the cutoff still moves with the envelope
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), not filed. A question (is the
-manual or the engine meant?). Draft:
-[`drafts/TO-REVIEW-openDAW-cubed-env-mod-residual.md`](./drafts/TO-REVIEW-openDAW-cubed-env-mod-residual.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), filed as [openDAW#638](https://github.com/andremichelle/openDAW/issues/638) (2026-12-17). A question (is the
+manual or the engine meant?). Posted text: [`drafts/posted-openDAW-638-cubed-env-mod-residual.md`](./drafts/posted-openDAW-638-cubed-env-mod-residual.md).
 **Found by:** the instrument contract audit's set-up ([note](../2026-12-17-instrument-contract/note.md), First runs:
 Cubed's pitch scenes open the cutoff because Env Mod 0 leaves `env_mod_residual` on it).
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).

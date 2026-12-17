@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/637
 **Target:** andremichelle/openDAW (issue)
 **Title:** Question: are Cubed, Surgeon and Apparat meant to follow the project's A4 (`RootBox.baseFrequency`)?
 

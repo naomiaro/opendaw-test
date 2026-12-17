@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/639
 **Target:** andremichelle/openDAW (issue)
 **Title:** openDrum Clap: the key moves the hands' band but not the bottom of the room's band
 
