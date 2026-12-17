@@ -9,8 +9,9 @@
 // `mutateCopy`, so nothing a row builds reaches the live project. A row reads OK when its verdict is the status it
 // expects; any throw (a scene that did not apply, a failed level floor) is an errored row.
 // Register: debug/2026-12-16-mixer-routing/note.md. DOM contract: #audit-state carries data-audit-state walking
-// idle → running:<row> → done | error:<message>, data-counts "ok,not-ok,errored" and data-elapsed-ms once done. The
-// summary goes to the dev server's /__verify sink as mixer-routing-summary-<runToken>.json.
+// idle → running:<row> → done | done:no-summary (a host without the /__verify sink) | done:upload-failed (the rows
+// finished, the upload failed otherwise) | error:<message>, data-counts "ok,not-ok,errored" and data-elapsed-ms once the
+// rows finished. The summary goes to the dev server's /__verify sink as mixer-routing-summary-<runToken>.json.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { asInstanceOf, Option, UUID } from "@opendaw/lib-std";
@@ -28,7 +29,7 @@ import { renderOfflineSlice } from "@/lib/offlineScan";
 import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
 import { registerSource } from "@/lib/audit/exportRegressionProject";
-import { isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
+import { auditStateAfterRun, isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
 import { buildLiveRig, buildScene, type LiveRig } from "@/lib/audit/mixerRoutingScene";
 import {
   MR_FAMILIES, MR_SCRIPTS, MR_SIGNALS, resolveRows, type MrAnyRow, type MrFamily, type MrRangeRow, type MrRender, type MrRow,
@@ -259,14 +260,21 @@ const App: React.FC = () => {
     try {
       await uploadSummary(fileName, summary);
       setStatus(`Done — ${fileName}`);
+      setAuditState(auditStateAfterRun(true));
     } catch (error) {
-      // the sink exists on the dev server only: the public host answers 404 or 405 and the run still stands
       const message = error instanceof Error ? error.message : String(error);
-      if (!isMissingSink(message)) throw error;
-      console.warn(`${LOG_TAG} summary not uploaded: no /__verify sink on this host (${message})`);
-      setStatus(`Done (no /__verify sink on this host: ${message})`);
+      if (isMissingSink(message)) {
+        // the sink exists on the dev server only: the public host answers 404 or 405 and the run still stands
+        console.warn(`${LOG_TAG} summary not uploaded: no /__verify sink on this host (${message})`);
+        setStatus(`Done, no summary uploaded: this host has no /__verify sink (${message})`);
+        setAuditState(auditStateAfterRun(false));
+      } else {
+        // the rows finished and stand on the page; only the file is missing, so not error:, which would hide the run
+        console.error(`${LOG_TAG} summary upload failed after the rows finished: ${message}`);
+        setStatus(`Done, but the summary upload failed: ${message}`);
+        setAuditState("done:upload-failed");
+      }
     }
-    setAuditState("done");
   }, []);
 
   const handleRun = useCallback(() => {

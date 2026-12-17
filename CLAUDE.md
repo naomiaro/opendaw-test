@@ -379,7 +379,8 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   errored row is the finding (an `error` on the Pre-send pan or mute row can be the engine, not the harness); a finding
   row turning OK is a fix landing. A `?family=` run leaves out the controls: follow it with `?family=control`. A
   finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="60,1,0"` (ok, not ok, errored)
-  and its summary in `.verify-output/mixer-routing-summary-<token>.json`.
+  and its summary in `.verify-output/mixer-routing-summary-<token>.json` (`done:no-summary` on a host without the
+  sink, `done:upload-failed` when the upload failed otherwise: the rows stand, the file is missing).
   Rows `src/lib/audit/mixerRoutingRows.ts` and `mixerRoutingRows/`, judges `src/lib/audit/mixerRoutingJudges.ts`,
   note `debug/2026-12-16-mixer-routing/note.md`.
 - After SDK upgrades, also run the Freeze vs Bounce audit: `freeze-bounce-audit-debug-demo.html` then `?rate=44100` — a
