@@ -2,6 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { PITCH_TOLERANCE_CENTS, readF0 } from "../instrumentContractReaders";
 import { INSTRUMENT_IDS, type InstrumentId } from "../instrumentContractTypes";
 import fieldPaths from "./fieldPaths.json";
 import { PROFILES } from "./index";
@@ -41,6 +42,45 @@ describe("instrument contract profiles", () => {
       for (const authority of found) {
         expect(authority.where.trim(), `${profile.id} where`).not.toBe("");
         if (authority.kind === "manual") expect(authority.quote.trim(), `${profile.id} quote`).not.toBe("");
+      }
+    }
+  });
+
+  /**
+   * NSDF reads a decaying sine sharp, more so the faster it decays against its frequency and the earlier the window
+   * starts. Each f0 row on a hit that decays by itself is checked on a model (a sine decaying exponentially to −60 dB
+   * at the Decay its pitch scenes play, phase 0 at the note-on) over its own window, at key 60, key 72 and the tune
+   * control's pitch: every read within half the reader's tolerance of the sine's own frequency.
+   */
+  it("plays every decaying f0 hit slowly enough that NSDF's decay bias stays under half the tolerance", () => {
+    const decayingSineCents = (rate: number, hz: number, t60: number, [fromMs, toMs]: [number, number]): number => {
+      const frames = Math.round(rate * (toMs / 1000 + 0.05));
+      const x = new Float32Array(frames);
+      for (let i = 0; i < frames; i++) x[i] = Math.sin((2 * Math.PI * hz * i) / rate) * Math.exp((Math.log(1e-3) * i) / rate / t60);
+      const read = readF0({ left: x, right: x, rate }, Math.round((rate * fromMs) / 1000), Math.round((rate * toMs) / 1000));
+      return 1200 * Math.log2(read / hz);
+    };
+    // the time to −60 dB unless the pitch scenes override `decay`: the drums' box default Decay (the `decay` field of
+    // @opendaw/stock-plugins dist/plugins/catalogue.json; the kick's Punch 0.078 is flatter than exponential, so the
+    // exponential model is the faster case), Korpus's first mode at Damping 0.5 (1.72 s, its profile's release
+    // authority). The other f0 rows sustain (an envelope holding a level) or ring for seconds (Guitar's string,
+    // RING_T60 30 s, device-guitar/src/string.rs:26).
+    const defaultDecay: Partial<Record<InstrumentId, number>> = {
+      "drum-perc": 0.2, "drum-kick": 1.137, "drum-tom": 0.62, korpus: 1.72,
+    };
+    for (const [id, t60Default] of Object.entries(defaultDecay) as [InstrumentId, number][]) {
+      const profile = byId(id);
+      const pitch = profile.pitch;
+      if (pitch.kind !== "tracked" || pitch.reader !== "f0" || pitch.hzAtKey60 === null) throw new Error(`${id}: no f0 row`);
+      const override = (profile.overrides.pitch ?? []).find(o => o.path === "decay");
+      const t60 = typeof override?.value === "number" ? override.value : t60Default;
+      const tune = profile.tuneControl;
+      const tuneHz = tune === null ? null : pitch.hzAtKey60 * 2 ** (tune.expectedSemitones / 12);
+      for (const hz of [pitch.hzAtKey60, pitch.hzAtKey60 * 2, ...(tuneHz === null ? [] : [tuneHz])]) {
+        for (const rate of [48000, 44100]) {
+          const cents = decayingSineCents(rate, hz, t60, profile.pitchWindowMs);
+          expect(Math.abs(cents), `${id} ${hz.toFixed(2)} Hz at ${rate}, Decay ${t60} s`).toBeLessThan(PITCH_TOLERANCE_CENTS / 2);
+        }
       }
     }
   });

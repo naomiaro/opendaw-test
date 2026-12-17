@@ -11,8 +11,12 @@ import type { StereoRender } from "./instrumentContractTypes";
  * Pitch agreement allowed between a read fundamental and the expected one. readF0's measured error on 1 s tones at both
  * rates: 0.002 cents on the C4 and C5 sines, 0.32 at the worst sine (C8, 4186 Hz: few frames a period), 0.30 at the
  * worst band-limited sawtooth (55..220 Hz). 2 cents is six times the worst, and under what a wrong tuning formula moves
- * (an A4 1 Hz off is 3.9 cents). On a decaying hit NSDF reads slightly sharp (about 0.6 cents on the kick, 0.7 on the
- * tom: the window's energy normalisation weighs the louder early periods), still inside 2.
+ * (an A4 1 Hz off is 3.9 cents). On a decaying hit NSDF reads sharp (the window's energy normalisation weighs the
+ * louder early periods): the bias grows as (decay rate / f0)^2 and with how early the window starts, so it is not
+ * covered by this tolerance and must be derived per instrument for any f0 row on a hit that decays fast against a low
+ * f0. Modelled on a sine decaying exponentially to −60 dB (the profiles' test): the perc at its default Decay 0.2 s,
+ * 120 Hz over 10..250 ms, +6.4 cents (so its pitch scenes play Decay 4 s, under 0.05); the kick (1.137 s, 51.43 Hz,
+ * 50..450 ms) +0.22, the tom (0.62 s, 88 Hz) +0.48, Korpus (1.72 s, 261.63 Hz) +0.03.
  */
 export const PITCH_TOLERANCE_CENTS = 2;
 
