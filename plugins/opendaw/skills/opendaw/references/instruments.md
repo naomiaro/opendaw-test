@@ -240,6 +240,19 @@ mono voice.
 - Playhead: the device streams its step (−1 when idle):
   `project.liveStreamReceiver.subscribeIntegers(box.address.append(0), values => showStep(values[0]))`.
 
+### Measured: idle, accents, track notes (offline, 48 and 44.1 kHz)
+
+- Cubed is not silent with an empty pattern: the VCA sums its envelopes and a leak constant, so the free-running
+  oscillator sits near −88 dBFS from frame 0 (`device-cubed/src/voice.rs:444`). Judge idle against a floor, not zero.
+- A track note at velocity 1 is an accent (threshold 100/127, `cubed.md:184`) and fires the filter's cutoff sweep, and
+  Env Mod 0 still leaves a residual on the cutoff (`voice.rs:205`). Read a pitch off a plain step (velocity 0.5).
+- Surgeon with its pattern slot Off plays track notes at their key (`surgeon.md:36-37`; line 14 of the manual says it
+  takes none, which contradicts lines 36-37). While the transport plays the note takes the pattern's lane amounts
+  (`device-surgeon/src/engine.rs:191-199`): zero Feedback, Strike, Fold and Length's lanes to read a clean pitch.
+- The OpenDrum voices vary per hit (hat, cymbal, rim, clap seed from a hit counter; Guitar and Neon from the note's
+  event id), so two notes in one render differ with no defect: compare A/B renders with the note first and alone. A
+  clap's band read needs several hits averaged (about 14 cents standard deviation on the octave over eight hits).
+
 ## Neon
 
 CZ-101-style phase-distortion synth.
