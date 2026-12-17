@@ -141,6 +141,39 @@ export function judgeSum(
   };
 }
 
+/**
+ * The lag scaffolding both lag judges share: both sides floored, the reference's first onset, the candidate onset
+ * `choose` picks from all of the candidate's onsets, a missing onset `differs`, the lag judged ± one frame.
+ */
+function judgeLag(
+  holds: MrStatus,
+  reference: Float32Array,
+  candidate: Float32Array,
+  expectedFrames: number,
+  threshold: number,
+  choose: (onsets: readonly number[], ref: number) => number,
+  figureOf: (lag: number, ref: number) => string
+): MrVerdict {
+  requireLevel(reference, 0, reference.length, "reference");
+  requireLevel(candidate, 0, candidate.length, "candidate");
+  const ref = impulseOnsets(reference, threshold, 1)[0] ?? null;
+  const onsets = impulseOnsets(candidate, threshold, 1);
+  if (ref === null || onsets.length === 0) {
+    return {
+      status: "differs",
+      figure: `no onset above ${threshold} in the ${ref === null ? "reference" : "candidate"}`,
+      values: { lagFrames: null, expectedFrames }
+    };
+  }
+  const lag = choose(onsets, ref) - ref;
+  return {
+    status: pick(holds, Math.abs(lag - expectedFrames) <= LAG_TOLERANCE_FRAMES),
+    figure: `${figureOf(lag, ref)}, expected ${expectedFrames}`,
+    values: { lagFrames: lag, expectedFrames, referenceFrame: ref }
+  };
+}
+
+/** The candidate's first onset behind the reference's first onset, in frames, against `expectedFrames` ± one */
 export function judgeLagFrames(
   holds: MrStatus,
   reference: Float32Array,
@@ -148,24 +181,23 @@ export function judgeLagFrames(
   expectedFrames: number,
   threshold: number
 ): MrVerdict {
-  requireLevel(reference, 0, reference.length, "reference");
-  requireLevel(candidate, 0, candidate.length, "candidate");
-  const first = (channel: Float32Array): number | null => impulseOnsets(channel, threshold, 1)[0] ?? null;
-  const ref = first(reference);
-  const cand = first(candidate);
-  if (ref === null || cand === null) {
-    return {
-      status: "differs",
-      figure: `no onset above ${threshold} in the ${ref === null ? "reference" : "candidate"}`,
-      values: { lagFrames: null, expectedFrames }
-    };
-  }
-  const lag = cand - ref;
-  return {
-    status: pick(holds, Math.abs(lag - expectedFrames) <= LAG_TOLERANCE_FRAMES),
-    figure: `${lag} frames, expected ${expectedFrames}`,
-    values: { lagFrames: lag, expectedFrames }
-  };
+  return judgeLag(holds, reference, candidate, expectedFrames, threshold, (onsets) => onsets[0], (lag) => `${lag} frames`);
+}
+
+/**
+ * The candidate's onset nearest the reference's first onset, as a lag in frames against `expectedFrames`: for a
+ * periodic candidate (metronome clicks on every beat) whose period is far above any lag read.
+ */
+export function judgeNearestLag(
+  holds: MrStatus,
+  reference: Float32Array,
+  candidate: Float32Array,
+  expectedFrames: number,
+  threshold: number
+): MrVerdict {
+  return judgeLag(holds, reference, candidate, expectedFrames, threshold,
+    (onsets, ref) => onsets.reduce((best, at) => (Math.abs(at - ref) < Math.abs(best - ref) ? at : best)),
+    (lag, ref) => `${lag} frames (reference onset ${ref})`);
 }
 
 /** The channel's first onset (a sample above `threshold`) at `expectedFrame` ± one frame: where on the timeline a path lands */
@@ -184,37 +216,6 @@ export function judgeOnsetFrame(
     status: pick(holds, Math.abs(onset - expectedFrame) <= LAG_TOLERANCE_FRAMES),
     figure: `onset at frame ${onset}, expected ${expectedFrame}`,
     values: { onsetFrame: onset, expectedFrame }
-  };
-}
-
-/**
- * The candidate's onset nearest the reference's first onset, as a lag in frames against `expectedFrames`: for a
- * periodic candidate (metronome clicks on every beat) whose period is far above any lag read.
- */
-export function judgeNearestLag(
-  holds: MrStatus,
-  reference: Float32Array,
-  candidate: Float32Array,
-  expectedFrames: number,
-  threshold: number
-): MrVerdict {
-  requireLevel(reference, 0, reference.length, "reference");
-  requireLevel(candidate, 0, candidate.length, "candidate");
-  const ref = impulseOnsets(reference, threshold, 1)[0] ?? null;
-  const onsets = impulseOnsets(candidate, threshold, 1);
-  if (ref === null || onsets.length === 0) {
-    return {
-      status: "differs",
-      figure: `no onset above ${threshold} in the ${ref === null ? "reference" : "candidate"}`,
-      values: { lagFrames: null, expectedFrames }
-    };
-  }
-  const nearest = onsets.reduce((best, at) => (Math.abs(at - ref) < Math.abs(best - ref) ? at : best));
-  const lag = nearest - ref;
-  return {
-    status: pick(holds, Math.abs(lag - expectedFrames) <= LAG_TOLERANCE_FRAMES),
-    figure: `${lag} frames (reference onset ${ref}), expected ${expectedFrames}`,
-    values: { lagFrames: lag, expectedFrames, referenceFrame: ref }
   };
 }
 

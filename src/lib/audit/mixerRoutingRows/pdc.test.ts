@@ -24,6 +24,8 @@ const PDC_TABLE: readonly [id: string, family: string, authority: "manual" | "so
   ["pdc-metronome-past-cap", "pdc", "manual", "as-claimed"],
   ["control-undeclared-delay", "control", "manual", "differs"],
   ["control-past-cap-as-aligned", "control", "manual", "differs"],
+  ["control-onset-off-timeline", "control", "source", "differs"],
+  ["control-click-uncompensated", "control", "manual", "differs"],
 ];
 
 const row = (id: string): MrRow => {
@@ -65,6 +67,8 @@ describe("the delay compensation rows", () => {
       "pdc-metronome-past-cap": [scriptKey(150, 150)],
       "control-undeclared-delay": [scriptKey(50, null)],
       "control-past-cap-as-aligned": [scriptKey(150, 150)],
+      "control-onset-off-timeline": [],
+      "control-click-uncompensated": [scriptKey(80, 80)],
     };
     for (const [id] of PDC_TABLE) {
       expect(latencyScripts(id), id).toEqual(expected[id]);
@@ -89,7 +93,7 @@ describe("the delay compensation rows", () => {
     for (const [id] of PDC_TABLE) {
       const [render] = row(id).renders;
       expect(render.stems, id).toEqual(id === "pdc-stems-start-in-time" ? ["A", "B"] : undefined);
-      expect(render.metronome === true, id).toBe(id.startsWith("pdc-metronome-"));
+      expect(render.metronome === true, id).toBe(id.startsWith("pdc-metronome-") || id === "control-click-uncompensated");
     }
   });
 });
@@ -164,6 +168,10 @@ describe("the delay compensation judges", () => {
       // controls: the measured reality must read differs; a reader that cannot fail would read the claim's status
       ["control-undeclared-delay", split("control-undeclared-delay", [0], [f(50)]), split("control-undeclared-delay", [0], [0])],
       ["control-past-cap-as-aligned", split("control-past-cap-as-aligned", [0], [f(50)]), split("control-past-cap-as-aligned", [0], [0])],
+      // the onset reader judged 10 ms off the frame the impulse lands on; a reader that cannot fail passes it there
+      ["control-onset-off-timeline", split("control-onset-off-timeline", [0], [0]), split("control-onset-off-timeline", [f(10)], [f(10)])],
+      // the nearest-click reader judged at the uncompensated offset (−80 ms) on a compensated render
+      ["control-click-uncompensated", metronome("control-click-uncompensated", 0, 0), metronome("control-click-uncompensated", -f(80), 0)],
     ];
 
     it(`covers every delay compensation row (${rate})`, () => {

@@ -53,9 +53,9 @@ const TIMELINE_MS = 250;
 const splitLag = (expectedMs: number) => (holds: MrStatus): MrJudge =>
   (renders, { rate }) => judgeLagFrames(holds, renders[0][0], renders[0][1], msToFrames(expectedMs, rate), TRAIN_ONSET);
 
-/** Channel `channel`'s first onset on the train's timeline frame */
-const onTimeline = (channel: number) => (holds: MrStatus): MrJudge =>
-  (renders, { rate }) => judgeOnsetFrame(holds, renders[0][channel], msToFrames(TIMELINE_MS, rate), TRAIN_ONSET);
+/** Channel `channel`'s first onset on the train's timeline frame, plus `offsetMs` (a control's wrong frame) */
+const onTimeline = (channel: number, offsetMs = 0) => (holds: MrStatus): MrJudge =>
+  (renders, { rate }) => judgeOnsetFrame(holds, renders[0][channel], msToFrames(TIMELINE_MS + offsetMs, rate), TRAIN_ONSET);
 
 /** Both channels one peak of (1 + g) × the impulse; the threshold half the return's own g × impulse */
 const singlePeak = (holds: MrStatus): MrJudge => (renders) => {
@@ -82,11 +82,12 @@ const stemsInTime = (holds: MrStatus): MrJudge => (renders, { rate }) => {
  * The click (identical on both channels; the paths are hard right) against the dry path: the left channel is the
  * click alone, right minus left the paths alone. The click nearest the dry path's first impulse must land with it.
  */
-const clickInTime = (holds: MrStatus): MrJudge => (renders) => {
+const clickAt = (expectedMs: number) => (holds: MrStatus): MrJudge => (renders, { rate }) => {
   const [left, right] = renders[0];
   const paths = right.map((v, i) => v - left[i]);
-  return judgeNearestLag(holds, paths, left, 0, Math.min(TRAIN_ONSET, CLICK_AMPLITUDE / 2));
+  return judgeNearestLag(holds, paths, left, msToFrames(expectedMs, rate), Math.min(TRAIN_ONSET, CLICK_AMPLITUDE / 2));
 };
+const clickInTime = clickAt(0);
 
 // ---- scenes -----------------------------------------------------------------------------------------------------
 
@@ -211,7 +212,7 @@ export const PDC_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "pdc-past-cap-dry-on-timeline", family: "pdc", authority: "manual", label: "Past the cap the dry path stays on the timeline",
-    claim: `${CAP} — with the mix delayed by the full 100 ms and that delay trimmed from the render, the dry path B (left) lands on its timeline frame, round(0.25 s × rate)`,
+    claim: `"That path then plays later than the rest of the mix by whatever exceeds the limit." (${MANUAL}, The 100 ms limit) — A at 150 ms (right), B dry (left): the dry path lands on its timeline frame, round(0.25 s × rate), i.e. the render's trim equals the delay the dry path was given. The other half of the claim ("delayed by the full 100 ms and no more") is the trimmed latency itself, invisible offline: deferred to the live arm`,
     seconds: TRAIN_SECONDS,
     renders: [{ label: "A 150 ms, right; B dry, left", scene: split([latent("A", 150)]) }],
     judge: onTimeline(0),
@@ -232,7 +233,7 @@ export const PDC_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "pdc-stems-start-in-time", family: "pdc", authority: "manual", label: "Stems start in time",
-    claim: `"Mixdowns and stems start in time" (${MANUAL}, The PDC number in the footer) — stems of A (80 ms) and B (dry), at centre: A's stem aligned with B's, and B's on its timeline frame`,
+    claim: `"Mixdowns and stems start in time" (${MANUAL}, The PDC number in the footer) — stems of A (80 ms) and B (dry), at centre: A's stem aligned with B's, and B's on its timeline frame (the render's trim equals the delay the dry stem was given; the size of that delay is trimmed, so not read here)`,
     seconds: TRAIN_SECONDS,
     renders: [{ label: "stems of A (80 ms) and B (dry)", scene: { regions: { A: TRAIN.key, B: TRAIN.key }, devices: [latent("A", 80)] }, stems: STEMS }],
     judge: stemsInTime,
@@ -264,5 +265,19 @@ export const PDC_ROWS: readonly MrAnyRow[] = [
     seconds: TRAIN_SECONDS,
     renders: [{ label: "A 150 ms, right; B dry, left", scene: split([latent("A", 150)]) }],
     judge: splitLag(0),
+  }),
+  renderRow({
+    id: "control-onset-off-timeline", family: "control", authority: "source", label: "Control: the timeline read 10 ms off",
+    claim: "control: pdc-timeline-baseline's onset reader judged at round(0.26 s × rate), 10 ms after the frame the impulse lands on: the onset reader's positive control, must read differs",
+    seconds: TRAIN_SECONDS,
+    renders: [{ label: "A alone, no latency", scene: { regions: { A: TRAIN.key } } }],
+    judge: onTimeline(0, 10),
+  }),
+  renderRow({
+    id: "control-click-uncompensated", family: "control", authority: "manual", label: "Control: the click judged at the uncompensated offset",
+    claim: `control: pdc-metronome-under-cap's nearest-click reader judged at −80 ms (where an undelayed click would land after the trim) on the same render: the click reader's positive control, must read differs`,
+    seconds: TRAIN_SECONDS,
+    renders: [{ label: "metronome; A 80 ms and B dry, both hard right, impulses on the beats", scene: metronomeScene(80), metronome: true }],
+    judge: clickAt(-80),
   }),
 ];
