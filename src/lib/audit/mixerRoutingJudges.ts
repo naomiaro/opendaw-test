@@ -142,8 +142,26 @@ export function judgeSum(
 }
 
 /**
+ * A side with level but no sample above the onset threshold: the instrument measured nothing, so the row errors
+ * rather than reading `differs` (a positive control must never pass on a reader that saw nothing).
+ */
+export class MissingOnsetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MissingOnsetError";
+  }
+}
+
+const firstOnset = (channel: Float32Array, threshold: number, what: string): number => {
+  const onset = impulseOnsets(channel, threshold, 1)[0];
+  if (onset === undefined) throw new MissingOnsetError(`no onset above ${threshold} in the ${what}`);
+  return onset;
+};
+
+/**
  * The lag scaffolding both lag judges share: both sides floored, the reference's first onset, the candidate onset
- * `choose` picks from all of the candidate's onsets, a missing onset `differs`, the lag judged ± one frame.
+ * `choose` picks from all of the candidate's onsets, a missing onset on either side thrown (no row expects one
+ * absent: a lag must be measured to read `differs`), the lag judged ± one frame.
  */
 function judgeLag(
   holds: MrStatus,
@@ -156,16 +174,9 @@ function judgeLag(
 ): MrVerdict {
   requireLevel(reference, 0, reference.length, "reference");
   requireLevel(candidate, 0, candidate.length, "candidate");
-  const ref = impulseOnsets(reference, threshold, 1)[0] ?? null;
-  const onsets = impulseOnsets(candidate, threshold, 1);
-  if (ref === null || onsets.length === 0) {
-    return {
-      status: "differs",
-      figure: `no onset above ${threshold} in the ${ref === null ? "reference" : "candidate"}`,
-      values: { lagFrames: null, expectedFrames }
-    };
-  }
-  const lag = choose(onsets, ref) - ref;
+  const ref = firstOnset(reference, threshold, "reference");
+  firstOnset(candidate, threshold, "candidate");
+  const lag = choose(impulseOnsets(candidate, threshold, 1), ref) - ref;
   return {
     status: pick(holds, Math.abs(lag - expectedFrames) <= LAG_TOLERANCE_FRAMES),
     figure: `${figureOf(lag, ref)}, expected ${expectedFrames}`,
@@ -200,7 +211,10 @@ export function judgeNearestLag(
     (lag, ref) => `${lag} frames (reference onset ${ref})`);
 }
 
-/** The channel's first onset (a sample above `threshold`) at `expectedFrame` ± one frame: where on the timeline a path lands */
+/**
+ * The channel's first onset (a sample above `threshold`) at `expectedFrame` ± one frame: where on the timeline a path
+ * lands. No onset at all throws (`MissingOnsetError`).
+ */
 export function judgeOnsetFrame(
   holds: MrStatus,
   channel: Float32Array,
@@ -208,10 +222,7 @@ export function judgeOnsetFrame(
   threshold: number
 ): MrVerdict {
   requireLevel(channel, 0, channel.length, "channel");
-  const onset = impulseOnsets(channel, threshold, 1)[0] ?? null;
-  if (onset === null) {
-    return { status: "differs", figure: `no onset above ${threshold}`, values: { onsetFrame: null, expectedFrame } };
-  }
+  const onset = firstOnset(channel, threshold, "channel");
   return {
     status: pick(holds, Math.abs(onset - expectedFrame) <= LAG_TOLERANCE_FRAMES),
     figure: `onset at frame ${onset}, expected ${expectedFrame}`,
@@ -267,6 +278,7 @@ export function judgePeakRange(
 /** Every named part must hold; the figure lists each part's, the values are prefixed by the part's name */
 export function judgeAll(holds: MrStatus, parts: Readonly<Record<string, MrVerdict>>): MrVerdict {
   const entries = Object.entries(parts);
+  if (entries.length === 0) throw new Error("judgeAll needs at least one part: an empty conjunction would hold on nothing");
   const values: Record<string, number | null> = {};
   for (const [name, verdict] of entries) {
     for (const [key, value] of Object.entries(verdict.values)) values[`${name}.${key}`] = value;

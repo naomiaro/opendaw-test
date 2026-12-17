@@ -3,7 +3,7 @@ import { dbToGain, sineSignal } from "./audioEffectSemanticsSignals";
 import { LevelFloorError } from "./audioEffectSemanticsJudges";
 import {
   judgeAll, judgeGainDb, judgeLagFrames, judgeNearestLag, judgeOnsetFrame, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum, judgeToneGainDb,
-  judgeToneSilent, SUM_TOLERANCE_ABS,
+  judgeToneSilent, MissingOnsetError, SUM_TOLERANCE_ABS,
 } from "./mixerRoutingJudges";
 
 const RATE = 48000;
@@ -75,10 +75,10 @@ describe("judgeLagFrames", () => {
     expect(judgeLagFrames("as-claimed", ref, cand, 2401, 0.1).status).toBe("as-claimed");
     expect(judgeLagFrames("as-claimed", ref, cand, 2403, 0.1).status).toBe("differs");
   });
-  it("differs when a channel has no onset above the threshold", () => {
-    const v = judgeLagFrames("as-claimed", ref, cand, 2400, 0.9);
-    expect(v.status).toBe("differs");
-    expect(v.values.lagFrames).toBeNull();
+  it("throws when the reference or the candidate has no onset above the threshold", () => {
+    expect(() => judgeLagFrames("as-claimed", ref, cand, 2400, 0.9)).toThrow(/reference/);
+    expect(() => judgeLagFrames("as-claimed", ref, impulseAt(20000, 3400, 0.05), 2400, 0.1)).toThrow(MissingOnsetError);
+    expect(() => judgeLagFrames("as-claimed", ref, impulseAt(20000, 3400, 0.05), 2400, 0.1)).toThrow(/candidate/);
   });
   it("throws on a silent channel", () => {
     expect(() => judgeLagFrames("as-claimed", ref, new Float32Array(20000), 2400, 0.1)).toThrow(LevelFloorError);
@@ -128,6 +128,9 @@ describe("judgeAll", () => {
     expect(both.values).toEqual({ "left.a": 1, "right.a": 1 });
     expect(judgeAll("as-source", { left: holds, right: off }).status).toBe("differs");
   });
+  it("throws on no parts", () => {
+    expect(() => judgeAll("as-source", {})).toThrow(/at least one part/);
+  });
 });
 
 describe("judgeToneGainDb and judgeToneSilent", () => {
@@ -168,8 +171,8 @@ describe("judgeOnsetFrame", () => {
   it("refuses a silent channel", () => {
     expect(() => judgeOnsetFrame("as-source", new Float32Array(24000), 12000, 0.25)).toThrow(LevelFloorError);
   });
-  it("differs when nothing crosses the threshold", () => {
-    expect(judgeOnsetFrame("as-source", impulseAt(24000, 12000, 0.1), 12000, 0.25).status).toBe("differs");
+  it("throws when nothing crosses the threshold", () => {
+    expect(() => judgeOnsetFrame("as-source", impulseAt(24000, 12000, 0.1), 12000, 0.25)).toThrow(MissingOnsetError);
   });
 });
 
@@ -190,5 +193,9 @@ describe("judgeNearestLag", () => {
   it("refuses a silent side", () => {
     expect(() => judgeNearestLag("as-claimed", new Float32Array(96000), clicks(96000, [0]), 0, 0.25)).toThrow(LevelFloorError);
     expect(() => judgeNearestLag("as-claimed", impulseAt(96000, 24000, 0.5), new Float32Array(96000), 0, 0.25)).toThrow(LevelFloorError);
+  });
+  it("throws when either side has level but no onset above the threshold", () => {
+    expect(() => judgeNearestLag("as-claimed", impulseAt(96000, 24000, 0.1), clicks(96000, [0]), 0, 0.25)).toThrow(MissingOnsetError);
+    expect(() => judgeNearestLag("as-claimed", impulseAt(96000, 24000, 0.5), clicks(96000, [0]).map((v) => v / 5), 0, 0.25)).toThrow(MissingOnsetError);
   });
 });
