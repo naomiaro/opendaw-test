@@ -13,8 +13,9 @@
 //
 // DOM contract: #verdict[data-verdict] walks pending → running → the run's verdict (the first of HUNG, THREW,
 // INCONCLUSIVE, BUG PRESENT, FIXED any row reads); each row's own verdict on data-cubed-env-mod / data-clap-room
-// ("not-run" when left out), settled before the next row starts. The summary goes to the dev server's /__verify sink as
-// instrument-claims-<runToken>.json. Silent (offline renders only), no hardware, a real click on Run.
+// ("not-run" when left out, or after a HUNG row: a render past its deadline stops the run), settled before the next row
+// starts. The summary goes to the dev server's /__verify sink as instrument-claims-<runToken>.json; #verdict[data-upload]
+// walks pending → uploaded | no-sink (a host without the sink) | failed, after the verdict, which a failed upload keeps. Silent (offline renders only), no hardware, a real click on Run.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { asInstanceOf, UUID } from "@opendaw/lib-std";
@@ -36,9 +37,9 @@ import { renderScene } from "@/lib/audit/instrumentContractScene";
 import { renderSha256 } from "@/lib/audit/instrumentContractReaders";
 import { noteFrame, type Scene, type StereoRender } from "@/lib/audit/instrumentContractTypes";
 import {
-  CLAIM_NOTE_PULSE, CLAP_SCENE_IDS, CLAP_SCENES, clapPairReads, CUBED_F0_HZ, CUBED_HOP_SEC, CUBED_READ_FROM_SEC,
+  CLAIM_NOTE_PULSE, claimErrorVerdict, claimUploadState, CLAP_SCENE_IDS, CLAP_SCENES, clapPairReads, CUBED_F0_HZ, CUBED_HOP_SEC, CUBED_READ_FROM_SEC,
   CUBED_READ_TO_SEC, CUBED_SCENES, CUBED_WINDOW_PERIODS, harmonicTrack, judgeClapRoom, judgeCubedEnvMod, ratioSpan,
-  readRoom, resolveClaimRows, runVerdict, type ClaimJudgement, type ClaimRowId, type ClaimVerdict, type ClapPairRead,
+  readHitDb, readRoom, resolveClaimRows, runVerdict, stopsRun, type ClaimJudgement, type ClaimRowId, type ClaimVerdict, type ClapPairRead,
   type ClapSceneId, type CubedSceneId, type RatioSpan, type RoomRead,
 } from "@/lib/audit/instrumentClaims";
 import "@radix-ui/themes/styles.css";
@@ -64,6 +65,7 @@ const NOTE_FRAME = noteFrame(CLAIM_NOTE_PULSE, BPM, RATE);
 const NOTE_URL = (topic: string) => `https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-${topic}/note.md`;
 
 type RowVerdict = ClaimVerdict | "HUNG" | "THREW";
+type UploadState = "pending" | "uploaded" | "no-sink" | "failed";
 type RunVerdict = "pending" | "running" | RowVerdict;
 
 interface CubedResult {
@@ -135,14 +137,17 @@ async function runCubed(project: Project, rig: ContractRig, stage: (s: string) =
 
 async function runClap(project: Project, rig: ContractRig, stage: (s: string) => void): Promise<ClapResult> {
   const hashes = {} as Record<ClapSceneId, string>;
+  const hits: Partial<Record<ClapSceneId, number>> = {};
   const rooms: Partial<Record<ClapSceneId, RoomRead>> = {};
   for (const id of CLAP_SCENE_IDS) {
     stage(`clap-room: ${id}`);
     const r = await render(project, rig, CLAP_SCENES[id]);
     hashes[id] = await renderSha256(r);
+    hits[id] = readHitDb(r, NOTE_FRAME);
     if (id.startsWith("on-")) rooms[id] = readRoom(r, NOTE_FRAME);
   }
-  return { hashes, rooms, pairs: clapPairReads({ hashes, rooms }), judgement: judgeClapRoom({ hashes, rooms }) };
+  const reads = { hashes, hits, rooms };
+  return { hashes, rooms, pairs: clapPairReads(reads), judgement: judgeClapRoom(reads) };
 }
 
 const signed = (x: number | undefined, digits = 2) => (x === undefined ? "—" : `${x >= 0 ? "+" : ""}${x.toFixed(digits)}`);
@@ -152,6 +157,7 @@ const App: React.FC = () => {
   const [booted, setBooted] = useState<{ project: Project; rig: ContractRig } | null>(null);
   const [running, setRunning] = useState(false);
   const [verdict, setVerdict] = useState<RunVerdict>(PARAM_ERROR === null ? "pending" : "THREW");
+  const [upload, setUpload] = useState<UploadState>("pending");
   const [records, setRecords] = useState<Partial<Record<ClaimRowId, RowRecord>>>({});
   const [stages, setStages] = useState<string[]>([]);
   const usedRef = useRef(false);
@@ -178,6 +184,10 @@ const App: React.FC = () => {
     const stage = (s: string) => { setStages((prev) => [...prev, s]); setStatus(s); };
     const settled: Partial<Record<ClaimRowId, RowRecord>> = {};
     for (const row of ROWS) {
+      if (Object.values(settled).some((r) => stopsRun(r.verdict))) {
+        stage(`${row}: not run, an earlier row hung (its render may still hold the renderer)`);
+        continue;
+      }
       let record: RowRecord;
       try {
         if (row === "cubed-env-mod") {
@@ -190,25 +200,32 @@ const App: React.FC = () => {
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         console.error(`${LOG_TAG} ${row} failed: ${message}`);
-        record = { verdict: /timed out/.test(message) ? "HUNG" : "THREW", error: message };
+        record = { verdict: claimErrorVerdict(error), error: message };
       }
       settled[row] = record;
       setRecords({ ...settled });
       stage(`${row}: ${record.verdict}`);
     }
-    const result = runVerdict(ROWS.map((row) => (settled[row] as RowRecord).verdict));
+    const result = runVerdict(Object.values(settled).map((r) => r.verdict));
     setVerdict(result);
     stage(`verdict: ${result}`);
     const summary = {
       schemaVersion: SCHEMA_VERSION, runToken, sdkVersion: OPENDAW_SDK_VERSION, rate: RATE, rows: ROWS,
       userAgent: navigator.userAgent, verdict: result, records: settled,
     };
+    // the verdict is settled above; a failed upload only marks data-upload, so it never takes the verdict away
     try {
       await uploadSummary(`instrument-claims-${runToken}.json`, summary);
+      setUpload(claimUploadState(null));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (!/HTTP 40[45]\b/.test(message)) throw error;
-      console.warn(`${LOG_TAG} summary not uploaded: no /__verify sink on this host (${message})`);
+      const state = claimUploadState(error);
+      setUpload(state);
+      if (state === "no-sink") console.warn(`${LOG_TAG} summary not uploaded: no /__verify sink on this host (${message})`);
+      else {
+        console.error(`${LOG_TAG} summary upload failed after the rows settled: ${message}`);
+        stage(`summary upload failed: ${message}`);
+      }
     }
   }, []);
 
@@ -227,10 +244,12 @@ const App: React.FC = () => {
       .finally(() => setRunning(false));
   }, [booted, running, run]);
 
-  const rowVerdict = (row: ClaimRowId) => (ROWS.includes(row) ? records[row]?.verdict ?? "pending" : "not-run");
+  const settledRun = verdict !== "pending" && verdict !== "running";
+  const rowVerdict = (row: ClaimRowId) =>
+    ROWS.includes(row) ? records[row]?.verdict ?? (settledRun ? "not-run" : "pending") : "not-run";
   const cubed = records["cubed-env-mod"]?.cubed;
   const clap = records["clap-room"]?.clap;
-  const pair = (key: "48" | "72") => clap?.pairs.find((p) => p.label.startsWith(`key ${key}`));
+  const pair = (key: "48" | "72") => clap?.pairs.find((p) => p.key === key);
 
   return (
     <Theme appearance="dark" accentColor="orange" radius="medium">
@@ -263,6 +282,7 @@ const App: React.FC = () => {
               <Badge
                 id="verdict"
                 data-verdict={verdict}
+                data-upload={upload}
                 data-cubed-env-mod={rowVerdict("cubed-env-mod")}
                 data-clap-room={rowVerdict("clap-room")}
                 data-cubed-span-db={cubed?.spans["env-mod-0"].spanDb.toFixed(2)}

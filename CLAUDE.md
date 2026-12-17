@@ -425,7 +425,8 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   error on an instrument's rows means its gate row failed: read the gate row. `?instrument=` / `?check=` filter; a
   `?check=` filter other than `idle` or `control` adds each selected instrument's idle gate row back (the summary's
   `filters.gateAdded`), so a filtered run is gated as a full run is. The companion `instrument-claims-debug-demo.html?row=all` (then
-  `&rate=44100`) reads BUG PRESENT on both rows (Cubed's Env Mod 0, the clap's room); FIXED means a fix landed. Rows
+  `&rate=44100`) reads BUG PRESENT on both rows (Cubed's Env Mod 0, the clap's room); FIXED means a fix landed; HUNG is a render
+  past its deadline (the run stops there); `#verdict[data-upload]` reads `uploaded`, `no-sink` or `failed`. Rows
   `src/lib/audit/instrumentContractRows.ts`, judges `instrumentContractJudges.ts`, profiles
   `src/lib/audit/instrumentContractProfiles/`, note `debug/2026-12-17-instrument-contract/note.md`.
 - After SDK upgrades, also re-run the standing combined MIDI + audio sweep:

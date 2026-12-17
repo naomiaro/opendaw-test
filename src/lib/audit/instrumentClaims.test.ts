@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { StereoRender } from "./instrumentContractTypes";
+import { DeadlineError } from "../deadline";
 import {
   CLAP_SCENE_IDS, CLAP_SCENES, CUBED_F0_HZ, CUBED_HOP_SEC, CUBED_READ_FROM_SEC, CUBED_READ_TO_SEC, CUBED_SCENES,
-  CUBED_UPPER_HARMONIC, CUBED_WINDOW_PERIODS, harmonicTrack, judgeClapRoom, judgeCubedEnvMod, ratioSpan, readRoom,
-  resolveClaimRows, runVerdict, windowRmsDb, type ClapReads, type ClapSceneId, type RatioSpan, type RoomRead,
+  CUBED_UPPER_HARMONIC, CUBED_WINDOW_PERIODS, claimErrorVerdict, claimUploadState, clapPairReads, harmonicTrack,
+  judgeClapRoom, judgeCubedEnvMod, ratioSpan, readHitDb, readRoom, resolveClaimRows, runVerdict, stopsRun, windowRmsDb,
+  type ClapReads, type ClapSceneId, type RatioSpan, type RoomRead,
 } from "./instrumentClaims";
 
 const RATES = [48000, 44100] as const;
@@ -119,6 +121,15 @@ function bandNoise(rate: number, seconds: number, lowHz: number, highHz: number,
   return out;
 }
 
+describe("readHitDb", () => {
+  it("reads the dry hit's RMS over the CLAP_ROOM_FROM_SEC after the note, and −∞ on silence", () => {
+    const rate = 48000, x = new Float32Array(rate);
+    for (let n = 100; n < 100 + 480; n++) x[n] = 0.5;
+    expect(readHitDb(stereo(x, rate), 100)).toBeCloseTo(20 * Math.log10(0.5), 3);
+    expect(readHitDb(stereo(new Float32Array(rate), rate), 100)).toBe(-Infinity);
+  });
+});
+
 describe("readRoom", () => {
   for (const rate of RATES) {
     it(`reads a band moved an octave as 12 semitones within 1.5, at ${rate} Hz`, () => {
@@ -144,6 +155,7 @@ describe("judgeClapRoom", () => {
     hashes["off-key60-tone2000"] = hashes["off-key72-tone1000"];
     return {
       hashes,
+      hits: Object.fromEntries(CLAP_SCENE_IDS.map((id) => [id, -12])) as Record<ClapSceneId, number>,
       rooms: {
         "on-key48-tone1000": room(-39.3, 877), "on-key60-tone500": room(-34.9, 547), "on-key72-tone1000": room(-28.4, 1549),
         "on-key60-tone2000": room(-29.1, 2224), "on-key60-tone1000": room(-32.6, 1167),
@@ -158,7 +170,7 @@ describe("judgeClapRoom", () => {
     const reads = bug();
     const hashes = { ...reads.hashes, "on-key60-tone500": reads.hashes["on-key48-tone1000"], "on-key60-tone2000": reads.hashes["on-key72-tone1000"] };
     const rooms = { ...reads.rooms, "on-key48-tone1000": room(-34.9, 547), "on-key72-tone1000": room(-29.1, 2224) };
-    expect(judgeClapRoom({ hashes, rooms }).verdict).toBe("FIXED");
+    expect(judgeClapRoom({ hashes, hits: reads.hits, rooms }).verdict).toBe("FIXED");
   });
   it("reads INCONCLUSIVE when the room-off renders differ, the reader control fails or a room is silent", () => {
     const differ = bug();
@@ -167,6 +179,22 @@ describe("judgeClapRoom", () => {
     expect(judgeClapRoom({ ...flat, rooms: { ...flat.rooms, "on-key60-tone2000": room(-29.1, 1200) } }).verdict).toBe("INCONCLUSIVE");
     const silent = bug();
     expect(judgeClapRoom({ ...silent, rooms: { ...silent.rooms, "on-key48-tone1000": room(-90, 877) } }).verdict).toBe("INCONCLUSIVE");
+  });
+  it("reads INCONCLUSIVE when a room-off pair is silent, identical or not", () => {
+    const reads = bug();
+    const hits = { ...reads.hits, "off-key48-tone1000": -Infinity, "off-key60-tone500": -Infinity };
+    const judgement = judgeClapRoom({ ...reads, hits });
+    expect(judgement.verdict).toBe("INCONCLUSIVE");
+    expect(judgement.failedControls.join("; ")).toMatch(/off-key48-tone1000: hit -Infinity dBFS/);
+    const missing = { ...reads.hits } as Partial<Record<ClapSceneId, number>>;
+    delete missing["off-key72-tone1000"];
+    expect(judgeClapRoom({ ...reads, hits: missing }).verdict).toBe("INCONCLUSIVE");
+  });
+  it("reads each pair by its key, not its position", () => {
+    const reads = bug();
+    const pairs = clapPairReads(reads);
+    expect(pairs.map((p) => p.key)).toEqual(["48", "72"]);
+    expect(pairs.find((p) => p.key === "48")!.centroidSt).toBeGreaterThan(0);
   });
   it("reads a shift against the source's direction as INCONCLUSIVE", () => {
     const reads = bug();
@@ -185,6 +213,21 @@ describe("rows", () => {
     expect(runVerdict(["BUG PRESENT", "FIXED"])).toBe("BUG PRESENT");
     expect(runVerdict(["FIXED", "INCONCLUSIVE"])).toBe("INCONCLUSIVE");
     expect(runVerdict(["THREW", "BUG PRESENT"])).toBe("THREW");
+  });
+  it("reads a deadline as HUNG and only a deadline; a hung row stops the run", () => {
+    expect(claimErrorVerdict(new DeadlineError("render of cubed", 30_000))).toBe("HUNG");
+    // a message that merely says "timed out" is not a deadline
+    expect(claimErrorVerdict(new Error("the worker timed out"))).toBe("THREW");
+    expect(claimErrorVerdict("x")).toBe("THREW");
+    expect(stopsRun("HUNG")).toBe(true);
+    for (const v of ["THREW", "BUG PRESENT", "FIXED", "INCONCLUSIVE"] as const) expect(stopsRun(v)).toBe(false);
+  });
+  it("names the upload's outcome", () => {
+    expect(claimUploadState(null)).toBe("uploaded");
+    expect(claimUploadState(new Error("PUT /__verify/x: HTTP 404"))).toBe("no-sink");
+    expect(claimUploadState(new Error("PUT /__verify/x: HTTP 405"))).toBe("no-sink");
+    expect(claimUploadState(new Error("PUT /__verify/x: HTTP 500"))).toBe("failed");
+    expect(claimUploadState(new TypeError("Failed to fetch"))).toBe("failed");
   });
 });
 

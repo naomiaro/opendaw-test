@@ -15,6 +15,8 @@
  */
 import type { Override, Scene, SceneNote, StereoRender } from "./instrumentContractTypes";
 import { readBandCentroids } from "./instrumentContractReaders.ts";
+import { isMissingSink } from "./exportRegressionArtifacts.ts";
+import { DeadlineError } from "../deadline.ts";
 
 export type ClaimVerdict = "BUG PRESENT" | "FIXED" | "INCONCLUSIVE";
 export type ClaimRowId = "cubed-env-mod" | "clap-room";
@@ -38,6 +40,18 @@ export function resolveClaimRows(param: string | null): ClaimRowId[] {
 export function runVerdict(rows: readonly (ClaimVerdict | "HUNG" | "THREW")[]): ClaimVerdict | "HUNG" | "THREW" {
   for (const v of ["HUNG", "THREW", "INCONCLUSIVE", "BUG PRESENT", "FIXED"] as const) if (rows.includes(v)) return v;
   return "INCONCLUSIVE";
+}
+
+/** A row that threw: HUNG when its render passed its deadline (a `DeadlineError`), THREW otherwise */
+export const claimErrorVerdict = (error: unknown): "HUNG" | "THREW" => (error instanceof DeadlineError ? "HUNG" : "THREW");
+
+/** A hung render may still hold the offline renderer, so no later row's render can be trusted: the run stops there */
+export const stopsRun = (verdict: ClaimVerdict | "HUNG" | "THREW"): boolean => verdict === "HUNG";
+
+/** The summary upload's outcome on #verdict[data-upload]: `null` for no error; the dev server's sink only exists there */
+export function claimUploadState(error: unknown): "uploaded" | "no-sink" | "failed" {
+  if (error === null) return "uploaded";
+  return isMissingSink(error instanceof Error ? error.message : String(error)) ? "no-sink" : "failed";
 }
 
 const BPM = 120;
@@ -248,6 +262,11 @@ export function windowRmsDb(r: StereoRender, from: number, to: number): number {
   return 10 * Math.log10(sum / (to - from));
 }
 
+/** The dry hit's level: RMS from the note to CLAP_ROOM_FROM_SEC after it, dBFS (−∞ on silence) */
+export function readHitDb(r: StereoRender, noteFrame: number): number {
+  return windowRmsDb(r, noteFrame, noteFrame + Math.round(CLAP_ROOM_FROM_SEC * r.rate));
+}
+
 export function readRoom(r: StereoRender, noteFrame: number): RoomRead {
   const from = noteFrame + Math.round(CLAP_ROOM_FROM_SEC * r.rate);
   const to = noteFrame + Math.round(CLAP_ROOM_TO_SEC * r.rate);
@@ -267,12 +286,16 @@ export const CLAP_PAIRS = [
 export interface ClapReads {
   /** SHA-256 of each render (`renderSha256`) */
   hashes: Readonly<Record<ClapSceneId, string>>;
+  /** The dry hit's level of each render (`readHitDb`): a pair of silent renders is identical too, so each must sound */
+  hits: Readonly<Partial<Record<ClapSceneId, number>>>;
   /** The room read of each room-on render */
   rooms: Readonly<Partial<Record<ClapSceneId, RoomRead>>>;
 }
 
 /** The room must stand this far over silence */
 export const CLAP_MIN_ROOM_DB = -70;
+/** Each render's dry hit must stand this far over silence (the room's floor: both say "something sounded") */
+export const CLAP_MIN_HIT_DB = CLAP_MIN_ROOM_DB;
 /** The band reader must read a Tone moved an octave as an octave, within this */
 export const CLAP_READER_TOLERANCE_ST = 3;
 /** A key's room this far (semitones) from its Tone's in the source's direction: the room does not follow the key */
@@ -284,6 +307,8 @@ export const CLAP_FOLLOWS_DB = 0.5;
 
 export interface ClapPairRead {
   label: string;
+  /** The key the pair reads ("48", "72") */
+  key: (typeof CLAP_PAIRS)[number]["key"];
   offIdentical: boolean;
   onIdentical: boolean;
   /** The key's room centroid against the Tone's, semitones */
@@ -299,6 +324,7 @@ export function clapPairReads(reads: ClapReads): ClapPairRead[] {
     if (a === undefined || b === undefined) throw new Error(`no room read for ${keyOn} or ${toneOn}`);
     return {
       label: pair.label,
+      key: pair.key,
       offIdentical: reads.hashes[pair.off[0]] === reads.hashes[pair.off[1]],
       onIdentical: reads.hashes[keyOn] === reads.hashes[toneOn],
       centroidSt: semitones(b.centroidHz, a.centroidHz),
@@ -309,7 +335,8 @@ export function clapPairReads(reads: ClapReads): ClapPairRead[] {
 
 /**
  * Controls: with the room off, each key's render is bit-identical to its Tone's (everything else in the voice follows
- * the key); every room read stands over CLAP_MIN_ROOM_DB; the band reader reads Tone 500 and Tone 2000 an octave
+ * the key); every render's dry hit stands over CLAP_MIN_HIT_DB (two silent renders are identical too); every room
+ * read stands over CLAP_MIN_ROOM_DB; the band reader reads Tone 500 and Tone 2000 an octave
  * under and over Tone 1000 at key 60, within CLAP_READER_TOLERANCE_ST.
  * BUG PRESENT: controls hold, both room-on pairs differ, key 48's room centroid is CLAP_KEY48_MIN_ST or more over Tone
  * 500's and key 72's CLAP_KEY72_MAX_ST or more under Tone 2000's (the room's high-pass stays at Tone, clap.rs:270,
@@ -318,6 +345,10 @@ export function clapPairReads(reads: ClapReads): ClapPairRead[] {
  */
 export function judgeClapRoom(reads: ClapReads): ClaimJudgement {
   const failedControls: string[] = [];
+  for (const id of CLAP_SCENE_IDS) {
+    const hit = reads.hits[id];
+    if (!(hit !== undefined && hit > CLAP_MIN_HIT_DB)) failedControls.push(`${id}: hit ${hit} dBFS`);
+  }
   for (const [id, room] of Object.entries(reads.rooms)) {
     if (!(room !== undefined && room.levelDb > CLAP_MIN_ROOM_DB)) failedControls.push(`${id}: room ${room?.levelDb.toFixed(1)} dBFS`);
   }
@@ -331,7 +362,12 @@ export function judgeClapRoom(reads: ClapReads): ClaimJudgement {
   for (const p of pairs) if (!p.offIdentical) failedControls.push(`room off, ${p.label}: the renders differ`);
   const figures = pairs.map((p) => `${p.label}: room centroid ${p.centroidSt >= 0 ? "+" : ""}${p.centroidSt.toFixed(2)} st, level ${p.levelDb >= 0 ? "+" : ""}${p.levelDb.toFixed(2)} dB`).join("; ");
   if (failedControls.length > 0) return { verdict: "INCONCLUSIVE", reason: `a control did not hold (${figures})`, failedControls };
-  const [p48, p72] = pairs;
+  const byKey = (key: ClapPairRead["key"]): ClapPairRead => {
+    const p = pairs.find((q) => q.key === key);
+    if (p === undefined) throw new Error(`no pair for key ${key}`);
+    return p;
+  };
+  const p48 = byKey("48"), p72 = byKey("72");
   if (!p48.onIdentical && !p72.onIdentical && p48.centroidSt >= CLAP_KEY48_MIN_ST && p72.centroidSt <= CLAP_KEY72_MAX_ST) {
     return { verdict: "BUG PRESENT", reason: `${figures}: the room does not move with the key as with Tone`, failedControls };
   }

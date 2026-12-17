@@ -20,7 +20,9 @@ openDrum Clap with one hand (the room starts with it), Snap 0, Decay 2 ms (the f
 
 Controls: with the room off each pair is bit-identical (everything else in the voice follows the key exactly as
 Tone, so the hands' noise and filters match sample for sample); Tone 500 and Tone 2000 read an octave under and over
-Tone 1000 within 3 semitones (the band reader follows a band that Tone moves); every room stands over −70 dBFS.
+Tone 1000 within 3 semitones (the band reader follows a band that Tone moves); every room stands over −70 dBFS, and
+so does every render's dry hit (its first 10 ms; two silent renders are bit-identical too, so the room-off pairs
+need it).
 BUG PRESENT: controls hold, both room-on pairs differ, key 48's room centroid is 3 semitones or more above Tone 500's
 and key 72's 2 or more below Tone 2000's. FIXED: each key's room is its Tone's (identical, or within 0.5 semitone and
 0.5 dB). Anything else INCONCLUSIVE.

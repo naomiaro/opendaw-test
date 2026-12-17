@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { withDeadline } from "./deadline";
+import { DeadlineError, withDeadline } from "./deadline";
 
 describe("withDeadline", () => {
   beforeEach(() => vi.useFakeTimers());
@@ -16,6 +16,15 @@ describe("withDeadline", () => {
     const assertion = expect(result).rejects.toThrow(/test op/);
     await vi.advanceTimersByTimeAsync(1000);
     await assertion;
+  });
+
+  it("rejects with a DeadlineError carrying the label and the deadline", async () => {
+    const result = withDeadline(new Promise<never>(() => {}), 2500, "render of x");
+    const caught = result.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(2500);
+    const error = await caught;
+    expect(error).toBeInstanceOf(DeadlineError);
+    expect(error).toMatchObject({ label: "render of x", ms: 2500, message: "render of x timed out after 2.5s" });
   });
 
   it("propagates an underlying rejection instead of masking it with a timeout", async () => {
