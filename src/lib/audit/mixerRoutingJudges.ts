@@ -81,8 +81,9 @@ export function judgeToneGainDb(
 }
 
 /**
- * The `hz` component of `out` under the silence line, floored on the loudest of `floorHz` in the same channel (a
- * render that carried nothing throws instead of reading every tone as silent).
+ * The `hz` component of `out` under the silence line, floored on the loudest of `floorHz` in `floorOut` — the same
+ * channel by default, or the same channel of a companion render (a render that carried nothing throws instead of
+ * reading every tone as silent).
  */
 export function judgeToneSilent(
   holds: MrStatus,
@@ -90,10 +91,11 @@ export function judgeToneSilent(
   hz: number,
   floorHz: readonly number[],
   window: [number, number],
-  rate: number
+  rate: number,
+  floorOut: Float32Array = out
 ): MrVerdict {
   const [from, to] = window;
-  const floorDb = Math.max(-Infinity, ...floorHz.map((f) => toneDb(out, from, to, f, rate)));
+  const floorDb = Math.max(-Infinity, ...floorHz.map((f) => toneDb(floorOut, from, to, f, rate)));
   if (!(floorDb >= LEVEL_FLOOR_DB)) {
     throw new LevelFloorError(`the floor tones (${floorHz.join(", ") || "none"} Hz) read ${fmt(floorDb)} dBFS, under the ${LEVEL_FLOOR_DB} dBFS floor`);
   }
@@ -163,6 +165,56 @@ export function judgeLagFrames(
     status: pick(holds, Math.abs(lag - expectedFrames) <= LAG_TOLERANCE_FRAMES),
     figure: `${lag} frames, expected ${expectedFrames}`,
     values: { lagFrames: lag, expectedFrames }
+  };
+}
+
+/** The channel's first onset (a sample above `threshold`) at `expectedFrame` ± one frame: where on the timeline a path lands */
+export function judgeOnsetFrame(
+  holds: MrStatus,
+  channel: Float32Array,
+  expectedFrame: number,
+  threshold: number
+): MrVerdict {
+  requireLevel(channel, 0, channel.length, "channel");
+  const onset = impulseOnsets(channel, threshold, 1)[0] ?? null;
+  if (onset === null) {
+    return { status: "differs", figure: `no onset above ${threshold}`, values: { onsetFrame: null, expectedFrame } };
+  }
+  return {
+    status: pick(holds, Math.abs(onset - expectedFrame) <= LAG_TOLERANCE_FRAMES),
+    figure: `onset at frame ${onset}, expected ${expectedFrame}`,
+    values: { onsetFrame: onset, expectedFrame }
+  };
+}
+
+/**
+ * The candidate's onset nearest the reference's first onset, as a lag in frames against `expectedFrames`: for a
+ * periodic candidate (metronome clicks on every beat) whose period is far above any lag read.
+ */
+export function judgeNearestLag(
+  holds: MrStatus,
+  reference: Float32Array,
+  candidate: Float32Array,
+  expectedFrames: number,
+  threshold: number
+): MrVerdict {
+  requireLevel(reference, 0, reference.length, "reference");
+  requireLevel(candidate, 0, candidate.length, "candidate");
+  const ref = impulseOnsets(reference, threshold, 1)[0] ?? null;
+  const onsets = impulseOnsets(candidate, threshold, 1);
+  if (ref === null || onsets.length === 0) {
+    return {
+      status: "differs",
+      figure: `no onset above ${threshold} in the ${ref === null ? "reference" : "candidate"}`,
+      values: { lagFrames: null, expectedFrames }
+    };
+  }
+  const nearest = onsets.reduce((best, at) => (Math.abs(at - ref) < Math.abs(best - ref) ? at : best));
+  const lag = nearest - ref;
+  return {
+    status: pick(holds, Math.abs(lag - expectedFrames) <= LAG_TOLERANCE_FRAMES),
+    figure: `${lag} frames (reference onset ${ref}), expected ${expectedFrames}`,
+    values: { lagFrames: lag, expectedFrames, referenceFrame: ref }
   };
 }
 

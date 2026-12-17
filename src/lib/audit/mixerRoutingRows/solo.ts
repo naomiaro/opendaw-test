@@ -48,7 +48,15 @@ const CHANNELS = ["left", "right"] as const;
 /** What a render should hold: each unit's tone at a gain in dB against its input, or silent */
 type Heard = Partial<Record<UnitKey, number | "silent">>;
 
-function judgeRender(holds: MrStatus, channels: readonly Float32Array[], expect: Heard, ctx: MrContext, label: string): Record<string, MrVerdict> {
+/**
+ * One render's parts. With `floorChannels` (a companion render of the same units) the level floor and every silence's
+ * floor are read there instead: a main render that went silent as a whole then reads its heard tones at −inf,
+ * `differs`, rather than throwing for want of a floor.
+ */
+function judgeRender(
+  holds: MrStatus, channels: readonly Float32Array[], expect: Heard, ctx: MrContext, label: string,
+  floorChannels?: readonly Float32Array[],
+): Record<string, MrVerdict> {
   const window = settled(ctx.rate);
   const entries = Object.entries(expect) as [UnitKey, number | "silent"][];
   // every tone of the render: a silence can only pass on another tone (its own reads under −120 dBFS), and a tone
@@ -58,16 +66,18 @@ function judgeRender(holds: MrStatus, channels: readonly Float32Array[], expect:
   CHANNELS.forEach((name, c) => {
     const out = channels[c];
     if (out === undefined) throw new Error(`${label} has no ${name} channel`);
-    const peak = peakDb(out, window[0], window[1]);
+    const floorOut = floorChannels === undefined ? out : floorChannels[c];
+    if (floorOut === undefined) throw new Error(`the floor render of ${label} has no ${name} channel`);
+    const peak = peakDb(floorOut, window[0], window[1]);
     if (!(peak >= LEVEL_FLOOR_DB)) {
-      throw new LevelFloorError(`${label}, ${name}, peaks at ${fmt(peak)} dBFS, under the ${LEVEL_FLOOR_DB} dBFS floor`);
+      throw new LevelFloorError(`${floorChannels === undefined ? label : `the floor render of ${label}`}, ${name}, peaks at ${fmt(peak)} dBFS, under the ${LEVEL_FLOOR_DB} dBFS floor`);
     }
     for (const [unit, e] of entries) {
       const { hz, signal } = SOLO_TONES[unit];
       const input = ctx.inputs.get(signal.key);
       if (input === undefined) throw new Error(`no input signal "${signal.key}" in the context`);
       parts[`${label}${unit} ${name}`] = e === "silent"
-        ? judgeToneSilent(holds, out, hz, floorHz, window, ctx.rate)
+        ? judgeToneSilent(holds, out, hz, floorHz, window, ctx.rate, floorOut)
         : judgeToneGainDb(holds, out, input[c], hz, e, window, ctx.rate);
     }
   });
@@ -78,6 +88,19 @@ function judgeRender(holds: MrStatus, channels: readonly Float32Array[], expect:
 const heard = (...expect: Heard[]) => (holds: MrStatus): MrJudge => (renders, ctx) =>
   judgeAll(holds, Object.assign({}, ...expect.map((e, i) =>
     judgeRender(holds, renders[i], e, ctx, i === 0 ? "" : i === 1 ? "companion " : `render ${i} `))));
+
+/**
+ * The main render (render 0) holds `main`, floored on the companion (render 1, the same scene with nothing soloed),
+ * which holds `companion` on its own floor: for rows whose likeliest break silences the whole master.
+ */
+const heardAgainstCompanion = (main: Heard, companion: Heard) => (holds: MrStatus): MrJudge => (renders, ctx) => {
+  const [first, second] = renders;
+  if (second === undefined) throw new Error("the row has no companion render");
+  return judgeAll(holds, {
+    ...judgeRender(holds, first, main, ctx, "", second),
+    ...judgeRender(holds, second, companion, ctx, "companion "),
+  });
+};
 
 const UPDATE_SOLO = "source: crates/engine/src/audio_unit/mod.rs update_solo (~895-983)";
 
@@ -95,6 +118,23 @@ const senderScene = (solo: boolean): SceneSpec => ({
 
 const G = { key: "g", kind: "bus" } as const;
 
+/** A and B into g, C to the master; A soloed when `solo` */
+const memberScene = (solo: boolean): SceneSpec =>
+  ({ regions: regionsOf("A", "B", "C"), buses: [G], routes: { A: G.key, B: G.key }, strips: { A: { solo } } });
+/** A into g, B and C to the master; the master soloed when `solo` */
+const masterSoloScene = (solo: boolean): SceneSpec =>
+  ({ regions: regionsOf("A", "B", "C"), buses: [G], routes: { A: G.key }, strips: { master: { solo } } });
+/** A into inner into outer, C into outer, B to the master; A soloed when `solo` */
+const nestedScene = (solo: boolean): SceneSpec => ({
+  regions: regionsOf("A", "B", "C"),
+  buses: [{ key: "outer", kind: "bus" }, { key: "inner", kind: "bus", into: "outer" }],
+  routes: { A: "inner", C: "outer" },
+  strips: { A: { solo } },
+});
+/** The master at −6 dB, A and B to the master; A soloed when `solo` */
+const masterStripScene = (solo: boolean): SceneSpec =>
+  ({ regions: regionsOf("A", "B"), strips: { A: { solo }, master: { volumeDb: -6 } } });
+
 export const SOLO_ROWS: readonly MrAnyRow[] = [
   renderRow({
     id: "solo-mutes-others", family: "solo", authority: "manual", label: "Solo mutes the other channels",
@@ -105,13 +145,13 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "solo-member-keeps-bus", family: "solo", authority: "source", label: "A soloed bus member keeps its bus",
-    claim: `${UPDATE_SOLO}: the output walk from a soloed unit keeps its bus audible — A and B into g, C to the master, A soloed: A at 0 dB, B and C silent`,
+    claim: `${UPDATE_SOLO}: the output walk from a soloed unit keeps its bus audible — A and B into g, C to the master, A soloed: A at 0 dB, B and C silent; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
     seconds: TONE_SECONDS,
-    renders: [{
-      label: "A and B into g, C to the master, A soloed",
-      scene: { regions: regionsOf("A", "B", "C"), buses: [G], routes: { A: G.key, B: G.key }, strips: { A: SOLO } },
-    }],
-    judge: heard({ A: 0, B: "silent", C: "silent" }),
+    renders: [
+      { label: "A and B into g, C to the master, A soloed", scene: memberScene(true) },
+      { label: "nothing soloed (companion, the floor)", scene: memberScene(false) },
+    ],
+    judge: heardAgainstCompanion({ A: 0, B: "silent", C: "silent" }, { A: 0, B: 0, C: 0 }),
   }),
   renderRow({
     id: "solo-bus-keeps-feeders", family: "solo", authority: "source", label: "A soloed bus keeps its members and its senders",
@@ -158,38 +198,33 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "solo-on-master-silences-nothing", family: "solo", authority: "source", label: "Solo on the master silences nothing",
-    claim: `${UPDATE_SOLO}, mod.rs:929-938: the output unit's own solo counts toward has_solo, and the input walk from the master keeps every unit routed to it, through buses too (the comment at mod.rs:897, "never joins audio_units", says the master's solo would not count; both readings silence nothing) — master soloed, A into g, B and C to the master: all at 0 dB`,
+    claim: `${UPDATE_SOLO}, mod.rs:929-938: the output unit's own solo counts toward has_solo, and the input walk from the master keeps every unit routed to it, through buses too (the comment at mod.rs:897, "never joins audio_units", says the master's solo would not count; both readings silence nothing) — master soloed, A into g, B and C to the master: all at 0 dB; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
     seconds: TONE_SECONDS,
-    renders: [{
-      label: "master soloed, A into g, B and C to the master",
-      scene: { regions: regionsOf("A", "B", "C"), buses: [G], routes: { A: G.key }, strips: { master: SOLO } },
-    }],
-    judge: heard({ A: 0, B: 0, C: 0 }),
+    renders: [
+      { label: "master soloed, A into g, B and C to the master", scene: masterSoloScene(true) },
+      { label: "nothing soloed (companion, the floor)", scene: masterSoloScene(false) },
+    ],
+    judge: heardAgainstCompanion({ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }),
   }),
   renderRow({
     id: "solo-nested-keeps-both-buses", family: "solo", authority: "source", label: "A soloed member two buses deep keeps both buses",
-    claim: `${UPDATE_SOLO}: the output walk recurses — A into inner, inner into outer, C into outer, B to the master, A soloed: A at 0 dB, B and C silent`,
+    claim: `${UPDATE_SOLO}: the output walk recurses — A into inner, inner into outer, C into outer, B to the master, A soloed: A at 0 dB, B and C silent; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
     seconds: TONE_SECONDS,
-    renders: [{
-      label: "A soloed into inner into outer, C into outer, B to the master",
-      scene: {
-        regions: regionsOf("A", "B", "C"),
-        buses: [{ key: "outer", kind: "bus" }, { key: "inner", kind: "bus", into: "outer" }],
-        routes: { A: "inner", C: "outer" },
-        strips: { A: SOLO },
-      },
-    }],
-    judge: heard({ A: 0, B: "silent", C: "silent" }),
+    renders: [
+      { label: "A soloed into inner into outer, C into outer, B to the master", scene: nestedScene(true) },
+      { label: "nothing soloed (companion, the floor)", scene: nestedScene(false) },
+    ],
+    judge: heardAgainstCompanion({ A: 0, B: "silent", C: "silent" }, { A: 0, B: 0, C: 0 }),
   }),
   renderRow({
     id: "solo-master-strip-applied", family: "solo", authority: "source", label: "Solo leaves the master's strip applied",
-    claim: `${UPDATE_SOLO}: the output unit is exempt from solo silencing (is_output) and its strip still applies — master at −6 dB, A soloed, B to the master: A at −6 dB, B silent`,
+    claim: `${UPDATE_SOLO}: the output unit is exempt from solo silencing (is_output) and its strip still applies — master at −6 dB, A soloed, B to the master: A at −6 dB, B silent; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
     seconds: TONE_SECONDS,
-    renders: [{
-      label: "master at −6 dB, A soloed, B to the master",
-      scene: { regions: regionsOf("A", "B"), strips: { A: SOLO, master: { volumeDb: -6 } } },
-    }],
-    judge: heard({ A: -6, B: "silent" }),
+    renders: [
+      { label: "master at −6 dB, A soloed, B to the master", scene: masterStripScene(true) },
+      { label: "master at −6 dB, nothing soloed (companion, the floor)", scene: masterStripScene(false) },
+    ],
+    judge: heardAgainstCompanion({ A: -6, B: "silent" }, { A: -6, B: -6 }),
   }),
   renderRow({
     id: "control-solo-as-if-off", family: "control", authority: "manual", label: "Control: solo read as if it did nothing",

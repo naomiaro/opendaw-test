@@ -83,13 +83,14 @@ describe("the solo judges", () => {
   type Gains = Partial<Record<UnitKey, number>>;
   const cases: readonly [string, Gains[], Gains[]][] = [
     ["solo-mutes-others", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
-    ["solo-member-keeps-bus", [{ A: 0, B: S, C: S }], [{ A: 0, B: 0, C: 0 }]],
+    ["solo-member-keeps-bus", [{ A: 0, B: S, C: S }, { A: 0, B: 0, C: 0 }], [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
     ["solo-bus-keeps-feeders", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
     ["solo-sender-silences-fx-return", [{ A: S, B: 0 }, { A: 0, B: 0 }], [{ A: 0, B: 0 }, { A: 0, B: 0 }]],
     ["solo-pre-send-from-silenced-unit-heard", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
-    ["solo-on-master-silences-nothing", [{ A: 0, B: 0, C: 0 }], [{ A: 0, B: S, C: S }]],
-    ["solo-nested-keeps-both-buses", [{ A: 0, B: S, C: S }], [{ A: S, B: S, C: 0 }]],
-    ["solo-master-strip-applied", [{ A: -6, B: S }], [{ A: 0, B: S }]],
+    // the input walk from the master not recursing through g: A (in g) silenced, B and C kept
+    ["solo-on-master-silences-nothing", [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
+    ["solo-nested-keeps-both-buses", [{ A: 0, B: S, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: S, C: 0 }, { A: 0, B: 0, C: 0 }]],
+    ["solo-master-strip-applied", [{ A: -6, B: S }, { A: -6, B: -6 }], [{ A: 0, B: S }, { A: -6, B: -6 }]],
     // the control's "broken" side is a reader that cannot fail: the claim's prediction reads the claim's status
     ["control-solo-as-if-off", [{ A: 0, B: 0 }], [{ A: 0, B: S }]],
   ];
@@ -108,9 +109,22 @@ describe("the solo judges", () => {
   }
   it("a solo row whose render carried nothing throws instead of reading every unit silent", () => {
     expect(() => row("solo-mutes-others").judge([mix(48000, {})], ctxFor("solo-mutes-others", 48000))).toThrow(/floor/);
-    expect(() => row("solo-on-master-silences-nothing").judge([mix(48000, {})], ctxFor("solo-on-master-silences-nothing", 48000)))
-      .toThrow(/floor/);
+    const id = "solo-on-master-silences-nothing";
+    expect(() => row(id).judge([mix(48000, {}), mix(48000, {})], ctxFor(id, 48000))).toThrow(/floor/);
   });
+  /** Rows whose likeliest break silences the whole master: a nothing-soloed companion carries the floor */
+  const COMPANION_FLOORED = ["solo-member-keeps-bus", "solo-on-master-silences-nothing", "solo-nested-keeps-both-buses", "solo-master-strip-applied"];
+  for (const id of COMPANION_FLOORED) {
+    it(`${id}: a nothing-soloed companion, and an all-silent main render reads differs, not error`, () => {
+      const subject = row(id);
+      expect(subject.renders.length).toBe(2);
+      expect(Object.values(subject.renders[1].scene.strips ?? {}).some((strip) => strip?.solo === true)).toBe(false);
+      const [, companion] = cases.find(([caseId]) => caseId === id)![1];
+      for (const rate of [48000, 44100]) {
+        expect(subject.judge([mix(rate, {}), mix(rate, companion)], ctxFor(id, rate)).status).toBe("differs");
+      }
+    });
+  }
   it("solo-sender-silences-fx-return does not pass when its companion carries no return (a send that never resolved)", () => {
     const id = "solo-sender-silences-fx-return";
     expect(row(id).judge([mix(48000, { B: 0 }), mix(48000, { A: S, B: 0 })], ctxFor(id, 48000)).status).toBe("differs");

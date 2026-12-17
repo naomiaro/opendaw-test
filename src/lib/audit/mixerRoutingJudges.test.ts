@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dbToGain, sineSignal } from "./audioEffectSemanticsSignals";
 import { LevelFloorError } from "./audioEffectSemanticsJudges";
 import {
-  judgeAll, judgeGainDb, judgeLagFrames, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum, judgeToneGainDb,
+  judgeAll, judgeGainDb, judgeLagFrames, judgeNearestLag, judgeOnsetFrame, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum, judgeToneGainDb,
   judgeToneSilent, SUM_TOLERANCE_ABS,
 } from "./mixerRoutingJudges";
 
@@ -155,5 +155,40 @@ describe("judgeToneGainDb and judgeToneSilent", () => {
   it("refuses a silence whose floor tone is under −60 dBFS", () => {
     expect(() => judgeToneSilent("as-source", mixOf(-Infinity, -Infinity), 440, [660], window_t, RATE_T)).toThrow(LevelFloorError);
     expect(() => judgeToneSilent("as-source", mixOf(-Infinity, 0), 440, [], window_t, RATE_T)).toThrow(LevelFloorError);
+  });
+});
+
+describe("judgeOnsetFrame", () => {
+  it("holds within one frame of the expected frame and differs further off", () => {
+    expect(judgeOnsetFrame("as-source", impulseAt(24000, 12000, 0.5), 12000, 0.25).status).toBe("as-source");
+    expect(judgeOnsetFrame("as-source", impulseAt(24000, 12001, 0.5), 12000, 0.25).status).toBe("as-source");
+    expect(judgeOnsetFrame("as-source", impulseAt(24000, 12002, 0.5), 12000, 0.25).status).toBe("differs");
+    expect(judgeOnsetFrame("as-source", impulseAt(24000, 12000 - 3840, 0.5), 12000, 0.25).values.onsetFrame).toBe(8160);
+  });
+  it("refuses a silent channel", () => {
+    expect(() => judgeOnsetFrame("as-source", new Float32Array(24000), 12000, 0.25)).toThrow(LevelFloorError);
+  });
+  it("differs when nothing crosses the threshold", () => {
+    expect(judgeOnsetFrame("as-source", impulseAt(24000, 12000, 0.1), 12000, 0.25).status).toBe("differs");
+  });
+});
+
+describe("judgeNearestLag", () => {
+  const clicks = (length: number, at: readonly number[]): Float32Array => {
+    const out = new Float32Array(length);
+    for (const frame of at) out[frame] = 0.5;
+    return out;
+  };
+  it("reads the candidate onset nearest the reference's first onset", () => {
+    const reference = impulseAt(96000, 24000, 0.5);
+    expect(judgeNearestLag("as-claimed", reference, clicks(96000, [0, 24000, 48000]), 0, 0.25).status).toBe("as-claimed");
+    const early = judgeNearestLag("as-claimed", reference, clicks(96000, [0, 24000 - 3840, 48000 - 3840]), 0, 0.25);
+    expect([early.status, early.values.lagFrames]).toEqual(["differs", -3840]);
+    const late = judgeNearestLag("as-claimed", reference, clicks(96000, [2400, 26400, 50400]), 0, 0.25);
+    expect([late.status, late.values.lagFrames]).toEqual(["differs", 2400]);
+  });
+  it("refuses a silent side", () => {
+    expect(() => judgeNearestLag("as-claimed", new Float32Array(96000), clicks(96000, [0]), 0, 0.25)).toThrow(LevelFloorError);
+    expect(() => judgeNearestLag("as-claimed", impulseAt(96000, 24000, 0.5), new Float32Array(96000), 0, 0.25)).toThrow(LevelFloorError);
   });
 });

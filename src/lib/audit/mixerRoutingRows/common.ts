@@ -7,7 +7,8 @@
  * assumed. A "read alone" row reads an FX return without the dry path: the sender's own output goes into a muted bus
  * (`dry`), which takes it out of the master without touching the sender's strip, where the send taps.
  */
-import { sineSignal, type AesSignal, type Stereo } from "../audioEffectSemanticsSignals";
+import { dbToGain, sineSignal, type AesSignal, type Stereo } from "../audioEffectSemanticsSignals";
+import { impulseTrainSignal } from "../mixerRoutingSignals";
 import { rmsDb } from "../audioEffectSemanticsReaders";
 import {
   judgeAll, judgeGainDb, judgeSilent, judgeSum, type MrStatus, type MrVerdict,
@@ -16,6 +17,13 @@ import type { BusSpec, SceneSpec, SendSpec, StripSettings } from "../mixerRoutin
 import type { MrContext, MrJudge } from "./types";
 
 // ---- signals ----------------------------------------------------------------------------------------------------
+
+/** The level check's and the lag rows' signal: impulses 0.5 s apart from 0.25 s, further apart than twice the largest lag a row reads (150 ms) */
+export const TRAIN_SECONDS = 2;
+export const TRAIN_DBFS = -6;
+export const TRAIN = impulseTrainSignal(0.25, 0.5, 3, TRAIN_DBFS, TRAIN_SECONDS);
+/** An onset is a sample above half the impulse's amplitude */
+export const TRAIN_ONSET = dbToGain(TRAIN_DBFS) / 2;
 
 export const TONE_SECONDS = 1;
 const TONE_DBFS = -12;

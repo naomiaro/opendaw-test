@@ -26,9 +26,9 @@ interface MrRowBase {
 export interface MrRender {
   label: string;
   scene: SceneSpec;
-  /** Stems of these units instead of the mixdown (the page does not render stems yet) */
+  /** Stems of these units instead of the mixdown: stem i is channels 2i / 2i+1 */
   stems?: readonly UnitKey[];
-  /** The metronome in the mixdown (the page does not render it yet) */
+  /** The metronome in the mixdown, its clicks one sample each (never with stems) */
   metronome?: boolean;
 }
 

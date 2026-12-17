@@ -13,7 +13,9 @@
 // summary goes to the dev server's /__verify sink as mixer-routing-summary-<runToken>.json.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { asInstanceOf, type UUID } from "@opendaw/lib-std";
+import { asInstanceOf, Option, UUID } from "@opendaw/lib-std";
+import { AudioData } from "@opendaw/lib-dsp";
+import type { ExportConfiguration, ExportStemConfiguration } from "@opendaw/studio-adapters";
 import { AudioUnitBox } from "@opendaw/studio-boxes";
 import { OPENDAW_SDK_VERSION } from "@opendaw/studio-sdk";
 import type { Project } from "@opendaw/studio-core";
@@ -32,6 +34,7 @@ import {
   MR_FAMILIES, MR_SCRIPTS, MR_SIGNALS, resolveRows, type MrAnyRow, type MrFamily, type MrRangeRow, type MrRender, type MrRow,
 } from "@/lib/audit/mixerRoutingRows";
 import type { MrStatus, MrVerdict } from "@/lib/audit/mixerRoutingJudges";
+import { CLICK_AMPLITUDE } from "@/lib/audit/mixerRoutingRows/pdc";
 import type { Stereo } from "@/lib/audit/audioEffectSemanticsSignals";
 import "@radix-ui/themes/styles.css";
 import { Badge, Button, Callout, Card, Container, Flex, Heading, Table, Text, Theme } from "@radix-ui/themes";
@@ -95,13 +98,54 @@ const signalOf = (key: string) => {
   return signal;
 };
 
-async function renderScene(boot: Boot, row: MrRow, render: MrRender): Promise<Float32Array[]> {
-  if (render.stems !== undefined || render.metronome === true) {
-    throw new Error(`render "${render.label}" asks for stems or the metronome, which this page does not render yet`);
+/** A click sound of two equal frames at the page rate: the metronome adds exactly one sample of its amplitude */
+function impulseClick(): AudioData {
+  const click = AudioData.create(RATE, 2, 1);
+  click.frames[0].fill(CLICK_AMPLITUDE);
+  return click;
+}
+
+/**
+ * The render's export configuration. Stems: one entry per named unit, keyed by its uuid in the order named (the
+ * renderer gives stem i as channels 2i / 2i+1), effects in, sends out, the strip applied. The metronome: in the
+ * mixdown at 0 dB with impulse clicks. The two never mix: a stems render reads only the stem staging, so a metronome
+ * asked for in the mixdown would not be in it.
+ */
+function exportConfigOf(boot: Boot, render: MrRender): Option<ExportConfiguration> {
+  if (render.stems !== undefined && render.metronome === true) {
+    throw new Error(`render "${render.label}" asks for stems and the metronome in the mixdown, which a stems render does not hold`);
   }
+  if (render.stems !== undefined) {
+    const stems: Record<string, ExportStemConfiguration> = {};
+    for (const unit of render.stems) {
+      stems[UUID.toString(boot.rig.units[unit])] = {
+        includeAudioEffects: true, includeSends: false, useInstrumentOutput: false, fileName: `stem-${unit}`,
+      };
+    }
+    return Option.wrap({ stems });
+  }
+  if (render.metronome === true) {
+    return Option.wrap({
+      metronome: {
+        includeInMixdown: true,
+        settings: { gain: 0, beatSubDivision: 1, monophonic: false },
+        clickSounds: { downbeat: impulseClick(), beat: impulseClick() },
+      },
+    });
+  }
+  return Option.None;
+}
+
+async function renderScene(boot: Boot, row: MrRow, render: MrRender): Promise<Float32Array[]> {
+  const stemCount = render.stems?.length ?? 0;
   const { channels } = await renderOfflineSlice(boot.project, 0, row.seconds, RATE, {
+    exportConfig: exportConfigOf(boot, render),
+    allChannels: stemCount > 0,
     mutateCopy: (copy) => buildScene(copy, boot.rig, render.scene, boot.sources, row.seconds),
   });
+  if (stemCount > 0 && channels.length !== stemCount * 2) {
+    throw new Error(`render "${render.label}" returned ${channels.length} channels for ${stemCount} stems`);
+  }
   return channels;
 }
 
