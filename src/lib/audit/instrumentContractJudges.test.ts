@@ -234,20 +234,26 @@ describe("judgeRelease", () => {
   const frames = 2 * RATE, noteOff = 24000, silentFrom = 48000;
   const held = (): StereoRender => noteAt(0, frames, noteOff / RATE);
   it("holds when the tone sounds up to the note-off and is gone after", () => {
-    expect(judgeRelease(HOLDS, held(), noteOff, silentFrom).status).toBe(HOLDS);
+    expect(judgeRelease(HOLDS, held(), 0, noteOff, silentFrom).status).toBe(HOLDS);
   });
   it("differs on one -110 dBFS sample after silentFromFrame", () => {
     const r = held();
     r.left[silentFrom + 1000] = 10 ** (-110 / 20);
-    const verdict = judgeRelease(HOLDS, r, noteOff, silentFrom);
+    const verdict = judgeRelease(HOLDS, r, 0, noteOff, silentFrom);
     expect(verdict.status).toBe("differs");
     expect(verdict.values.belowSilenceFromFrame).toBe(silentFrom + 1001);
   });
   it("a hit (soundUntilFrame null) skips the before-note-off window", () => {
-    expect(judgeRelease(HOLDS, noteAt(0, frames, 0.1), null, silentFrom).status).toBe(HOLDS);
+    expect(judgeRelease(HOLDS, noteAt(0, frames, 0.1), 0, null, silentFrom).status).toBe(HOLDS);
   });
-  it("throws LevelFloorError when a sustaining tone is gone before its note-off", () => {
-    expect(() => judgeRelease(HOLDS, noteAt(0, frames, 0.2), noteOff, silentFrom)).toThrow(LevelFloorError);
+  it("differs when a sustaining tone is cut 50 ms before its note-off", () => {
+    const verdict = judgeRelease(HOLDS, noteAt(0, frames, (noteOff - 0.05 * RATE) / RATE), 0, noteOff, silentFrom);
+    expect(verdict.status).toBe("differs");
+    expect(verdict.values.beforeNoteOffPeakDb).toBeNull();
+  });
+  it("throws LevelFloorError when nothing sounds from the note frame on", () => {
+    const r = noteAt(0, frames, 0.1);
+    expect(() => judgeRelease(HOLDS, r, 24000, 30000, silentFrom)).toThrow(LevelFloorError);
   });
 });
 
@@ -288,8 +294,8 @@ describe("all-zero renders never hold", () => {
     ["judgeIdentical", () => judgeIdentical(HOLDS, z, z)],
     ["judgeDiffers", () => judgeDiffers(HOLDS, z, silence(2 * RATE), WINDOW)],
     ["judgeQuieter", () => judgeQuieter(HOLDS, z, z, WINDOW, 0)],
-    ["judgeRelease (sustain)", () => judgeRelease(HOLDS, z, 24000, 48000)],
-    ["judgeRelease (hit)", () => judgeRelease(HOLDS, z, null, 48000)],
+    ["judgeRelease (sustain)", () => judgeRelease(HOLDS, z, 0, 24000, 48000)],
+    ["judgeRelease (hit)", () => judgeRelease(HOLDS, z, 0, null, 48000)],
   ];
   for (const [name, run] of cases) {
     it(`${name} throws LevelFloorError or reads differs`, async () => {

@@ -313,35 +313,41 @@ export function judgeQuieter(
 }
 
 /**
- * Sounding (above the level floor) in the 10 ms before `soundUntilFrame` (skipped for a hit: null), and under
- * SILENCE_DB from `silentFromFrame` to the end. A hit is floored over [0, silentFromFrame) instead.
+ * The release: a sustaining note (`soundUntilFrame` its note-off) is still sounding, above the level floor, in the
+ * 10 ms before its note-off, and the output is under SILENCE_DB from `silentFromFrame` to the end. A hit
+ * (`soundUntilFrame` null) is judged on the tail only. The level gate is the note's own: the render must clear the
+ * floor somewhere from `noteFrame` on, or LevelFloorError; a note that went silent before its note-off reads `differs`.
  */
 export function judgeRelease(
   holds: MrStatus,
   r: StereoRender,
+  noteFrame: number,
   soundUntilFrame: number | null,
   silentFromFrame: number,
 ): IcVerdict {
-  const soundingWindow: Window =
+  const notePeakDb = requireStereoLevel(r, [noteFrame, r.left.length], "the note");
+  const beforeOffDb =
     soundUntilFrame === null
-      ? [0, silentFromFrame]
-      : [soundUntilFrame - Math.round(SOUNDING_WINDOW_SECONDS * r.rate), soundUntilFrame];
-  const soundingDb = requireStereoLevel(
-    r,
-    soundingWindow,
-    soundUntilFrame === null ? "the hit" : "the last 10 ms before the note-off",
-  );
+      ? null
+      : windowPeakDb(r, soundUntilFrame - Math.round(SOUNDING_WINDOW_SECONDS * r.rate), soundUntilFrame);
+  const sounding = beforeOffDb === null || beforeOffDb >= LEVEL_FLOOR_DB;
   const tailDb = windowPeakDb(r, silentFromFrame, r.left.length);
+  const silent = tailDb < SILENCE_DB;
   const last = lastAboveDbFrame(r, SILENCE_DB);
   const belowFrom = last === null ? 0 : last + 1;
   return {
-    status: pick(holds, tailDb < SILENCE_DB),
+    status: pick(holds, sounding && silent),
     figure:
+      (beforeOffDb === null
+        ? ""
+        : `last 10 ms before the note-off peaks at ${fmt(beforeOffDb)} dBFS against the ${LEVEL_FLOOR_DB} dBFS floor; `) +
       `tail from frame ${silentFromFrame} peaks at ${fmt(tailDb)} dBFS against ${fmt(SILENCE_DB)}; ` +
       `below ${fmt(SILENCE_DB)} from frame ${belowFrom}`,
     values: {
-      soundingDb: num(soundingDb),
+      noteFrame,
+      notePeakDb: num(notePeakDb),
       soundUntilFrame,
+      beforeNoteOffPeakDb: beforeOffDb === null ? null : num(beforeOffDb),
       silentFromFrame,
       tailPeakDb: num(tailDb),
       belowSilenceFromFrame: belowFrom,
