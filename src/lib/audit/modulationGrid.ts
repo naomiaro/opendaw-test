@@ -56,7 +56,9 @@ export function quantumStartFrame(frame: number): number {
  * Which edge of its render quantum a modulator's value is computed for. The modulator advances once per quantum and a
  * tick reads the value of the quantum holding it; whether that value belongs to the quantum's first frame or to the
  * frame after its last is the engine's, read by the calibration row `edge-saw`.
- * PROVISIONAL: "start" until the calibration run measures it; the browser reading sets it.
+ * Measured "start" at both page rates: the start-edge model fits a 1-bar Saw ↑ within 3.5e-8 (48 kHz) and 3.65e-8
+ * (44.1 kHz) at every tick, the end-edge model is off by a whole quantum's step (1.33e-3 / 1.45e-3).
+ * Register: debug/2026-12-17-modulation/note.md (Calibration).
  */
 export const MODULATOR_EDGE: "start" | "end" = "start";
 
