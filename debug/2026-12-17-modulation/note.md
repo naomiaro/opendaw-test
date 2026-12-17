@@ -153,7 +153,7 @@ read `differs`. All seven read `differs` at both rates:
 | `control-wrong-sign` | negative-depth-inverts' mirror reader | B at +0.3 judged as the −0.3 mirror | worst error 6.00e-1 at tick 0 |
 | `control-wrong-landmark` | `fitProbe` | a Phase-0 sine judged as starting at its peak (Phase 0.25) | worst error 5.66e-1 |
 | `control-different-seed-identical` | random-seed-deterministic's bitwise identity | seeds 4242 and 4243 judged as one | first difference at tick 0 |
-| `control-still-probe-moving` | macro-holds-while-stopped's own reader (`heldAfterStopJudge`: still, and at the stopped position's value) | its script with a 1/4 sine also on A, which runs while stopped | span 8.00e-1 on the first build (an LFO-moved probe through a private stillness reader); the rebuilt control's figure comes with the next run |
+| `control-still-probe-moving` | macro-holds-while-stopped's own reader (`heldAfterStopJudge`: still, and at the stopped position's value) | its script with a 1/4 sine also on A, which runs while stopped | still: span 2.00e-1 over 16128 ticks; held 0.106697 against 0.100000 (44.1 kHz: 0.107288) (…536192027, …536209112) |
 | `control-depth-zero-enabled` | nothing-contributes-bit-identical's bitwise identity | depth 0 enabled judged as moving like depth 0.25 | first difference at frame 250; depth 0 against no assignment: 48000 values bit-identical (reported) |
 | `control-steps-order-wrong` | `fitSteps` (the Mode rows) | Forward judged as Backward | worst error 5.20e-1 |
 
@@ -207,6 +207,12 @@ All of these went through Playwright with a real click on Run audit, dev server 
 - 2026-12-17, `modulation-follows-delayed-audio` (pdc family), judged exactly after the one-quantum bracket of the
   first build was removed: worst 5.52e-8 at 48 kHz (latency 384 frames, 3 quanta; `modulation-summary-1797533714003.json`)
   and 6.33e-8 at 44.1 kHz (353 frames, 2.76 quanta; `modulation-summary-1797533728440.json`).
+- 2026-12-17, after the PR review's fixes (level floor on `nothing-contributes-bit-identical`, held value on
+  `macro-holds-while-stopped`, the rebuilt `control-still-probe-moving`), full page:
+  - `?rate=48000`: counts 77, 7, 0 in 9.0 s. Summary `modulation-summary-1797536192027.json`.
+  - `?rate=44100`: counts 77, 7, 0 in 8.9 s. Summary `modulation-summary-1797536209112.json`.
+  The Macro held 0.100000 after the stop at both rates, the lane at pulse 0 where the offline stop rewinds; S's
+  unassigned render peaks at 2.09e-1.
 
 ## Reading a later run
 
