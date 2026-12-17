@@ -14,18 +14,31 @@ export class MotionFloorError extends Error {
     }
 }
 
+export class NonFiniteSeriesError extends Error {
+    constructor(what: string, index: number, value: number) {
+        super(`${what} holds a non-finite value ${value} at index ${index}: a broken probe`);
+        this.name = "NonFiniteSeriesError";
+    }
+}
+
+export function requireFinite(values: ArrayLike<number>, what: string): void {
+    for (let i = 0; i < values.length; i++) {
+        if (!Number.isFinite(values[i])) {throw new NonFiniteSeriesError(what, i, values[i]);}
+    }
+}
+
 const spanOf = (values: ArrayLike<number>): number => {
     if (values.length === 0) {return 0;}
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < values.length; i++) {
-        if (Number.isNaN(values[i])) {continue;}
         lo = Math.min(lo, values[i]);
         hi = Math.max(hi, values[i]);
     }
-    return hi >= lo ? hi - lo : 0;
+    return hi - lo;
 };
 
 export function requireMotion(values: readonly number[], what: string): void {
+    requireFinite(values, what);
     const span = spanOf(values);
     if (!(span >= MOTION_FLOOR)) {throw new MotionFloorError(what, span);}
 }
@@ -47,6 +60,8 @@ const worstValues = (w: { error: number; index: number }): Record<string, number
 export function judgeSeries(
     holds: MrStatus, got: readonly number[], expected: readonly number[], tol: number
 ): MrVerdict {
+    requireFinite(got, "got");
+    requireFinite(expected, "expected");
     const n = Math.min(got.length, expected.length);
     const w = worst(Array.from({length: n}, (_, i) => Math.abs(got[i] - expected[i])));
     const ok = got.length === expected.length && n > 0 && w.error <= tol;
@@ -60,6 +75,9 @@ export function judgeSeries(
 export function judgeBracketed(
     holds: MrStatus, got: readonly number[], lo: readonly number[], hi: readonly number[], tol: number
 ): MrVerdict {
+    requireFinite(got, "got");
+    requireFinite(lo, "lo");
+    requireFinite(hi, "hi");
     const n = Math.min(got.length, lo.length, hi.length);
     const outside = Array.from({length: n}, (_, i) => {
         const a = Math.min(lo[i], hi[i]) - tol, b = Math.max(lo[i], hi[i]) + tol;
@@ -80,6 +98,8 @@ export function judgeBracketed(
 export function judgeIdentical(
     holds: MrStatus, a: Float32Array, b: Float32Array, opts?: { allowStill?: boolean }
 ): MrVerdict {
+    requireFinite(a, "series a");
+    requireFinite(b, "series b");
     if (opts?.allowStill !== true) {requireMotion(Array.from(a), "series a");}
     const n = Math.min(a.length, b.length);
     let first = -1;
@@ -97,6 +117,8 @@ export function judgeIdentical(
 }
 
 export function judgeDiffers(holds: MrStatus, a: Float32Array, b: Float32Array): MrVerdict {
+    requireFinite(a, "series a");
+    requireFinite(b, "series b");
     requireMotion(Array.from(a), "series a");
     requireMotion(Array.from(b), "series b");
     const n = Math.min(a.length, b.length);
@@ -111,6 +133,7 @@ export function judgeDiffers(holds: MrStatus, a: Float32Array, b: Float32Array):
 }
 
 export function judgeConstant(holds: MrStatus, values: readonly number[], tol: number): MrVerdict {
+    requireFinite(values, "values");
     const span = spanOf(values);
     return {
         status: pick(holds, values.length > 0 && span <= tol),
@@ -122,6 +145,8 @@ export function judgeConstant(holds: MrStatus, values: readonly number[], tol: n
 export function judgePeriod(
     holds: MrStatus, values: readonly number[], pulses: readonly number[], expectedPulses: number, tolPulses: number
 ): MrVerdict {
+    requireFinite(values, "values");
+    requireFinite(pulses, "pulses");
     const n = Math.min(values.length, pulses.length);
     const mean = n === 0 ? 0 : values.slice(0, n).reduce((s, v) => s + v, 0) / n;
     const crossings: number[] = [];
@@ -152,6 +177,7 @@ export function judgePeriod(
 export function judgeLevels(
     holds: MrStatus, values: readonly number[], maxLevels: number, tol: number
 ): MrVerdict {
+    requireFinite(values, "values");
     const sorted = values.slice().sort((x, y) => x - y);
     const distinct: number[] = [];
     for (const v of sorted) {
@@ -178,6 +204,7 @@ export function judgeLevels(
 export function judgeRepeat(
     holds: MrStatus, values: readonly number[], periodTicks: number, opts?: { allowStill?: boolean }
 ): MrVerdict {
+    requireFinite(values, "values");
     if (opts?.allowStill !== true) {requireMotion(values, "series");}
     const errors: number[] = [];
     for (let i = 0; i + periodTicks < values.length; i++) {errors.push(Math.abs(values[i] - values[i + periodTicks]));}
@@ -193,6 +220,7 @@ export function judgeRepeat(
 }
 
 export function judgePermutationPerCycle(holds: MrStatus, stepValues: readonly number[], count: number): MrVerdict {
+    requireFinite(stepValues, "stepValues");
     const drawn = new Set(stepValues);
     let badCycle = -1;
     for (let c = 0; c * count < stepValues.length && badCycle < 0; c++) {

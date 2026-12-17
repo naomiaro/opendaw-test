@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {
     F32_ULP_TOL, judgeBracketed, judgeConstant, judgeDiffers, judgeIdentical, judgeLevels, judgePeriod,
-    judgePermutationPerCycle, judgeRepeat, judgeSeries, MOTION_FLOOR, MotionFloorError, requireMotion
+    judgePermutationPerCycle, judgeRepeat, judgeSeries, MOTION_FLOOR, MotionFloorError, NonFiniteSeriesError, requireMotion
 } from "./modulationJudges";
 
 const ramp = (n: number): number[] => Array.from({length: n}, (_, i) => i / (n - 1));
@@ -82,18 +82,34 @@ describe("modulationJudges", () => {
         expect(judgePermutationPerCycle("as-claimed", [1, 1, 3, 4, 4, 3, 2, 1], 4).status).toBe("differs");
         expect(judgePermutationPerCycle("as-claimed", [1, 2, 3, 4, 4, 3, 2], 4).status).toBe("as-claimed");
     });
-    it("a NaN tick never holds", () => {
-        const a = ramp(6);
-        for (const index of [0, 3, 5]) {
-            const b = a.slice();
-            b[index] = NaN;
-            expect(judgeSeries("as-claimed", b, a, 1e-6).status).toBe("differs");
-            expect(judgeSeries("as-claimed", a, b, 1e-6).status).toBe("differs");
-            expect(judgeBracketed("as-source", b, a, a, 1e-6).status).toBe("differs");
-            expect(judgeRepeat("as-claimed", [...b, ...b], 6).status).toBe("differs");
+    it("a non-finite value anywhere throws NonFiniteSeriesError, in every judge", () => {
+        const good = ramp(6);
+        const bad = (v: number): number[] => {const b = good.slice(); b[3] = v; return b;};
+        const f32 = (x: number[]): Float32Array => Float32Array.from(x);
+        const pulses = good.map((_, i) => i * 10);
+        for (const v of [NaN, Infinity, -Infinity]) {
+            const cases: Array<[string, () => unknown]> = [
+                ["series got", () => judgeSeries("as-claimed", bad(v), good, 1e-6)],
+                ["series expected", () => judgeSeries("as-claimed", good, bad(v), 1e-6)],
+                ["bracket got", () => judgeBracketed("as-source", bad(v), good, good, 1e-6)],
+                ["bracket lo", () => judgeBracketed("as-source", good, bad(v), good, 1e-6)],
+                ["bracket hi", () => judgeBracketed("as-source", good, good, bad(v), 1e-6)],
+                ["identical a", () => judgeIdentical("as-claimed", f32(bad(v)), f32(good))],
+                ["identical b", () => judgeIdentical("as-claimed", f32(good), f32(bad(v)), {allowStill: true})],
+                ["differs a", () => judgeDiffers("differs", f32(bad(v)), f32(good))],
+                ["differs b", () => judgeDiffers("differs", f32(good), f32(bad(v)))],
+                ["constant", () => judgeConstant("as-claimed", [1, 1, v], 1e-6)],
+                ["period values", () => judgePeriod("as-claimed", bad(v), pulses, 480, 1)],
+                ["period pulses", () => judgePeriod("as-claimed", good, bad(v), 480, 1)],
+                ["levels", () => judgeLevels("as-claimed", bad(v), 4, 1e-6)],
+                ["repeat", () => judgeRepeat("as-claimed", [...bad(v), ...good], 6)],
+                ["permutation", () => judgePermutationPerCycle("as-claimed", [1, 2, 3, v], 4)],
+                ["requireMotion", () => requireMotion(bad(v), "x")]
+            ];
+            for (const [name, run] of cases) {
+                expect(run, `${name} with ${v}`).toThrow(NonFiniteSeriesError);
+            }
         }
-        const first = judgeSeries("as-claimed", [NaN, 1, 2], [0, 1, 2], 1e-6);
-        expect(first.values.worstIndex).toBe(0);
     });
     it("judgeRepeat refuses a still series unless allowed", () => {
         expect(() => judgeRepeat("as-claimed", [0, 0, 0, 0], 2)).toThrow(MotionFloorError);
