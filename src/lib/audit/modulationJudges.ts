@@ -18,10 +18,11 @@ const spanOf = (values: ArrayLike<number>): number => {
     if (values.length === 0) {return 0;}
     let lo = Infinity, hi = -Infinity;
     for (let i = 0; i < values.length; i++) {
+        if (Number.isNaN(values[i])) {continue;}
         lo = Math.min(lo, values[i]);
         hi = Math.max(hi, values[i]);
     }
-    return hi - lo;
+    return hi >= lo ? hi - lo : 0;
 };
 
 export function requireMotion(values: readonly number[], what: string): void {
@@ -33,7 +34,8 @@ const pick = (holds: MrStatus, ok: boolean): MrStatus => (ok ? holds : "differs"
 
 function worst(errors: readonly number[]): { error: number; index: number } {
     let error = 0, index = -1;
-    errors.forEach((e, i) => {
+    errors.forEach((raw, i) => {
+        const e = Number.isNaN(raw) ? Infinity : raw;
         if (index === -1 || e > error) {error = e; index = i;}
     });
     return {error, index};
@@ -61,7 +63,8 @@ export function judgeBracketed(
     const n = Math.min(got.length, lo.length, hi.length);
     const outside = Array.from({length: n}, (_, i) => {
         const a = Math.min(lo[i], hi[i]) - tol, b = Math.max(lo[i], hi[i]) + tol;
-        return got[i] < a ? a - got[i] : got[i] > b ? got[i] - b : 0;
+        return Number.isNaN(got[i]) || Number.isNaN(a) || Number.isNaN(b) ? Infinity
+            : got[i] < a ? a - got[i] : got[i] > b ? got[i] - b : 0;
     });
     const w = worst(outside);
     const ok = got.length === lo.length && got.length === hi.length && n > 0 && w.error === 0;
@@ -172,7 +175,10 @@ export function judgeLevels(
     };
 }
 
-export function judgeRepeat(holds: MrStatus, values: readonly number[], periodTicks: number): MrVerdict {
+export function judgeRepeat(
+    holds: MrStatus, values: readonly number[], periodTicks: number, opts?: { allowStill?: boolean }
+): MrVerdict {
+    if (opts?.allowStill !== true) {requireMotion(values, "series");}
     const errors: number[] = [];
     for (let i = 0; i + periodTicks < values.length; i++) {errors.push(Math.abs(values[i] - values[i + periodTicks]));}
     const w = worst(errors);

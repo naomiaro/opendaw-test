@@ -82,4 +82,21 @@ describe("modulationJudges", () => {
         expect(judgePermutationPerCycle("as-claimed", [1, 1, 3, 4, 4, 3, 2, 1], 4).status).toBe("differs");
         expect(judgePermutationPerCycle("as-claimed", [1, 2, 3, 4, 4, 3, 2], 4).status).toBe("as-claimed");
     });
+    it("a NaN tick never holds", () => {
+        const a = ramp(6);
+        for (const index of [0, 3, 5]) {
+            const b = a.slice();
+            b[index] = NaN;
+            expect(judgeSeries("as-claimed", b, a, 1e-6).status).toBe("differs");
+            expect(judgeSeries("as-claimed", a, b, 1e-6).status).toBe("differs");
+            expect(judgeBracketed("as-source", b, a, a, 1e-6).status).toBe("differs");
+            expect(judgeRepeat("as-claimed", [...b, ...b], 6).status).toBe("differs");
+        }
+        const first = judgeSeries("as-claimed", [NaN, 1, 2], [0, 1, 2], 1e-6);
+        expect(first.values.worstIndex).toBe(0);
+    });
+    it("judgeRepeat refuses a still series unless allowed", () => {
+        expect(() => judgeRepeat("as-claimed", [0, 0, 0, 0], 2)).toThrow(MotionFloorError);
+        expect(judgeRepeat("as-claimed", [0, 0, 0, 0], 2, {allowStill: true}).status).toBe("as-claimed");
+    });
 });
