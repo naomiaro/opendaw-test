@@ -6570,6 +6570,21 @@ something the release introduced; recorded as an observation in `docs/known-vend
 1.02 ms; 0.0.180 1 and 25 of 60, up to 1.08 ms; none at 48 000 on either device). Sub-millisecond, as
 the 44.1 kHz device's frame-rounding rows, but more of them; not an SDK finding on this evidence.
 
+## Standing sweep on 0.1.8 (2026-12-17)
+
+`@opendaw/studio-sdk@0.1.8` (`buildFeatures: ["recordingStart"]` → `release` profile). A two-commit release: `RecordMidi`'s
+pending-key flush and the soundfont loader. `engine.wasm` is byte-identical to 0.1.7, and the audio recorder, the stop
+path and the stamps are untouched (read from the diff; `changelogs/sdk-0.1.7-to-0.1.8-changes.md`). The user chose a reduced
+sweep: the 48 kHz single-tape pass only. Chrome, the Playwright browser, the tab visible throughout, a fresh
+`node_modules`, **the Mac's output device at 44.1 kHz**.
+
+| file | rate | rows | error rows | cells `aligned` | finalized | netted medians |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1797524756989.json` | 48000 | 60 | 0 | 10 of 10 | 60 of 60 | +1.10…+1.17 ms |
+
+1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6, 0.1.7's tally bucket for bucket. Tail deficit 0 of 60, head deficit none, post-stop
+margin 0.0 ms. Not run on 0.1.8: 44.1 kHz, multi-mic, graph churn, and so the one-quantum tally.
+
 ## Standing sweep on 0.1.7 (2026-12-16)
 
 `@opendaw/studio-sdk@0.1.7` (`buildFeatures: ["recordingStart"]` → `release` profile; PRs #378 / #380 still open). Three

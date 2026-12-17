@@ -430,6 +430,29 @@ The same reading as without an effect: the recorder takes the capture's raw note
 MIDI effect chain, so an Arpeggio or a Pitch on the unit changes neither which notes are recorded nor
 where. (On 0.0.176 the arm read the same as its no-effect cell too, then inside the +32 ms band.)
 
+## SDK 0.1.8 (2026-12-17)
+
+`midiaudit-summary-1797525170202.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser, the IAC Driver
+Bus 1, a 44 100 Hz context, the Mac's output device at 44.1 kHz, display 59.9 Hz, 2 repeats, no effect. The range changes
+the recorder: `RecordMidi` now flushes a key pressed between the engine's start report and the heard downbeat into the
+first take once the downbeat is heard, where it used to drop it (`d5fe6a31d`, PR #621; `changelogs/sdk-0.1.7-to-0.1.8-changes.md`).
+No scenario presses a key in that window: `countin-start`'s held note goes down at 0.75 of the count-in bar and is still
+flushed by `openFirstTake`. So this run shows only that nothing else moved.
+
+| scenario | 90 bpm | 120 bpm | 140 bpm |
+|---|---|---|---|
+| nominal-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| janked-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| janked-mid | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| countin-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| midtimeline-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| loop-wrap | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+
+Max deviation 0.00 ms; 0 missing / no-receipt / extra / stuck / collapsed on all 36; frame gaps 164–172 ms under the
+janked rows; the SDK's latency term 23.00 ms, heard lag 23.64–25.22 ms; count-in 2 of 6 pickups per cell (#493 unchanged,
+open). As on 0.1.7. The loop-wrap ×5 and effect-arm rows were not run on this release (the user chose a reduced sweep
+for a two-commit release).
+
 ## SDK 0.1.7 (2026-12-16)
 
 `midiaudit-summary-1797445000076.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser,

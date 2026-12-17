@@ -149,8 +149,8 @@ Ranges are the parameter mappings (raw units), keyed by field name. (upstream: c
 | Tidal | `rate` indexes a 17-entry table (1/1 down to 1/128, labels in the schema) — a different table from Delay's |
 | Maximizer | `threshold` −24..0 dB (adapter and box schema agree), `lookahead` |
 | NeuralAmp ("Tone3000") | runs a Neural Amp Modeler capture (a NAM model file) |
-| Sink | `box.targetBus` (optional `AudioOutput` pointer) receives the full signal at the Sink's chain position; `namedParameter.pass` (DefaultDecibel, default −∞) is the level the chain continues at. A unit holding a Sink cannot be frozen: `project.audioUnitFreeze.hasSink(unitAdapter)` tells, and `freeze` shows a notice and returns (upstream: packages/studio/core/src/AudioUnitFreeze.ts at the 0.1.7 tag) |
-| WebCLAP (`Wclap`) | `adapter.urlField` (a `.wclap.tar.gz` bundle) + `clapIdField` pick the plugin; the plugin's state is `box.pluginState` (bytes), and `box.state` is a legacy base64 copy read only while `pluginState` is empty. `WclapStates.store` (studio-core) writes `pluginState` and clears `state` when the plugin pushes a save: a change the plugin made on its own is an undo step of its own, a save after its parameter edits joins their step, any other save (a load) joins the next step (upstream: packages/studio/core/src/wclap/WclapStates.ts, packages/studio/forge-boxes/src/schema/devices/audio-effects/WclapDeviceBox.ts at the 0.1.7 tag). Parameter boxes are created by the running engine worklet from the plugin's report (non-undoable; `WclapParameters.reconcile` in studio-core keeps one `WclapParameterBox` per parameter that is neither hidden nor read-only), exposed via `adapter.parameters` in the plugin's own units, mapped linear or, for a CLAP stepped parameter, `linearInteger` (upstream: packages/studio/core/src/wclap/WclapParameters.ts, packages/studio/adapters/src/devices/WclapParameterAdapters.ts at the 0.1.7 tag); an offline render never creates them. Audio passes through until the plugin is up or if it failed to load |
+| Sink | `box.targetBus` (optional `AudioOutput` pointer) receives the full signal at the Sink's chain position; `namedParameter.pass` (DefaultDecibel, default −∞) is the level the chain continues at. A unit holding a Sink cannot be frozen: `project.audioUnitFreeze.hasSink(unitAdapter)` tells, and `freeze` shows a notice and returns (upstream: packages/studio/core/src/AudioUnitFreeze.ts at the 0.1.8 tag) |
+| WebCLAP (`Wclap`) | `adapter.urlField` (a `.wclap.tar.gz` bundle) + `clapIdField` pick the plugin; the plugin's state is `box.pluginState` (bytes), and `box.state` is a legacy base64 copy read only while `pluginState` is empty. `WclapStates.store` (studio-core) writes `pluginState` and clears `state` when the plugin pushes a save: a change the plugin made on its own is an undo step of its own, a save after its parameter edits joins their step, any other save (a load) joins the next step (upstream: packages/studio/core/src/wclap/WclapStates.ts, packages/studio/forge-boxes/src/schema/devices/audio-effects/WclapDeviceBox.ts at the 0.1.8 tag). Parameter boxes are created by the running engine worklet from the plugin's report (non-undoable; `WclapParameters.reconcile` in studio-core keeps one `WclapParameterBox` per parameter that is neither hidden nor read-only), exposed via `adapter.parameters` in the plugin's own units, mapped linear or, for a CLAP stepped parameter, `linearInteger` (upstream: packages/studio/core/src/wclap/WclapParameters.ts, packages/studio/adapters/src/devices/WclapParameterAdapters.ts at the 0.1.8 tag); an offline render never creates them. Audio passes through until the plugin is up or if it failed to load |
 
 Notes:
 - Crusher in the crate: (upstream crate: crates/stock-devices/device-crusher/src/lib.rs).
@@ -158,7 +158,7 @@ Notes:
   crates/stock-devices/device-gate/schema.json, device-delay/schema.json, device-reverb/schema.json and
   packages/studio/core/src/EffectFactories.ts).
 - Autotune's `follow` (boolean) replaces its own key and scale with the project key at the block's position
-  (`timelineBox.keyTrack`, core.md) (upstream: crates/stock-devices/device-autotune/src/lib.rs at the 0.1.7 tag).
+  (`timelineBox.keyTrack`, core.md) (upstream: crates/stock-devices/device-autotune/src/lib.rs at the 0.1.8 tag).
 - A Convolver's wet at −3 dB sums on top of dry at 0 dB, so a full-scale source clips the master: leave
   headroom.
 
@@ -207,14 +207,14 @@ Five audio devices hold other effects: the FX Bundler (`EffectFactories.AudioFxB
   field, each cell with its own chain, `cell.audioEffects`. Their adapters extend `AudioCompositeAdapter`
   (`entries`, `entryLabelAt(i)`, `entriesFixed`, `namedParameter.dry` / `.wet`, `enabledField`). Stereo Split's two
   cells and Mid/Side's two are fixed; the FX Composite factory makes none, and Frequency Split's makes four
-  (upstream: packages/studio/core/src/EffectFactories.ts at the 0.1.7 tag). The adapter collection does not see a cell
+  (upstream: packages/studio/core/src/EffectFactories.ts at the 0.1.8 tag). The adapter collection does not see a cell
   created in the same transaction (core.md); read those with `IndexedBox.collectIndexedBoxes(container.entries)`.
 - **Per cell**, `AudioEffectCompositeCellBoxAdapter.namedParameter` has `gain` (DefaultDecibel), `pan` (bipolar),
   `mute` and `solo`; solo silences the cell's siblings that are not soloed (upstream:
   packages/studio/adapters/src/devices/audio-effects/AudioEffectComposite/AudioEffectCompositeCellBoxAdapter.ts,
-  crates/engine/src/composite.rs at the 0.1.7 tag). A composite's output is `dry · input + wet · Σ cells`.
+  crates/engine/src/composite.rs at the 0.1.8 tag). A composite's output is `dry · input + wet · Σ cells`.
 - **Layers and bands go through `project.api`**, inside `editing.modify` (upstream:
-  packages/studio/core/src/project/ProjectApi.ts at the 0.1.7 tag; this repo's `src/lib/fxContainers.test.ts` pins
+  packages/studio/core/src/project/ProjectApi.ts at the 0.1.8 tag; this repo's `src/lib/fxContainers.test.ts` pins
   create, delete, the band count and the Frequency Split refusal on a real box graph; the rest is read from the code):
   - `createAudioCompositeLayer(composite, atIndex?)` adds an empty FX Composite layer (at the end, or at `atIndex`
     with the later layers moved up) and returns its cell box.
@@ -240,7 +240,7 @@ Five audio devices hold other effects: the FX Bundler (`EffectFactories.AudioFxB
   values: the engine plays `clamp(knobUnit + min + (max − min) · macro, 0, 1)` (upstream crate:
   crates/engine/src/modulation.rs `BoundMapping`). Min above Max reverses the direction. Mapping a `BooleanField`
   sets `max` to −1 when the field is on and +1 when off, so the switch flips at 50 % (upstream:
-  packages/studio/adapters/src/devices/fx-bundler/FxBundler.ts at the 0.1.7 tag). The effective value lives in the
+  packages/studio/adapters/src/devices/fx-bundler/FxBundler.ts at the 0.1.8 tag). The effective value lives in the
   engine only; a UI that shows it computes it from the same formula. Both the mapping's `macro` and `target`
   pointers are mandatory, so deleting the macro or the mapped device deletes the mapping.
 - An effect inserted into a cell while the transport plays is heard (measured live: a level change within 0.01 dB of
@@ -261,7 +261,7 @@ append?)` parses the declarations, validates the code, writes `code` with a head
 (`// @werkstatt js 1 <update>`) plus the parameter / sample / sidechain / record / buffer boxes in its OWN
 transaction, then registers the module with `audioWorklet.addModule`. Headerless code is never loaded:
 the device renders silence (a Spielwerk without a loaded Processor forwards its input instead, unless
-`// @no-pass`). (upstream: packages/studio/adapters/src/ScriptCompiler.ts at the 0.1.7 tag)
+`// @no-pass`). (upstream: packages/studio/adapters/src/ScriptCompiler.ts at the 0.1.8 tag)
 
 - Call `compile` OUTSIDE `editing.modify()`, after the transaction that created the device committed.
   `append: true` writes with `editing.append` (folds the compile into the previous undo step);
@@ -279,7 +279,7 @@ the device renders silence (a Spielwerk without a loaded Processor forwards its 
 - A Spielwerk's own runtime failures arrive the same way and silence it: a yielded note positioned before the block
   start ("… is in the past"), an invalid pitch (outside 0..127), velocity (outside 0..1) or a non-positive duration,
   more than 128 notes in one block ("Note flood") or more than 128 notes waiting in its scheduler ("Scheduler full")
-  (upstream: packages/studio/core-wasm/src/script-spielwerk.ts, script-bridge.ts at the 0.1.7 tag).
+  (upstream: packages/studio/core-wasm/src/script-spielwerk.ts, script-bridge.ts at the 0.1.8 tag).
 - A silenced device stays silent until the next successful compile.
 - Already-compiled scripts load by themselves: `project.startAudioWorklet()` calls
   `project.loadScriptDevices()`, which loads every script device's stored code. `compiler.load(context,
@@ -331,7 +331,7 @@ default value. Removed names are deleted.
   `reset()` runs on a discontinuous block (a loop wrap or a seek) and when the transport stops, after its held
   notes are released, and also when the engine makes it release its notes (a chain change, see MIDI effects).
   (upstream crate: crates/engine/src/lib.rs `stop` / `pause`; upstream: packages/studio/core-wasm/src/script-bridge.ts
-  and script-spielwerk.ts at the 0.1.7 tag)
+  and script-spielwerk.ts at the 0.1.8 tag)
 - `this.keyAt(ppqn)` → `{root, steps}` and `this.chordAt(ppqn)` → `{root, notes}` or `null` read the
   timeline's key and chord tracks; call them in `process`, not the constructor; the objects are frozen
   and shared (a chord note plays as `60 + root + note`).
@@ -395,7 +395,7 @@ offsets (floored). Live keys enter the same sequencer that plays regions, so an 
   its voices — so they end the notes on the unit's note indicator and downstream (a MIDI Output, a layer), not on
   a sounding voice. (upstream crate: crates/stock-devices/device-*/src/lib.rs `release_all`;
   crates/engine/src/plugin_instrument.rs `set_pull_chain`; crates/engine/src/lib.rs `release_leavers`,
-  `host_pull_events` at the 0.1.7 tag)
+  `host_pull_events` at the 0.1.8 tag)
 - The MIDI recorder reads the capture's notes BEFORE the MIDI effect chain: a recorded take holds what
   was played, not what the arpeggiator made of it. (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-10-20-midi-input-alignment/note.md)

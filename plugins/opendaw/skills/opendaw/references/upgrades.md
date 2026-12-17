@@ -1,6 +1,6 @@
 # Versions and upgrading
 
-This skill is verified against **`@opendaw/studio-sdk` 0.1.7**. `scripts/check-sdk.sh` compares the installed
+This skill is verified against **`@opendaw/studio-sdk` 0.1.8**. `scripts/check-sdk.sh` compares the installed
 version with that stamp.
 
 ## On a different SDK version
@@ -17,7 +17,17 @@ version with that stamp.
 
 ## Per release
 
-### 0.1.7 (the stamp; 0.1.5 and 0.1.6 between)
+### 0.1.8 (the stamp)
+
+Nothing that stops compiling. One behaviour an app may rely on changed:
+- A MIDI key pressed after the engine reports the recording start but before the downbeat is heard (about one output
+  latency), and held past the heard downbeat, is written at the take's start; before, it was dropped. A key pressed and
+  released inside that window is still dropped, as in the count-in (midi.md, Record notes).
+
+What else moved: a soundfont is written straight into wasm memory while it loads (no change to what plays);
+`soundfont-simplify` in studio-core-wasm exports `soundfontByteLength`, `writeSoundfont` and `describeSoundfont`.
+
+### 0.1.7 (0.1.5 and 0.1.6 between)
 
 Nothing that stops compiling. One behaviour an app may rely on changed:
 - Note chance, a group's chance and Play One roll anew on every pass of a transport loop area: the note sequencer
