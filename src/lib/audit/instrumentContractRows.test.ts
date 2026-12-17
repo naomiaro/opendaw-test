@@ -412,6 +412,19 @@ describe("SceneCache", () => {
     expect(cache.size).toBe(0);
   });
 
+  it("keeps every scene when built without rows: done drops nothing", async () => {
+    const cache = new SceneCache();
+    const count = { n: 0 };
+    await cache.get(scene, render(count));
+    cache.done({
+      id: "a", instrument: "neon", check: "onset", claim: "a", authority: { kind: "source", where: "x" },
+      expected: "as-source", scenes: [scene], judge: () => ({ status: "as-source", figure: "", values: {} }),
+    });
+    expect(cache.size).toBe(1);
+    await cache.get(scene, render(count));
+    expect(count.n).toBe(1);
+  });
+
   it("renders different scenes apart", async () => {
     const cache = new SceneCache();
     const count = { n: 0 };

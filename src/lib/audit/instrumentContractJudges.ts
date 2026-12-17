@@ -67,9 +67,9 @@ export const DIFFERS_WITHIN_DB = 40;
 
 /**
  * `judgeRepeats` reads two notes as the same when their difference stays under this level. Filter state that the next
- * hit does not reset (openDrum Rim: the Drive's DC blocker, opendrum/src/common.rs:100-105, at DRIVE_DC_BLOCK 30 Hz,
- * rim.rs:25, and the Cut high-pass, rim.rs:135,176, box default 300 Hz, belong to the device, not the voice, whose
- * start, rim.rs:79-103, resets neither) leaves a residue decaying at those corners over the second or more between the
+ * hit does not reset (openDrum Rim: the Drive's 2x oversampler, opendrum/src/common.rs:81,93,99, and its DC blocker,
+ * common.rs:100-105, at DRIVE_DC_BLOCK 30 Hz, rim.rs:25, and the Cut high-pass, rim.rs:135,176, box default 300 Hz,
+ * belong to the device, not the voice, whose start, rim.rs:79-103, resets none of them) leaves a residue decaying at those corners over the second or more between the
  * hits, so the two notes need not be bit-identical.
  * −140 dBFS lies under one least significant bit of a 24-bit export (2^-23, −138.5 dBFS): nothing a file can carry.
  */

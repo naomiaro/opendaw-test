@@ -686,15 +686,18 @@ export function resolveContractRows(instrument: string | null, check: string | n
 /**
  * Renders each scene once per run, keyed by `sceneKey`; a `fresh` scene always renders and is never stored. A failed
  * render stays stored: the same scene fails the same way, so every row reading it reads the same error. Given the
- * run's rows, it keeps the run's memory bounded: `done(row)` after each row, and once an instrument's last row (its
+ * run's rows, it keeps the run's memory bounded (without rows it keeps every scene): `done(row)` after each row, and once an instrument's last row (its
  * controls left out) is done, its stored scenes are dropped (about 290 MB per page rate otherwise). A control that
  * reads a dropped scene renders it again, and its scenes are dropped after it.
  */
 export class SceneCache {
   readonly #renders = new Map<string, { instrument: InstrumentId; render: Promise<StereoRender> }>();
   readonly #remaining = new Map<InstrumentId, number>();
+  /** False when built without rows: nothing is counted, so `done` drops nothing */
+  readonly #evicts: boolean;
 
   constructor(rows: readonly ContractRow[] = []) {
+    this.#evicts = rows.length > 0;
     for (const row of rows) {
       if (row.check === "control") continue;
       this.#remaining.set(row.instrument, (this.#remaining.get(row.instrument) ?? 0) + 1);
@@ -713,6 +716,7 @@ export class SceneCache {
 
   /** A row is done (run, errored or gated): drop its instrument's scenes once none of its rows is left */
   done(row: ContractRow): void {
+    if (!this.#evicts) return;
     const left = (this.#remaining.get(row.instrument) ?? 0) - (row.check === "control" ? 0 : 1);
     this.#remaining.set(row.instrument, Math.max(0, left));
     if (left > 0) return;

@@ -395,7 +395,7 @@ const RIM_PITCH_OVERRIDES: readonly Override[] = [
     path: "ringHigh",
     value: 0.17,
     reason:
-      "\"Ring: how long the second tone rings, the third rings half as long\" (opendrum-rim.md:40): 0.17 s, the first " +
+      "\"Ring: how long the second tone rings, the third rings half as long\" (opendrum-rim.md:42): 0.17 s, the first " +
       "tone's Ring, instead of 0.035 s (rim.rs:96-97) keeps the second tone in the window, so the Drive's products of " +
       "the two (each m x first ± n x second, scaling with the key) stand out: an additive model of the two tones " +
       "through the Drive matched 4 peaks at 0.035 s and 12 at 0.17 s; the tones' frequencies do not depend on it",
@@ -418,8 +418,10 @@ export const drumRim: InstrumentProfile = {
   pitch: {
     kind: "tracked",
     // tones at Tune x key and Tune x key x Ratio 3.6 (rim.rs:110-116; High 0 leaves the third silent): two sines, too
-    // few peaks alone. Drive (box default 12 dB) saturates their sum without memory (common.rs:91-98), so its
-    // products m x first ± n x second all scale with the key and give the reader its peaks. The click does not (its
+    // few peaks alone. Drive (box default 12 dB) runs their sum through a 2x oversampler (linear filters, with state,
+    // common.rs:93,99) around a tanh curve applied per sample (common.rs:97-98): the curve makes the products
+    // m x first ± n x second, and linear filtering moves none of them, so all scale with the key and give the reader
+    // its peaks. The click does not (its
     // band is Tune x High Ratio without the key, rim.rs:161; the pitch overrides set it to 0); Cut is a high-pass in
     // Hz that does not move
     reader: "partials",

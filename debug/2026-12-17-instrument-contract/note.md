@@ -149,7 +149,7 @@ renders) are marked so.
 - Partials reader: a match lies within 5 cents of the shift, not 50. At 50 cents a dense comb in a fixed band
   accepted nearly any shift (model: six squares through the cymbal's bands read an octave as 5.20 semitones).
 - Hat: the pitch reads set Color 2000 Hz; at the default 6300 Hz the model misread the octave even at 5 cents.
-- Rim: Drive stays at its default 12 dB (a memoryless saturation, so its products scale with the key; with it at 0
+- Rim: Drive stays at its default 12 dB (a tanh curve per sample between linear oversampling filters, so its products scale with the key; with it at 0
   the voice is two sines, too few peaks); the second tone's Ring 0.17 s (model: 4 peaks matched at the default
   0.035 s, 12 at 0.17 s); click 0.
 - Perc: read by f0 at 120 Hz (box default Tune; Ratio 1 is harmonic and the Index is gone after Bite 0.03 s).
@@ -160,7 +160,7 @@ renders) are marked so.
 - `varies` rows need the difference within 40 dB of the note's peak (one differing bit read `varies` before); the
   two notes lie an even number of beats apart (the same quantum phase at 48 kHz; none aligns at 44.1 kHz).
 - The rim's `repeats` row is judged on peak |a − b| under −140 dBFS, bit-identity reported beside it: the Drive's DC
-  blocker and the Cut high-pass are the device's and carry state from one hit to the next.
+  blocker, its oversampler and the Cut high-pass are the device's and carry state from one hit to the next.
 - Hash judges report peak |a − b| and the count of differing frames; partials verdicts and refusals carry both peak
   lists; f0 refusals the window's level; release rows the silence frame in seconds from the note-on and note-off.
 
