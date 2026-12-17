@@ -111,6 +111,22 @@ describe("judgeOnset", () => {
     // sine(…)[0] is 0, so a tone set at `at + limit` first sounds at `at + limit + 1`
     expect(judgeOnset(HOLDS, noteAt(at + limit, frames), at, limit).status).toBe("differs");
   });
+  it("holds with a non-zero sample exactly at the note frame", () => {
+    const r = noteAt(at, frames);
+    r.left[at] = 1e-9;
+    const verdict = judgeOnset(HOLDS, r, at, limit);
+    expect(verdict.status).toBe(HOLDS);
+    expect(verdict.values.firstNonZeroFrame).toBe(at);
+  });
+  it("differs on an early sample on the right channel only", () => {
+    const r = noteAt(at, frames);
+    r.right[at - 1] = 1e-9;
+    expect(r.left[at - 1]).toBe(0);
+    expect(judgeOnset(HOLDS, r, at, limit).status).toBe("differs");
+  });
+  it("refuses a note frame at or past the render's end", () => {
+    expect(() => judgeOnset(HOLDS, noteAt(at, frames), frames, limit)).toThrow(/outside the render/);
+  });
   it("reports the first frame above 1e-6 beside the first non-zero one", () => {
     const r = noteAt(at, frames);
     const verdict = judgeOnset(HOLDS, r, at, limit);
@@ -155,6 +171,17 @@ describe("judgePitchRule", () => {
     const a = stereo(bandPass(source, 1000));
     const b = stereo(bandPass(source, 1000 * 2 ** (11 / 12)));
     expect(judgePitchRule(HOLDS, a, b, WINDOW, null, "band-shift").status).toBe("differs");
+  });
+  it("band-shift reports both centroids", () => {
+    const source = noise(RATE, 7);
+    const verdict = judgePitchRule(HOLDS, stereo(bandPass(source, 1000)), stereo(bandPass(source, 2000)), WINDOW, null, "band-shift");
+    const a = verdict.values.centroidHzA as number, b = verdict.values.centroidHzB as number;
+    expect(a).toBeGreaterThan(500);
+    expect(a).toBeLessThan(2000);
+    expect(12 * Math.log2(b / a)).toBeCloseTo(verdict.values.semitones as number, 9);
+  });
+  it("refuses a window past the render's end", () => {
+    expect(() => judgePitchRule(HOLDS, r60, r72, [0, 2 * RATE], null, "f0")).toThrow(/outside the render/);
   });
   it("refuses absolute Hz with a reader that reads no Hz", () => {
     expect(() => judgePitchRule(HOLDS, r60, r72, WINDOW, hz60, "partials")).toThrow(/f0/);
@@ -220,6 +247,14 @@ describe("judgeDiffers", () => {
     expect((await judgeDiffers(HOLDS, a, stereo(sine(441)), WINDOW)).status).toBe(HOLDS);
     expect((await judgeDiffers(HOLDS, a, stereo(sine(440)), WINDOW)).status).toBe("differs");
   });
+  it("compares the window only: a difference outside it reads differs", async () => {
+    const a = stereo(sine(440)), b = stereo(sine(440));
+    b.left[RATE - 1] += 0.1;
+    expect((await judgeDiffers(HOLDS, a, b, [0, RATE / 2])).status).toBe("differs");
+    const inside = await judgeDiffers(HOLDS, a, b, [RATE / 2, RATE]);
+    expect(inside.status).toBe(HOLDS);
+    expect(inside.values.firstDifferingFrame).toBe(RATE - 1);
+  });
 });
 
 describe("judgeQuieter", () => {
@@ -249,7 +284,17 @@ describe("judgeRelease", () => {
   it("differs when a sustaining tone is cut 50 ms before its note-off", () => {
     const verdict = judgeRelease(HOLDS, noteAt(0, frames, (noteOff - 0.05 * RATE) / RATE), 0, noteOff, silentFrom);
     expect(verdict.status).toBe("differs");
-    expect(verdict.values.beforeNoteOffPeakDb).toBeNull();
+    expect(verdict.figure).toMatch(/last 10 ms before the note-off peaks at −inf dBFS against the -60 dBFS floor/);
+  });
+  it("refuses a render that ends at silentFromFrame (no tail frame to judge)", () => {
+    const r = stereo(held().left.subarray(0, silentFrom));
+    expect(() => judgeRelease(HOLDS, r, 0, noteOff, silentFrom)).toThrow(/the tail.*outside the render/);
+  });
+  it("refuses a before-note-off window that starts before the note frame", () => {
+    expect(() => judgeRelease(HOLDS, held(), noteOff - 100, noteOff, silentFrom)).toThrow(/before the note frame/);
+  });
+  it("refuses a note-off past the render's end", () => {
+    expect(() => judgeRelease(HOLDS, held(), 0, frames + 1, silentFrom)).toThrow(/outside the render/);
   });
   it("throws LevelFloorError when nothing sounds from the note frame on", () => {
     const r = noteAt(0, frames, 0.1);

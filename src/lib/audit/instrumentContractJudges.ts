@@ -16,7 +16,7 @@ import {
   lastAboveDbFrame,
   lastNonZeroFrame,
   PITCH_TOLERANCE_CENTS,
-  readBandShiftSemitones,
+  readBandCentroids,
   readF0WithClarity,
   readPartialShiftSemitones,
   renderSha256,
@@ -73,8 +73,17 @@ const pick = (holds: MrStatus, ok: boolean): MrStatus => (ok ? holds : "differs"
 const span = ([from, to]: Window): string => `${from}..${to}`;
 const cents = (fromHz: number, toHz: number): number => 1200 * Math.log2(toHz / fromHz);
 
+/** Throws unless 0 <= from < to <= the render's length: a window outside the render reads nothing, so judges nothing */
+function requireInside(r: StereoRender, [from, to]: Window, what: string): void {
+  if (!(from >= 0 && from < to && to <= r.left.length)) {
+    throw new Error(`${what}: frames ${from}..${to} lie outside the render's 0..${r.left.length}`);
+  }
+}
+
 /** Throws LevelFloorError unless either channel peaks at LEVEL_FLOOR_DB or above in [from, to); returns the peak */
-function requireStereoLevel(r: StereoRender, [from, to]: Window, what: string): number {
+function requireStereoLevel(r: StereoRender, window: Window, what: string): number {
+  requireInside(r, window, what);
+  const [from, to] = window;
   const peak = windowPeakDb(r, from, to);
   if (!(peak >= LEVEL_FLOOR_DB)) {
     throw new LevelFloorError(
@@ -125,6 +134,8 @@ interface ShiftReading {
 
 /** The shift of b against a in semitones by `reader`; throws ReaderRefusedError when the reader refuses */
 function readShift(a: StereoRender, b: StereoRender, window: Window, reader: PitchReader): ShiftReading {
+  requireInside(a, window, "render a");
+  requireInside(b, window, "render b");
   const [from, to] = window;
   switch (reader) {
     case "f0": {
@@ -152,11 +163,14 @@ function readShift(a: StereoRender, b: StereoRender, window: Window, reader: Pit
       return { semitones, values: { matched } };
     }
     case "band-shift": {
-      const semitones = readBandShiftSemitones(a, b, from, to);
+      const { centroidHzA, centroidHzB, semitones } = readBandCentroids(a, b, from, to);
       if (!Number.isFinite(semitones)) {
-        throw new ReaderRefusedError(`band-shift refused over frames ${span(window)}: no band energy in the mono mix`);
+        throw new ReaderRefusedError(
+          `band-shift refused over frames ${span(window)}: no band energy in the mono mix ` +
+            `(centroids ${fmt(centroidHzA)} / ${fmt(centroidHzB)} Hz)`,
+        );
       }
-      return { semitones, values: {} };
+      return { semitones, values: { centroidHzA: num(centroidHzA), centroidHzB: num(centroidHzB) } };
     }
   }
 }
@@ -273,21 +287,32 @@ export async function judgeIdentical(holds: MrStatus, a: StereoRender, b: Stereo
   };
 }
 
-/** Renders that differ, both clearing the level floor in `window` */
+/** The frames of `window`, both channels */
+function slice(r: StereoRender, [from, to]: Window): StereoRender {
+  return { left: r.left.subarray(from, to), right: r.right.subarray(from, to), rate: r.rate };
+}
+
+/** Renders that differ within `window` (hashed over the window only), both clearing the level floor there */
 export async function judgeDiffers(holds: MrStatus, a: StereoRender, b: StereoRender, window: Window): Promise<IcVerdict> {
   const peakA = requireStereoLevel(a, window, "render a");
   const peakB = requireStereoLevel(b, window, "render b");
-  const { shaA, shaB, equal } = await hashes(a, b);
-  const differing = firstDifferingFrame(a, b);
+  const wa = slice(a, window), wb = slice(b, window);
+  const { shaA, shaB, equal } = await hashes(wa, wb);
+  const offset = firstDifferingFrame(wa, wb);
+  const differing = offset === null ? null : window[0] + offset;
   return {
     status: pick(holds, !equal),
-    figure: equal
-      ? `identical (SHA-256 ${shaA.slice(0, SHA_PREFIX)})`
-      : `differ from frame ${differing} (SHA-256 ${shaA.slice(0, SHA_PREFIX)} against ${shaB.slice(0, SHA_PREFIX)})`,
+    figure:
+      (equal
+        ? `identical over frames ${span(window)}`
+        : `differ from frame ${differing}`) +
+      ` (window SHA-256 ${shaA.slice(0, SHA_PREFIX)}${equal ? "" : ` against ${shaB.slice(0, SHA_PREFIX)}`})`,
     values: {
       shaA: shaA.slice(0, SHA_PREFIX),
       shaB: shaB.slice(0, SHA_PREFIX),
       firstDifferingFrame: differing,
+      windowFrom: window[0],
+      windowTo: window[1],
       peakDbA: num(peakA),
       peakDbB: num(peakB),
     },
@@ -317,6 +342,8 @@ export function judgeQuieter(
  * 10 ms before its note-off, and the output is under SILENCE_DB from `silentFromFrame` to the end. A hit
  * (`soundUntilFrame` null) is judged on the tail only. The level gate is the note's own: the render must clear the
  * floor somewhere from `noteFrame` on, or LevelFloorError; a note that went silent before its note-off reads `differs`.
+ * Throws when the tail starts at or past the render's end (no tail frame to judge), or when the 10 ms before the
+ * note-off lie outside the render or start before `noteFrame`.
  */
 export function judgeRelease(
   holds: MrStatus,
@@ -326,10 +353,16 @@ export function judgeRelease(
   silentFromFrame: number,
 ): IcVerdict {
   const notePeakDb = requireStereoLevel(r, [noteFrame, r.left.length], "the note");
-  const beforeOffDb =
-    soundUntilFrame === null
-      ? null
-      : windowPeakDb(r, soundUntilFrame - Math.round(SOUNDING_WINDOW_SECONDS * r.rate), soundUntilFrame);
+  requireInside(r, [silentFromFrame, r.left.length], "the tail");
+  let beforeOffDb: number | null = null;
+  if (soundUntilFrame !== null) {
+    const beforeOff: Window = [soundUntilFrame - Math.round(SOUNDING_WINDOW_SECONDS * r.rate), soundUntilFrame];
+    requireInside(r, beforeOff, "the 10 ms before the note-off");
+    if (beforeOff[0] < noteFrame) {
+      throw new Error(`the 10 ms before the note-off (frames ${span(beforeOff)}) start before the note frame ${noteFrame}`);
+    }
+    beforeOffDb = windowPeakDb(r, beforeOff[0], beforeOff[1]);
+  }
   const sounding = beforeOffDb === null || beforeOffDb >= LEVEL_FLOOR_DB;
   const tailDb = windowPeakDb(r, silentFromFrame, r.left.length);
   const silent = tailDb < SILENCE_DB;

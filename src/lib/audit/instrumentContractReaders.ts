@@ -387,7 +387,20 @@ function bandCentroidOctaves(spectrum: Spectrum, nyquist: number): number {
  * NaN when either window is silent.
  */
 export function readBandShiftSemitones(a: StereoRender, b: StereoRender, from: number, to: number): number {
+  return readBandCentroids(a, b, from, to).semitones;
+}
+
+/**
+ * readBandShiftSemitones with its two readings: each render's band centroid in Hz (2 to the power of the centroid's
+ * log2 frequency; NaN when that window is silent in the mono mix) and the shift between them
+ */
+export function readBandCentroids(
+  a: StereoRender,
+  b: StereoRender,
+  from: number,
+  to: number,
+): { centroidHzA: number; centroidHzB: number; semitones: number } {
   const ca = bandCentroidOctaves(powerSpectrum(a, from, to), a.rate / 2);
   const cb = bandCentroidOctaves(powerSpectrum(b, from, to), b.rate / 2);
-  return 12 * (cb - ca);
+  return { centroidHzA: 2 ** ca, centroidHzB: 2 ** cb, semitones: 12 * (cb - ca) };
 }
