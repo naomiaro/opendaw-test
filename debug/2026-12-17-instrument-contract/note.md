@@ -188,7 +188,11 @@ lane C 0.5 and Length's lane D 1. The raised Strike and Feedback, a decaying mod
 non-zero mean (`voice.rs:22,182,187`), add a phase ramp that does not scale with the key and move the carrier's ±2
 sidebands by ∓9 Hz (model: 1 partial matched with Strike 7 and Feedback 0.8, 11 with both at 0). Fix: the pitch and
 tuning scenes zero those four lane amounts (`surgeon.md:106-107`, "The rows **A** to **D** say how much each lane adds
-to it") and Strike (`surgeon.md:117`), keeping Length 1, the partials reader and 5..100 ms. Not yet run.
+to it") and Strike (`surgeon.md:117`), keeping Length 1, the partials reader and 5..100 ms.
+
+Third runs, with the Surgeon fix (`e1e5d63`): a real click in the user's Chrome, SDK 0.1.8, token `1797547051191` at
+48 kHz and `1797547107927` at 44.1 kHz, 259 OK, 0 not OK, 0 errored at both rates, every control OK. `pitch-surgeon`
+as-source: 11.9996 st (−0.04 cents, 12 partials matched) at 48 kHz, 11.9990 st (−0.10 cents) at 44.1 kHz.
 
 The Surgeon citations had dropped the `stock-devices/` segment; a profiles test now resolves every `…/….rs:N`
 citation in the profiles, rows, judges, readers, scene and types files against the checkout (the file exists, its
