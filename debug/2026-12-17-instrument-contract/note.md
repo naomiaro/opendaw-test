@@ -131,7 +131,8 @@ What the figures show, nothing judged:
 - Surgeon, hat, perc, rim and shaker are below −120 dBFS before the note-off (rim's exact zero comes later,
   + 25 664 frames at 48 kHz).
 - Zero-crossing f0 is meaningless on Guitar, hat, cymbal, snare, rim, clap and bell (noise, inharmonic partials or
-  decay before the window); the readers come in Task 2.
+  decay before the window); the rows read pitch with the NSDF, partials and band-shift readers instead
+  (`instrumentContractReaders.ts`).
 
 ## Rows
 
@@ -156,7 +157,7 @@ What the figures show, nothing judged:
 | **total** | **259** | |
 
 The rows name 397 scene references, 215 distinct renders (22 of them determinism's forced second renders), about
-870 s of audio per page rate (the clap's five eight-hit pitch scenes, 28 s each, are 140 s of it).
+870 s of audio per page rate (the rows' test pins these figures) (the clap's five eight-hit pitch scenes, 28 s each, are 140 s of it).
 
 ## Running part of the audit
 
@@ -263,14 +264,14 @@ unlisted page of their own (`instrument-claims-debug-demo.html`) for the other t
 
 ## Citations re-read
 
-Each source citation of the spec (sections The instruments, The profile, Seeding, The checks), re-read in the openDAW
+Each source citation the audit's design rests on (the instruments, the profile, seeding, the checks; Design above), re-read in the openDAW
 checkout pinned to 0.1.8 (`crates/…` and `packages/app/manual/public/devices/instruments/…`).
 
-| Spec citation | Claim | Re-read |
+| Design citation | Claim | Re-read |
 |---|---|---|
 | `device-guitar/src/device.rs:26,473` | stroke humanize delay | confirmed: `HUMANIZE = 0.012` (26); `delay = … speed_variation * HUMANIZE * sample_rate` at note-on (473) |
 | `instruments.md:212-214` (skill), `cubed.md:179` | Cubed's sequencer runs with the transport | confirmed (skill 212-214); `cubed.md:179-180` says Cubed accepts piano-roll notes while its own pattern runs, both into one voice |
-| `surgeon.md:36-37`, `surgeon.md:14` | Off plays the track's notes; line 14 says it takes none | corrected: the Off sentence is `surgeon.md:35-37`; line 14 confirmed ("takes no notes from its track") |
+| `surgeon.md:36-37`, `surgeon.md:14` | Off plays the track's notes; line 14 says it takes none | confirmed: the Off sentence is `surgeon.md:36-37` (line 35 is blank; 38 ends the next sentence); line 14 confirmed ("takes no notes from its track") |
 | `device-surgeon/tests/notes.rs` | crate test for notes while Off | confirmed: line 1 "Notes from the track: they sound while the slot is Off" |
 | `opendrum-shaker.md:16` | the key does not change the shaker | confirmed |
 | `opendrum-clap.md:17`, `opendrum-hat.md:17`, `opendrum-cymbal.md` | key rule (60 at Tone / Tune, a semitone per key) | confirmed; cymbal at `opendrum-cymbal.md:17` |
@@ -288,7 +289,7 @@ checkout pinned to 0.1.8 (`crates/…` and `packages/app/manual/public/devices/i
 | `device-tubular/src/lib.rs:119` | velocity quantised to 1..127 | confirmed: `(velocity·127 + 0.5).clamp(1, 127) as u8` |
 | `device-tubular/src/lib.rs:36-37,127-137` | fixed 64-frame blocks | confirmed: `LG_N = 6`, `N = 1 << LG_N`; `render_frame` every `N` frames |
 | `opendrum-hat.md:4` | no two hits the same | confirmed |
-| `rim.rs:22-23` | rim click repeats exactly | confirmed (one `CLICK_SEED`); but `rim.rs:91-93` reseeds the tone phases per hit from the hit counter, so the rim's tones vary per hit (the spec lists it under Seeding too) |
+| `rim.rs:22-23` | rim click repeats exactly | confirmed (one `CLICK_SEED`); but `rim.rs:91-93` reseeds the tone phases per hit from the hit counter, so the rim's tones vary per hit (Design lists it under Seeding too) |
 | `note_sequencer.rs:88,105,161` | `next_id` from 0 | confirmed (`crates/engine-env/src/note_sequencer.rs`) |
 | `device-guitar/src/device.rs:463`, `device-neon/src/voice.rs:388` | seeded by `event.id` | confirmed |
 | `hat.rs:87-89`, `cymbal.rs:92-94`, `rim.rs:91-93`, `clap.rs:139-141` | seeded by a hit counter | confirmed; each voice's `start` gets the device's `hits` counter (`clap.rs:264`, `rim.rs:156`, `cymbal.rs:155`, `hat.rs:146`), named `age` in hat / cymbal / rim and `seed` in clap |

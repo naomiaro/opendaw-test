@@ -242,8 +242,8 @@ Apparat script gets no project A4: the host passes it the key, velocity and cent
 crates/engine/src/lib.rs `host_base_frequency`, crates/stock-devices/device-*/src,
 crates/stock-devices/opendrum/opendrum-device/src/lib.rs; Cubed crates/stock-devices/device-cubed/src/voice.rs,
 Surgeon crates/stock-devices/device-surgeon/src/voice.rs; measured, offline at 48 and 44.1 kHz: 440 → 466.16 Hz
-moves Vaporisateur, Neon, Korpus, Tubular, Guitar, Composite and the pitched OpenDrum voices 0.999 to 1.009
-semitones, and Cubed, Surgeon with its pattern Off and an Apparat script computing against 440 by 0; Nano, Playfield
+moves Vaporisateur, Neon, Korpus, Tubular, Guitar, Composite and the pitched OpenDrum voices but the clap 0.999 to
+1.009 semitones, the clap (read off its noise bands, not a pitch) 0.98 to 1.04 across the two rates, and Cubed, Surgeon with its pattern Off and an Apparat script computing against 440 by 0; Nano, Playfield
 and Sampler render bit-identical). To make audio follow the project tuning, derive cents and apply them through a play
 mode with independent pitch:
 
