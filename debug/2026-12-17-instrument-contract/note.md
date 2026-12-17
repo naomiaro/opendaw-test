@@ -105,6 +105,31 @@ What the figures show, nothing judged:
 - Zero-crossing f0 is meaningless on Guitar, hat, cymbal, snare, rim, clap and bell (noise, inharmonic partials or
   decay before the window); the readers come in Task 2.
 
+## Rows
+
+`src/lib/audit/instrumentContractRows.ts`, counted from `CONTRACT_ROWS` (22 profiles): 259 rows.
+
+| check | rows | note |
+|---|---|---|
+| idle (gate) | 22 | |
+| onset | 22 | |
+| onset-offgrid | 22 | 130 bpm, pulse 3847 |
+| pitch | 21 | every profile but the shaker |
+| tune | 18 | not Apparat, Guitar, Surgeon, shaker |
+| tuning | 22 | |
+| velocity | 23 | Cubed has two (below the accent threshold, across it) |
+| release | 22 | |
+| release-zero | 22 | |
+| determinism | 22 | |
+| determinism-twin | 22 | reported |
+| varies | 6 | Guitar, clap, cymbal, hat, rim (repeats), shaker |
+| composite-identity | 1 | |
+| control | 14 | |
+| **total** | **259** | |
+
+The rows name 397 scene references, 214 distinct renders (22 of them determinism's forced second renders), about
+750 s of audio per page rate.
+
 ## Citations re-read
 
 Each source citation of the spec (sections The instruments, The profile, Seeding, The checks), re-read in the openDAW
