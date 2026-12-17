@@ -6,7 +6,7 @@ send's header says "PRE-fader"; the engine honours Pre and Post, default Post, m
 behaviours the manuals do not describe, kept as questions for the maintainer (a soloed sender silences its FX return;
 a Pre send from a unit silenced by solo is still heard through a kept bus; a solo on the master silences nothing).
 Filed as [openDAW#624](https://github.com/andremichelle/openDAW/issues/624) (fader range, [draft](drafts/posted-openDAW-624-fader-range.md)) and
-[openDAW#625](https://github.com/andremichelle/openDAW/issues/625) (solo questions, [draft](drafts/posted-openDAW-625-solo-questions.md)); the stale comment is not drafted (finding 2). A standing check after SDK upgrades (deterministic, offline, no hardware, about five
+[openDAW#625](https://github.com/andremichelle/openDAW/issues/625) (solo questions, [draft](drafts/posted-openDAW-625-solo-questions.md)), both answered and closed 2026-12-17 (see Answers: the manual is corrected, solo changes in the next release); the stale comment is not drafted (finding 2). A standing check after SDK upgrades (deterministic, offline, no hardware, about five
 seconds per rate).
 **SDK:** `@opendaw/studio-sdk@0.1.7` (openDAW checkout at `a829cd07f`, the release commit).
 **Page:** [`mixer-routing-audit-debug-demo.html`](../../mixer-routing-audit-debug-demo.html)
@@ -325,6 +325,23 @@ intent rather than a defect:
 
 Posted as [openDAW#625](https://github.com/andremichelle/openDAW/issues/625), the three as questions in one issue:
 [`drafts/posted-openDAW-625-solo-questions.md`](drafts/posted-openDAW-625-solo-questions.md).
+
+## Answers (2026-12-17)
+
+Both issues were answered and closed as completed on 2026-12-17.
+
+- **openDAW#624 (fader range):** the field is right; the mixer manual now gives the fader as −96..+6 dB (live on the
+  studio site). The row's figure is the manual text quoted in `strip.ts`, not read at run time, so `strip-fader-range`
+  keeps reading `differs` until the claim is updated. Do that at the next SDK upgrade, once the checkout (pinned to the
+  installed release) carries the corrected `mixer.md`; the expected count becomes `61,0,0`.
+- **openDAW#625 (solo questions):** the behaviour changes, to "as in other DAWs": (1) a soloed track keeps the FX buses
+  it sends to audible; (2) a track silenced by solo is silent in full, its Pre sends and audio sinks included, so it
+  no longer reaches the mix through a kept bus; (3) the master has no solo of its own, its solo field no longer counts.
+  The mixer manual describes it. On DEV now, in the next release. On the release that ships it, expect
+  `solo-sender-silences-fx-return`, `solo-pre-send-from-silenced-unit-heard` and possibly
+  `solo-on-master-silences-nothing` to read `differs`: that is the change landing, not a defect. Re-read `update_solo`
+  and the new manual text, then rewrite those rows (as manual rows where the manual now states the rule) and their
+  Node tests; check the other solo rows and the Pre-send rows against the new rule too.
 
 ## What the plug-in delay compensation page guards, and what this audit adds
 
