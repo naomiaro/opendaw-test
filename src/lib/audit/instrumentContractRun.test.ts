@@ -117,6 +117,15 @@ describe("runContractRows", () => {
     expect(started).toEqual(["idle-nano"]);
     expect(lengths).toEqual([1, 2]);
   });
+
+  it("calls onDone after every row, a gated and an errored one included", async () => {
+    const done: string[] = [];
+    await runContractRows(
+      [row("idle-nano", "nano", { gate: true, status: "differs" }), row("b", "nano"), row("c", "neon", { throws: "x" })],
+      renderAsync, 48000, { onDone: (r) => done.push(r.id) },
+    );
+    expect(done).toEqual(["idle-nano", "b", "c"]);
+  });
 });
 
 describe("summary", () => {

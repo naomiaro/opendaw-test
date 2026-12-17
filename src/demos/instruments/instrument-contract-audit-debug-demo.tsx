@@ -391,7 +391,7 @@ const AuditApp: React.FC = () => {
   const runAudit = useCallback(async (b: Boot): Promise<void> => {
     const runToken = Date.now();
     const runStarted = performance.now();
-    const cache = new SceneCache();
+    const cache = new SceneCache(ROWS);
     setAuditState("running");
     const out = await runContractRows(
       ROWS,
@@ -400,10 +400,11 @@ const AuditApp: React.FC = () => {
       {
         onStart: (row, index) => {
           const seconds = ((performance.now() - runStarted) / 1000).toFixed(0);
-          setStatus(`Rendering ${index + 1} / ${ROWS.length}: ${row.id} (${cache.size} scenes rendered, ${seconds} s)`);
+          setStatus(`Rendering ${index + 1} / ${ROWS.length}: ${row.id} (${cache.size} scenes stored, ${seconds} s)`);
         },
         onRecord: (done) => setRecords(new Map(done.map((r) => [r.id, r]))),
         onError: (row, message) => console.error(`${LOG_TAG} ${row.id}: ${message}`),
+        onDone: (row) => cache.done(row),
       },
     );
     const elapsed = Math.round(performance.now() - runStarted);
@@ -417,7 +418,7 @@ const AuditApp: React.FC = () => {
     const fileName = summaryFileName(runToken);
     try {
       await uploadSummary(fileName, summary);
-      setStatus(`Done — ${fileName} (${cache.size} scenes rendered)`);
+      setStatus(`Done — ${fileName}`);
       setAuditState(auditStateAfterRun(true));
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);

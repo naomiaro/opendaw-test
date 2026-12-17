@@ -385,6 +385,33 @@ describe("SceneCache", () => {
     expect(count.n).toBe(3);
   });
 
+  it("drops an instrument's scenes once its last row is done, controls left out of the count", async () => {
+    const mk = (id: string, instrument: "neon" | "nano", check: Check, scenes: Scene[]): ContractRow => ({
+      id, instrument, check, claim: id, authority: { kind: "source", where: "x" }, expected: "as-source", scenes,
+      judge: () => ({ status: "as-source", figure: "", values: {} }),
+    });
+    const nano: Scene = { ...scene, instrument: "nano" };
+    const rows = [mk("a", "neon", "onset", [scene]), mk("b", "neon", "release", [scene]), mk("c", "nano", "onset", [nano]),
+      mk("control-x", "neon", "control", [scene])];
+    const cache = new SceneCache(rows);
+    const count = { n: 0 };
+    await cache.get(scene, render(count));
+    await cache.get(nano, render(count));
+    cache.done(rows[0]);
+    expect(cache.size).toBe(2);
+    await cache.get(scene, render(count));
+    expect(count.n).toBe(2);
+    cache.done(rows[1]);
+    expect(cache.size).toBe(1);
+    // a control after its instrument's rows renders again, and its scenes go after it
+    await cache.get(scene, render(count));
+    expect(count.n).toBe(3);
+    cache.done(rows[3]);
+    expect(cache.size).toBe(1);
+    cache.done(rows[2]);
+    expect(cache.size).toBe(0);
+  });
+
   it("renders different scenes apart", async () => {
     const cache = new SceneCache();
     const count = { n: 0 };

@@ -85,6 +85,8 @@ export interface RunHooks {
   onRecord?: (records: readonly IcRowRecord[]) => void;
   /** A row's thrown error, for the console */
   onError?: (row: ContractRow, message: string) => void;
+  /** After every row (run, errored or gated), before onRecord: the scene cache's `done` */
+  onDone?: (row: ContractRow) => void;
 }
 
 /**
@@ -129,6 +131,7 @@ export async function runContractRows(
       if (row.gate === true && !record.ok) stopped.set(row.instrument, record);
     }
     out.push(record);
+    hooks.onDone?.(row);
     hooks.onRecord?.(out);
   }
   return out;

@@ -683,21 +683,49 @@ export function resolveContractRows(instrument: string | null, check: string | n
   return rows;
 }
 
-/** Renders each scene once per run, keyed by `sceneKey`; a `fresh` scene always renders and is never stored. A
- *  failed render stays stored: the same scene fails the same way, so every row reading it reads the same error. */
+/**
+ * Renders each scene once per run, keyed by `sceneKey`; a `fresh` scene always renders and is never stored. A failed
+ * render stays stored: the same scene fails the same way, so every row reading it reads the same error. Given the
+ * run's rows, it keeps the run's memory bounded: `done(row)` after each row, and once an instrument's last row (its
+ * controls left out) is done, its stored scenes are dropped (about 290 MB per page rate otherwise). A control that
+ * reads a dropped scene renders it again, and its scenes are dropped after it.
+ */
 export class SceneCache {
-  readonly #renders = new Map<string, Promise<StereoRender>>();
+  readonly #renders = new Map<string, { instrument: InstrumentId; render: Promise<StereoRender> }>();
+  readonly #remaining = new Map<InstrumentId, number>();
+
+  constructor(rows: readonly ContractRow[] = []) {
+    for (const row of rows) {
+      if (row.check === "control") continue;
+      this.#remaining.set(row.instrument, (this.#remaining.get(row.instrument) ?? 0) + 1);
+    }
+  }
 
   get(scene: Scene, render: () => Promise<StereoRender>): Promise<StereoRender> {
     if (scene.fresh === true) return render();
     const key = sceneKey(scene);
     const stored = this.#renders.get(key);
-    if (stored !== undefined) return stored;
+    if (stored !== undefined) return stored.render;
     const rendered = render();
-    this.#renders.set(key, rendered);
+    this.#renders.set(key, { instrument: scene.instrument, render: rendered });
     return rendered;
   }
 
+  /** A row is done (run, errored or gated): drop its instrument's scenes once none of its rows is left */
+  done(row: ContractRow): void {
+    const left = (this.#remaining.get(row.instrument) ?? 0) - (row.check === "control" ? 0 : 1);
+    this.#remaining.set(row.instrument, Math.max(0, left));
+    if (left > 0) return;
+    for (const scene of row.scenes) this.#evict(scene.instrument);
+    this.#evict(row.instrument);
+  }
+
+  #evict(instrument: InstrumentId): void {
+    if ((this.#remaining.get(instrument) ?? 0) > 0) return;
+    for (const [key, entry] of this.#renders) if (entry.instrument === instrument) this.#renders.delete(key);
+  }
+
+  /** Scenes stored now */
   get size(): number {
     return this.#renders.size;
   }

@@ -130,6 +130,40 @@ What the figures show, nothing judged:
 The rows name 397 scene references, 214 distinct renders (22 of them determinism's forced second renders), about
 750 s of audio per page rate.
 
+## Running part of the audit
+
+`?instrument=` and `?check=` select rows (`resolveContractRows`). A `?check=` run that leaves out `idle` runs
+**ungated**: no gate row is selected, so an instrument whose idle output is not silent (Cubed, its empty pattern
+selected) still has its rows rendered and judged. That is the way to read Cubed's figures; a full run stops its
+rows at the gate as `idle not silent`.
+
+The run drops an instrument's stored renders once its last row is done (`SceneCache.done`, controls not counted),
+so a full run holds one instrument's scenes at a time instead of about 290 MB; a control re-renders what it reads.
+
+## Design review fixes (before the first run)
+
+Readers, judges and profiles changed on a design-level review, each with a test that failed before it; no figure
+here was fitted to a run. Figures from additive models of the crates (sums of the partials the source names, not
+renders) are marked so.
+
+- Partials reader: a match lies within 5 cents of the shift, not 50. At 50 cents a dense comb in a fixed band
+  accepted nearly any shift (model: six squares through the cymbal's bands read an octave as 5.20 semitones).
+- Hat: the pitch reads set Color 2000 Hz; at the default 6300 Hz the model misread the octave even at 5 cents.
+- Rim: Drive stays at its default 12 dB (a memoryless saturation, so its products scale with the key; with it at 0
+  the voice is two sines, too few peaks); the second tone's Ring 0.17 s (model: 4 peaks matched at the default
+  0.035 s, 12 at 0.17 s); click 0.
+- Perc: read by f0 at 120 Hz (box default Tune; Ratio 1 is harmonic and the Index is gone after Bite 0.03 s).
+- Snare: Decay 1 s and Skin 1 on the pitch reads, window 35..300 ms (model: all six partials matched; the default
+  Decay and Skin matched 1 to 3 in 40..200 ms).
+- Guitar: its pitch and tune rows allow 4.23 cents (the reader's 2, DETUNE +1.21, partial 4's stretch at key 72
+  +1.02; partial 4 is an assumption, not read off the crate).
+- `varies` rows need the difference within 40 dB of the note's peak (one differing bit read `varies` before); the
+  two notes lie an even number of beats apart (the same quantum phase at 48 kHz; none aligns at 44.1 kHz).
+- The rim's `repeats` row is judged on peak |a − b| under −140 dBFS, bit-identity reported beside it: the Drive's DC
+  blocker and the Cut high-pass are the device's and carry state from one hit to the next.
+- Hash judges report peak |a − b| and the count of differing frames; partials verdicts and refusals carry both peak
+  lists; f0 refusals the window's level; release rows the silence frame in seconds from the note-on and note-off.
+
 ## Citations re-read
 
 Each source citation of the spec (sections The instruments, The profile, Seeding, The checks), re-read in the openDAW
@@ -176,5 +210,5 @@ checkout pinned to 0.1.8 (`crates/…` and `packages/app/manual/public/devices/i
 | `opendrum/opendrum/src/common.rs:101-106` | Drive DC blocker | confirmed (loop opens at 100) |
 | `opendrum-device/src/lib.rs:168-172` | device rests one second after `is_silent` | confirmed (path as above) |
 | `mixerRoutingJudges.ts:7,14` (repo) | `MrStatus`, `SILENCE_DB = −120` | confirmed |
-| `crates/engine/src/composite.rs:121-136` | the layer's dB and pan strip | corrected: 121-127 are the automation mappings (`GAIN` = `DefaultDecibel`, `PAN` bipolar); the strip is `SlotStrip` (136-151), a `ChannelStripProcessor` between the child and the sum. Whether 0 dB / centre is exactly ×1 is not settled by these lines: read `ChannelStripProcessor` before the identity row |
+| `crates/engine/src/composite.rs:121-136` | the layer's dB and pan strip | corrected: 121-127 are the automation mappings (`GAIN` = `DefaultDecibel`, `PAN` bipolar); the strip is `SlotStrip` (136-151), a `ChannelStripProcessor` between the child and the sum. Settled: `crates/engine-env/src/channel_strip.rs:118-124` gives gains `(1 − max(pan, 0)) · g` and `(1 + min(pan, 0)) · g` with `g = db_to_gain(0) = powf(10, 0) = 1` (`crates/math/src/lib.rs:130-132`); the targets jump on the first chunk (`processing` false until then, :90, :120-123, :172), so the settled path multiplies by 1 · 1 (:163-170). The identity row expects byte-identical renders |
 | openDAW 81e26f3c9 | note chance from a hash of `TimelineBox.seed` | confirmed (commit message) |
