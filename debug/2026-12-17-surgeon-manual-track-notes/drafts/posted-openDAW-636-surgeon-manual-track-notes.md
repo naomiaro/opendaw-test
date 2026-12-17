@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/636
 **Target:** andremichelle/openDAW (issue)
 **Title:** Surgeon manual: the overview says it takes no notes from its track; §1 says it plays them while Off
 

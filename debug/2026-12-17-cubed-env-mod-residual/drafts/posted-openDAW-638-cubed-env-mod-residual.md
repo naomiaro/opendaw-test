@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/638
 **Target:** andremichelle/openDAW (issue)
 **Title:** Cubed: at Env Mod 0 the cutoff still follows the envelope; the manual says the filter stays put
 

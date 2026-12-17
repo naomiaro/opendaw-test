@@ -1,6 +1,6 @@
 # openDrum Clap: the room's band does not follow the key as Tone does
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), not filed. Draft: [`drafts/TO-REVIEW-openDAW-clap-room-ignores-key.md`](./drafts/TO-REVIEW-openDAW-clap-room-ignores-key.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), filed as [openDAW#639](https://github.com/andremichelle/openDAW/issues/639) (2026-12-17). Posted text: [`drafts/posted-openDAW-639-clap-room-ignores-key.md`](./drafts/posted-openDAW-639-clap-room-ignores-key.md).
 **Found by:** reading `clap.rs` for the instrument contract audit's clap rows
 ([note](../2026-12-17-instrument-contract/note.md); the audit reads the hands' band, not the room).
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
