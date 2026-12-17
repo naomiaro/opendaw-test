@@ -171,7 +171,7 @@ timeline/TrackBoxAdapter.d.ts, BoxAdaptersContext.d.ts, DeviceAdapter.d.ts; @ope
 - `AudioUnitBoxAdapter`, beyond its strip parameters and effect chains: `.input`, `.output` (its routing target),
   `.auxSends` (an `IndexedBoxAdapterCollection<AuxSendBoxAdapter>`; each send's `routingField` holds
   `AudioSendRouting.Pre` (the send taps the unit before its strip) or `.Post` (the strip's output, the schema
-  default) — upstream crate: crates/engine/src/audio_unit/routing.rs at the 0.1.7 tag), `.isBus` /
+  default) — upstream crate: crates/engine/src/audio_unit/routing.rs at the 0.1.8 tag), `.isBus` /
   `.isInstrument` / `.isOutput`, `.label`, `.move(delta)` (mixer order), `.moveTrack(track, delta)`,
   `.deleteTrack(track)`, `.labeledAudioOutputs()`.
 - `asCompositeCell()` → `Option<CompositeCell>` is on every `DeviceHost`: `None` for an audio unit; an

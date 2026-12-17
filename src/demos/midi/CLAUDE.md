@@ -93,9 +93,12 @@ picks another). Register: `debug/2026-10-20-midi-input-alignment/note.md`.
   precedes the last frame read is clamped to that read (up to a frame early, releases too).
   The first frame after a main-thread block reads a position as old as the block, so a key
   released inside the block or within the frame after it is written far too short, down to
-  the minimum length. A key pressed and released inside the count-in is dropped; one still
-  held at the downbeat is written at position 0 with its post-downbeat part, where the audio
-  recorder keeps the whole pickup in the file behind the region's waveform offset.
+  the minimum length. A key pressed and released before the downbeat is heard is dropped; one still
+  held then is written at position 0 with its post-downbeat part, where the audio
+  recorder keeps the whole pickup in the file behind the region's waveform offset. That
+  includes a key pressed after the engine reported the start (it does so as it renders the
+  downbeat, an output latency early) and before the downbeat is heard; no scenario here
+  presses one in that window (`countin-start`'s held note goes down at 0.75 of the count-in bar).
 - **`&effect=`** inserts a Pitch (zero shift) or an Arpeggio (factory values) on the recorded
   unit after the capture is pinned, the insert in one transaction and the settings in the
   next. The recorder reads the capture's raw note signals before the chain, so every figure
