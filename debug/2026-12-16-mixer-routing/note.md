@@ -145,6 +145,14 @@ figure, except that `solo-on-master-silences-nothing` at 48 kHz now prints its 0
 bits of a sum whose order follows the per-boot uuids). `?family=control`: 11 / 0 / 0 (token 1797468315072; the summary
 records the selection, `"selection": {"row": "all", "family": "control"}`).
 
+After the PR review's fixes (a missing onset now throws, an errored row, where it read `differs`; strip values read
+back after the scene's transaction; the page's `done:no-summary` / `done:upload-failed` states), re-run the same day on
+the same server and footing: `mixer-routing-summary-1797468908145.json` (48 kHz, 5.71 s) and
+`mixer-routing-summary-1797468924919.json` (44.1 kHz, 5.68 s), **60 / 1 / 0** at both rates, `data-audit-state="done"`,
+console 0 errors, 0 warnings. Against the runs above every row reads the same status and figure, except that
+`solo-on-master-silences-nothing` at 44.1 kHz prints some of its 0.00 dB gains as 0.00 where they read −0.00 (the same
+last-bits sign as above). No row's onset was missing, so no control stood on the old `differs`.
+
 The two audits whose pages or helpers this branch refactored (source registration, the copy's Maximizer removal and
 the summary upload moved into shared helpers), re-run on the same server the same day, each as root `CLAUDE.md`
 expects:
