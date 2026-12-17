@@ -227,6 +227,14 @@ Third runs, with the Surgeon fix (`e1e5d63`): a real click in the user's Chrome,
 48 kHz and `1797547107927` at 44.1 kHz, 259 OK, 0 not OK, 0 errored at both rates, every control OK. `pitch-surgeon`
 as-source: 11.9996 st (−0.04 cents, 12 partials matched) at 48 kHz, 11.9990 st (−0.10 cents) at 44.1 kHz.
 
+Onset, read again after the third runs: `judgeOnset` passed on the first non-zero frame alone, so a stray 1e-30 sample
+at the note frame would have stood for a note sounding 5000 frames later. In both third runs every onset row's first
+frame above 1e-6 lies within its limit but Vaporisateur's and Composite's (+4 against a limit of 1, both rates, both
+grids: the oscillator and the envelope rise from 0 together). The judge now also asks the 1e-6 crossing within the
+larger of the row's limit and 1 ms (`ONSET_RISE_SECONDS`: under one 128-frame quantum at both rates, so a note a
+quantum late still reads differs); every row of both runs holds under it (the largest crossing against its limit:
+Guitar +172 / +184, Tubular +57 / +63). Cubed's floor variant is unchanged.
+
 The Surgeon citations had dropped the `stock-devices/` segment; a profiles test now resolves every `…/….rs:N`
 citation in the profiles, rows, judges, readers, scene and types files against the checkout (the file exists, its
 highest cited line is inside it, and a citation with a directory starts at `crates/`). It caught 49 paths written

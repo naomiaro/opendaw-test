@@ -83,8 +83,16 @@ export const DIFFERS_WITHIN_DB = 40;
  */
 export const REPEAT_FLOOR_DB = -140;
 
-/** The first frame above this amplitude is reported beside the first non-zero frame */
+/** The first frame above this amplitude (−120 dBFS, the audit's audibility floor) is read beside the first non-zero
+ *  frame: a stray sample at the note frame must not stand for a note that sounds later */
 const ONSET_REPORT_AMPLITUDE = 1e-6;
+/**
+ * How long after the note frame the note may take to reach ONSET_REPORT_AMPLITUDE when the row's own limit is shorter.
+ * A note's first samples rise from 0 (an oscillator and an envelope both starting at 0 rise as a power of the frame
+ * count), so the crossing can trail the first non-zero frame by a few frames. 1 ms is under one 128-frame render
+ * quantum at both rates (2.67 ms at 48 kHz, 2.90 ms at 44.1 kHz), so a note a quantum late still reads differs.
+ */
+export const ONSET_RISE_SECONDS = 0.001;
 /** judgeRelease's before-note-off window */
 const SOUNDING_WINDOW_SECONDS = 0.01;
 const SHA_PREFIX = 16;
@@ -186,23 +194,38 @@ export function judgeOnsetOverFloor(
   };
 }
 
-/** Exactly 0 before `noteFrame`; the first non-zero frame in [noteFrame, noteFrame + limitFrames] */
+/**
+ * Exactly 0 before `noteFrame`; the first non-zero frame in [noteFrame, noteFrame + limitFrames]; and the first frame
+ * above ONSET_REPORT_AMPLITUDE in [noteFrame, noteFrame + riseLimit], riseLimit the larger of `limitFrames` and
+ * ONSET_RISE_SECONDS. The second test keeps a tiny stray sample at the note frame from standing for the note.
+ *
+ * Why not the 1e-6 crossing within `limitFrames` alone: the rows' limits are the first non-zero frame's (each cites
+ * its source), and a soft attack crosses 1e-6 later — Vaporisateur and Composite at +4 against a limit of 1, at both
+ * rates (the note's First runs). Why not a threshold relative to the peak: Vaporisateur's first non-zero frame lies
+ * under 1e-6 with its peak at −7.5 dBFS, more than 112 dB down, so a relative threshold that passes it sits close to
+ * float32's 144 dB resolution of the peak and reads next to nothing.
+ */
 export function judgeOnset(holds: MrStatus, r: StereoRender, noteFrame: number, limitFrames: number): IcVerdict {
   const peakDb = requireStereoLevel(r, [noteFrame, r.left.length], "the note");
   const first = firstNonZeroFrame(r);
   const above = firstAboveFrame(r, ONSET_REPORT_AMPLITUDE);
-  const ok = first !== null && first >= noteFrame && first <= noteFrame + limitFrames;
+  const riseLimitFrames = Math.max(limitFrames, Math.round(ONSET_RISE_SECONDS * r.rate));
+  const ok =
+    first !== null && first >= noteFrame && first <= noteFrame + limitFrames &&
+    above !== null && above <= noteFrame + riseLimitFrames;
   const lag = first === null ? null : first - noteFrame;
   return {
     status: pick(holds, ok),
     figure:
       `first non-zero frame ${first} (${lag === null ? "none" : `${lag >= 0 ? "+" : ""}${lag}`} against note frame ` +
-      `${noteFrame}, limit +${limitFrames}), first above 1e-6 ${above}`,
+      `${noteFrame}, limit +${limitFrames}), first above 1e-6 ${above} ` +
+      `(${above === null ? "none" : `+${above - noteFrame}`}, limit +${riseLimitFrames})`,
     values: {
       firstNonZeroFrame: first,
       firstAbove1e6Frame: above,
       noteFrame,
       limitFrames,
+      riseLimitFrames,
       lagFrames: lag,
       peakDb: num(peakDb),
     },

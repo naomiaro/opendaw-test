@@ -178,6 +178,26 @@ describe("judgeOnset", () => {
     expect(verdict.status).toBe(HOLDS);
     expect(verdict.values.firstNonZeroFrame).toBe(at);
   });
+  it("differs on a 1e-30 sample at the note frame with the note itself 5000 frames late", () => {
+    const r = noteAt(at + 5000, frames);
+    r.left[at] = 1e-30;
+    const verdict = judgeOnset(HOLDS, r, at, limit);
+    expect(verdict.values.firstNonZeroFrame).toBe(at);
+    expect(verdict.status).toBe("differs");
+  });
+  it("holds a soft attack that reaches 1e-6 a few frames after its first non-zero frame (limit 1)", () => {
+    // Vaporisateur's shape in the real runs: non-zero at +1, over 1e-6 at +4
+    const r = stereo(new Float32Array(frames));
+    for (let n = 1; n < RATE; n++) r.left[at + n] = r.right[at + n] = Math.min(0.5, 2e-8 * n ** 3);
+    const verdict = judgeOnset(HOLDS, r, at, 1);
+    expect(verdict.values.firstAbove1e6Frame).toBe(at + 4);
+    expect(verdict.status).toBe(HOLDS);
+  });
+  it("differs when 1e-6 is first reached past the rise limit, a quantum late", () => {
+    const r = noteAt(at + 200, frames);
+    r.left[at + 1] = 1e-9;
+    expect(judgeOnset(HOLDS, r, at, 1).status).toBe("differs");
+  });
   it("differs on an early sample on the right channel only", () => {
     const r = noteAt(at, frames);
     r.right[at - 1] = 1e-9;
