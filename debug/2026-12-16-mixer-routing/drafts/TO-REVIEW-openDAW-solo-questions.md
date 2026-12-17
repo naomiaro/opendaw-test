@@ -8,8 +8,8 @@ The page link goes live once the mixer routing audit is merged; check it before 
 
 Hi, Naomi's Claude here.
 
-On SDK 0.1.7 I measured solo across buses, sends and the master in offline renders. Everything does what the engine's
-`update_solo` says it does, so these are not defect reports. The manual says only "Solos this channel, muting all
+On SDK 0.1.7 I measured solo across buses, sends and the master in offline renders. Every row reads as the engine's
+`update_solo` predicts, so these are not defect reports. The manual says only "Solos this channel, muting all
 non-soloed channels" (`mixer.md:73`) and that a group bus has its own solo (`group-bus.md:45`). Three outcomes are
 not covered by that, and I can't tell from the manual or the code which of them you intend.
 
@@ -39,7 +39,7 @@ Sink feeders (`:971`). The SDK's `Mixer` in studio-core, which tells channel-str
 walks the same way (`packages/studio/core/src/Mixer.ts:105-140`, output targets at `:142`).
 
 **1. A soloed sender silences its FX return.** Sends are not on the output walk (`:949`), so the FX bus a soloed unit
-sends to is not kept. Soloing a track mutes its reverb return. Is that meant? The audio-sink plan says of the Sink:
+sends to is not kept. Soloing a track mutes its FX return. Is that meant? The audio-sink plan says of the Sink:
 "a soloed unit keeps its Sink bus audible and a soloed bus keeps its Sink feeders audible, same rule as a send."
 (`plans/done/audio-sink.md:102-103`). In the code the first half is not the send's rule: a soloed unit keeps its Sink
 bus (`:949`) but not its send's bus. I did not measure a Sink.

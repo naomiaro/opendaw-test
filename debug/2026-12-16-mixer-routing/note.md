@@ -241,12 +241,11 @@ from the crates before the first run, as the Method says. The lines that explain
 
 - Manual, `mixer.md:59-61` (§1.7 Fader): "Adjusts the channel volume in dB. The scale ranges from -54dB to +6dB."
 - Schema, `packages/studio/forge-boxes/src/schema/std/AudioUnitBox.ts:15-16`: `volume`, `constraints: {min: -96.0,
-  mid: -9.0, max: 6.0, scaling: "decibel"}`. The SDK's fader component marks −96 dB (`packages/studio/plugin-ui/src/
-  VolumeSlider.tsx:68`).
+  mid: -9.0, max: 6.0, scaling: "decibel"}`.
 - Measured: `strip-fader-range` reads `differs` at both rates (schema −96..+6 read at run time).
 
-Read: the manual's bottom is not the field's. Which one is meant is the maintainer's choice; −96 is what the SDK and
-its fader use.
+Read: the manual's bottom is not the field's. Which one is meant is the maintainer's choice; −96 is the bottom of the
+installed `volume` field.
 
 Draft (not posted): [`drafts/TO-REVIEW-openDAW-fader-range.md`](drafts/TO-REVIEW-openDAW-fader-range.md).
 
