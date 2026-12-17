@@ -5,7 +5,8 @@
  * - The device adds `12 x log2(A4 / 440)` to every note's transpose (`opendrum-device/src/lib.rs:190-191`), so every
  *   pitched voice follows the project tuning; the shaker ignores its transpose (`opendrum/src/shaker.rs:90-92`).
  * - Every box's `play` defaults to 0, Mono: a hit is not cut at its note-off, so every drum is a hit
- *   (`sustains: false`) and its release limit counts from the note-on. `velocity` (the knob) defaults to 1.
+ *   (`sustains: false`) and its release limit counts from the note-on. `velocity` (the knob) defaults to 1 (each
+ *   device's `crates/stock-devices/device-opendrum-<voice>/schema.json`, field `velocity`, value 1).
  * - Hits decay by `HitEnvelope` (`crates/dsp/src/hit_envelope.rs:1-3,36-42,104`): −60 dB at the envelope's time,
  *   stopping under a floor. With the voices' ENVELOPE_FLOOR 1e-5 (−100 dB) an exponential (curve 0) or flatter
  *   (curve > 0) decay is idle within 100 / 60 = 5/3 of its time; with the default floor (−66 dB) within 1.1 of it.
@@ -383,6 +384,14 @@ const RIM_PITCH_OVERRIDES: readonly Override[] = [
       "\"Drive: drives the tones together, up to 36 dB\" (opendrum-rim.md:51): 0 leaves the tones and their " +
       "harmonics without intermodulation products",
   },
+  {
+    path: "click",
+    value: 0,
+    reason:
+      "\"Click: the level of the click at the start, at the pitch of the third tone\" (opendrum-rim.md:58): its band " +
+      "sits at Tune x High Ratio without the key or the project tuning (opendrum/src/rim.rs:161) and it is half noise " +
+      "(rim.rs:120-121), so it would move no peak with the key in the first 30 ms",
+  },
 ];
 
 export const drumRim: InstrumentProfile = {
@@ -392,8 +401,9 @@ export const drumRim: InstrumentProfile = {
   overrides: { pitch: RIM_PITCH_OVERRIDES, tune: RIM_PITCH_OVERRIDES, tuning: RIM_PITCH_OVERRIDES },
   pitch: {
     kind: "tracked",
-    // tones at Tune and Tune x Ratio 3.6, the click at the third tone's pitch: fixed ratios that scale with the key; Cut
-    // is a high-pass in Hz that does not move
+    // tones at Tune x key and Tune x key x Ratio 3.6 (rim.rs:110-112): fixed ratios that scale with the key; the click
+    // does not (its band is Tune x High Ratio without the key, rim.rs:161; the pitch overrides set it to 0); Cut is a
+    // high-pass in Hz that does not move
     reader: "partials",
     hzAtKey60: null,
     authority: manual("opendrum-rim.md:17", KEY_AT_TUNE),

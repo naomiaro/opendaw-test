@@ -55,7 +55,14 @@ export const nano: InstrumentProfile = {
     "box default Release 0.1 s, \"Fade-out time after note-off\" (nano.md:69), a fade to silence; 10 ms more for " +
       "the fade's last frames and the note-off's place in its render quantum: 0.11 s after the note-off",
   ),
-  exactZero: { judged: true, authority: manual("nano.md:69", "Fade-out time after note-off.") },
+  exactZero: {
+    judged: true,
+    authority: source(
+      "crates/stock-devices/device-nano/src/voice.rs:207,247-248: the release falls linearly to 0 (clamped) and the " +
+        "voice reports itself finished once the release time has elapsed; lib.rs:227 then stops it, and a stopped " +
+        "voice adds nothing"
+    ),
+  },
   variesPerNote: null,
 };
 
@@ -100,7 +107,12 @@ export const playfield: InstrumentProfile = {
   ),
   exactZero: {
     judged: true,
-    authority: manual("playfield.md:75", "**Shot** on: the sample plays to the end of its region whatever the note length"),
+    // a pad's instrument is a Nano (the padDevice.* paths are NanoDeviceBox fields): the same voice ends the sound
+    authority: source(
+      "crates/stock-devices/device-nano/src/voice.rs:142,196-202,207,247-248: a one-shot voice reports itself " +
+        "finished when the sample runs out (past its region and tail) or its release has elapsed, the release " +
+        "falling linearly to 0; lib.rs:227 then stops it, and a stopped voice adds nothing",
+    ),
   },
   variesPerNote: null,
 };

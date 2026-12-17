@@ -106,7 +106,10 @@ export const neon: InstrumentProfile = {
     "the factory's DCA envelopes sustain at step 1 and release at rate 70 (device-neon/plugin.json create: " +
       "envelopes.2.rate2 / envelopes.5.rate2 = 70), a full 99 → 0 swing at rate 70 taking 0.064 s " +
       "(device-neon/src/envelope.rs:23-31, the measured ladder); the voice ends when its DCA envelopes finish " +
-      "(voice.rs:274,336). No manual figure. 0.064 s plus 86 ms for any stage after the voices: 0.15 s",
+      "(voice.rs:274,336), after which the voice adds nothing. No manual figure. The stage runs from the current " +
+      "level, so a full swing is the longest: 0.064 s; padded to 0.15 s because the factory's other DCA envelope " +
+      "(envelopes.5, line 2) releases at the same rate and the probe's tail is not exactly 0 (an unread stage after " +
+      "the voices, so the limit is a derivation with a stated margin, not a figure read off the source)",
   ),
   exactZero: { judged: false },
   variesPerNote: null,
@@ -142,6 +145,7 @@ export const tubular: InstrumentProfile = {
     path: "transpose",
     value: 31,
     expectedSemitones: 7,
+    // the field's 24 is C3, unchanged (device-tubular/src/synth.rs:14, TRANSPOSE_CENTRE = 24): 31 is 7 up
     authority: manual("tubular.md:29", "**Transpose** (in semitones, C3 = unchanged)"),
   },
   projectTuning: {
@@ -168,10 +172,12 @@ export const tubular: InstrumentProfile = {
     "at 127-137), so a note waits for the next block: at most N - 1 = 63 frames",
   releaseLimitSeconds: 0.25,
   releaseAuthority: source(
-    "no manual figure. The operator's release stage is Rate 4 = 99, the DX7 envelope's fastest (device-tubular/src/" +
-      "env.rs); the output DC blocker always runs (fx.rs:70,101-108, pole 1 - 126 / rate, a 7.9 ms time constant), " +
-      "so after the voice the output decays by that constant: 12 time constants (95 ms) take a full-scale sample to " +
-      "−120 dBFS. 0.1 s for the release stage plus that, rounded up: 0.25 s",
+    "no manual figure. The operator's release stage is Rate 4 = 99 (schema default), the DX7 envelope's fastest: " +
+      "its decrement at qrate 63 is (4 + 3) << (2 + LG_N + 15) per 64-frame block (device-tubular/src/env.rs:107-123, " +
+      "qrate = 99 x 41 >> 6 = 63, in Q24 log units per doubling), 3.5 doublings (21 dB) per block, so the 96 dB envelope range takes under 5 blocks " +
+      "(7 ms at 44.1 kHz); the output DC blocker always runs (fx.rs:70,101-108, pole 1 − 126 / rate, a 7.9 ms time " +
+      "constant), and 12 time constants (95 ms) take a full-scale sample to −120 dBFS. 7 + 95 ms ≈ 0.1 s; doubled " +
+      "for the sample-rate multiplier (env.rs:123) and rounding: 0.25 s after the note-off",
   ),
   exactZero: { judged: false },
   variesPerNote: null,
@@ -329,7 +335,8 @@ export const guitar: InstrumentProfile = {
     "the stroke humanize delay (HUMANIZE 0.012 s, device.rs:26,473) is on the strum path only; in Keys mode the first " +
     "note is queued with delay 0 (device.rs:535). The string is a delay line one period long (string.rs:392, " +
     "period = rate / frequency), so the pluck reaches the output within one period of the note: key 60 at 261.63 Hz " +
-    "is 183.5 frames at 48 kHz (168.6 at 44.1 kHz): 184",
+    "is 183.5 frames at 48 kHz and 168.6 at 44.1 kHz. One limit serves both page rates, so it is the larger, 184; " +
+    "at 44.1 kHz it allows 15 frames (0.35 ms) more than one period",
   releaseLimitSeconds: 0.25,
   releaseAuthority: source(
     "the note-off releases its string (device.rs:702-709) to RELEASE_T60 0.08 s (string.rs:27,445-451); full scale to " +
@@ -343,11 +350,33 @@ export const guitar: InstrumentProfile = {
   },
 };
 
+const CUBED_PITCH_OVERRIDES: readonly Override[] = [
+  {
+    path: "resonance",
+    value: 0,
+    reason:
+      "\"Low values give a plain, rounded filter; high values give the whistling, vocal peak\" (cubed.md:55-56): at " +
+      "the default 1 the filter's own peak and its growth on held notes blur the oscillator's period",
+  },
+  {
+    path: "envMod",
+    value: 0,
+    reason:
+      "\"At 0% the filter stays where **Cutoff** sets it and the sound is static\" (cubed.md:61): no sweep under the " +
+      "pitch read",
+  },
+];
+
+/**
+ * Cubed's probe read a non-zero idle render (−1.652e-6 from frame 0 at 48 kHz, debug/2026-12-17-instrument-contract/
+ * note.md, Probe observations), so its `idle` gate is expected to fail and stop every other Cubed row at run time;
+ * the full profile stands for the day the gate passes.
+ */
 export const cubed: InstrumentProfile = {
   id: "cubed",
   label: "Cubed (pattern empty)",
   factory: "Cubed",
-  overrides: {},
+  overrides: { pitch: CUBED_PITCH_OVERRIDES, tune: CUBED_PITCH_OVERRIDES, tuning: CUBED_PITCH_OVERRIDES },
   pitch: {
     kind: "tracked",
     reader: "f0",
