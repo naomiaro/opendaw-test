@@ -314,6 +314,8 @@ const App: React.FC = () => {
           </Flex>
           <DebugLinkBar links={[
             { label: "Register: debug/2026-12-16-mixer-routing/note.md", href: NOTE_URL, kind: "note" },
+            { label: "openDAW#624 (fader range)", href: "https://github.com/andremichelle/openDAW/issues/624", kind: "note" },
+            { label: "openDAW#625 (solo questions)", href: "https://github.com/andremichelle/openDAW/issues/625", kind: "note" },
           ]} />
           <Text size="2" color="gray">
             Three Tapes play in-memory signals. Each row is one claim of the mixer manuals or the SDK source: its scenes

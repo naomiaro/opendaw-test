@@ -1,8 +1,7 @@
-**Not posted.** Waiting for the user's read.
+**Posted** 2026-12-16 as https://github.com/andremichelle/openDAW/issues/624.
 **Target:** andremichelle/openDAW (issue)
 **Title:** Mixer manual: the fader's range is −54..+6 dB, the volume field's is −96..+6 dB
 
-The page link goes live once the mixer routing audit is merged; check it before posting.
 
 ---
 

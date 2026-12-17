@@ -1,8 +1,7 @@
-**Not posted.** Waiting for the user's read.
+**Posted** 2026-12-16 as https://github.com/andremichelle/openDAW/issues/625.
 **Target:** andremichelle/openDAW (issue)
 **Title:** Solo across sends and the master: three behaviours the mixer manual does not describe — which are meant?
 
-The page link goes live once the mixer routing audit is merged; check it before posting.
 
 ---
 
