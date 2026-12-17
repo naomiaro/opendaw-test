@@ -13,7 +13,7 @@ bump with no edit to the repo's code. The engine wasm is byte-identical. What ma
    (`packages/studio/core/src/capture/RecordMidi.ts`): the new `flushHeldPendingNotes(time)` runs first in `handleSignal`
    and in the position update. Once `time` reaches the first lap's `from` (the heard downbeat), it writes the pending
    keys into the first take at the take's start, as `openFirstTake` does. A pending key released before that is dropped,
-   which is the count-in rule. Neither the flush nor a key-down writes into a take whose region or collection is detached.
+   as a count-in key released before the start report is. Neither the flush nor a key-down writes into a take whose region or collection is detached.
    **Measured, Node:** the four tests the commit adds to `RecordMidi.test.ts` ship in the tarball
    (`studio-core/dist/capture/RecordMidi.test.js`). All 27 pass against 0.1.8. With the 0.1.7 `RecordMidi.js` swapped in,
    three fail: written at 0 a quarter long, shown at 0 after the first position update, and no write into a removed take.
@@ -25,7 +25,7 @@ bump with no edit to the repo's code. The engine wasm is byte-identical. What ma
 2. **A large soundfont is written straight into wasm memory (`bbb761c91`).** `drainResourceRequests` (`core-wasm/boot.ts`)
    used to build a Float32 copy of every sample plus the concatenated blob on the worklet heap, then copy that blob into
    wasm memory. Now it sizes the blob (`soundfontByteLength`), allocates it in the engine and writes it in place
-   (`writeSoundfont`), normalising Int16 as it goes. The commit says the bytes are bit-identical. A blob over 4 GiB, or one
+   (`writeSoundfont`), normalising Int16 as it goes. The commit says the bytes are bit-identical. A blob of 4 GiB or more (a new guard), or one
    that cannot be allocated, takes the existing "soundfont not loaded" log. New exports in
    `core-wasm/dist/soundfont-simplify.d.ts`: `soundfontByteLength`, `writeSoundfont`, `describeSoundfont`;
    `SimpleSample.pcm` is `Float32Array | Int16Array`. **Not provoked:** no demo loads a soundfont (`soundfontService` is a
@@ -67,6 +67,6 @@ Changelog 1.2 entries (loading large soundfonts, copying an automated effect) an
     export regression; Nano play modes; stretch placement; audio effect semantics; mixer routing; FX containers; Freeze
     vs Bounce; the monitoring pages; loudness; MIDI output timing; combined MIDI + audio; hidden-page recording; the 48 kHz
     device pass; and the vendor rows (`chromium-watched-issues-debug-demo.html`, not part of an SDK upgrade).
-- **Docs:** the skill moves to the 0.1.8 stamp (plugin 0.6.0). `midi.md` states the count-in rule against the HEARD
-  downbeat and covers the window between the start report and the heard downbeat; `upgrades.md` has 0.1.8.
+- **Docs:** the skill moves to the 0.1.8 stamp (plugin 0.6.0). `midi.md` splits the count-in rule at the start report
+  and covers the window between the report and the heard downbeat; `upgrades.md` has 0.1.8.
   `src/demos/midi/CLAUDE.md` gets the same rule. The chapter docs name no identifier the range changed.

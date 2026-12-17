@@ -11,8 +11,9 @@ Root CLAUDE.md "Build & Verification" holds the READING rules per sweep (what a 
 what is a known defect); this skill holds the ORDER, the commands and the recipes. The
 previous `changelogs/sdk-<a>-to-<b>-changes.md` is the template for the new one.
 
-Budget: the hardware-free sweeps take about an hour and a half of browser time; write the
-changelog and the docs while they run (`.md` edits do not reload the page).
+Budget: the full hardware-free set takes about an hour and a half of browser time; a release
+that leaves the engine wasm alone usually needs a fraction of it (section 5, "Pick the sweeps").
+Write the changelog and the docs while they run (`.md` edits do not reload the page).
 
 Several releases behind: go straight to the newest one, one PR, one changelog named
 `sdk-<installed>-to-<new>-changes.md`. `npm view @opendaw/studio-sdk time --json` gives each
@@ -165,6 +166,44 @@ xerj corpus index webdaw --fresh      # about four minutes, run in the backgroun
 Without the skill directory, skip this section and say so in the report.
 
 ## 5. Standing sweeps
+
+### Pick the sweeps
+
+Run only the sweeps that can see what the release changed (the user's rule, 2026-12-17). Decide from
+section 2's evidence: the dist diff per sub-package, the wasm hashes and the changed source paths.
+
+- **Always:** the sample-rate audit (a smoke test of the worklet bundles and the engine) and the skill
+  templates page (the stamp moves).
+- **`engine.wasm` changed, or the range touches `crates/engine`, `crates/engine-env` or `crates/abi`:** every
+  SDK row of the table below. The engine is under all of them.
+- **Otherwise, add a sweep for each changed area:**
+
+| the range changes | add |
+|---|---|
+| `crates/signalsmith`, `audio_region_player.rs`, the stretch / warp adapters | stretch placement, export regression |
+| `crates/stock-devices/device-{arpeggio,pitch,velocity,zeitgeist}`, the MIDI device manuals | MIDI effect placement, MIDI effect semantics, the MIDI input effect arms |
+| other `crates/stock-devices/*` (audio effects), the audio device manuals | audio effect semantics, export regression; FX containers for a container device |
+| `crates/engine/src/audio_unit/*`, buses, sends, solo, delay compensation | mixer routing, delay compensation, export regression |
+| `crates/engine/src/midi_output.rs` or its wiring | MIDI output timing |
+| Nano / the sampler | Nano play modes |
+| `core/capture/RecordAudio*`, `CaptureAudio*`, the recording engine path, `RecordingWorklet` | recording alignment (all four passes), hidden-page `modal`, capture-armed, combined |
+| `core/capture/RecordMidi*`, `CaptureMidi*` | MIDI input alignment (all, loop-wrap ×5, the effect arms), combined |
+| input monitoring, capture monitor pan | monitoring mono return, monitor pan law |
+| `AudioBounce`, `AudioUnitFreeze` | Freeze vs Bounce |
+| offline render, `renderSection`, the offline worker's render loop, export | render-section latency, export regression |
+| loudness / analysis DSP | loudness meter |
+| parameter adapters, automation, `lib-box` writes | #459 param-write page, sample-rate (automation family) |
+| `lib-dom` frames, the sync stream, `AnimationFrame` | hidden-page `modal`, MIDI output timing |
+| box schemas or adapters in general | the audits whose demos build the changed boxes (grep `src/lib/audit` for them) |
+
+When an area is unclear, run the sweep. A path that no sweep takes is measured another way or written
+"not provoked" (section 3). The changelog lists every sweep that did not run and why: "nothing it covers
+changed (<the evidence>)". The registers get a section only for the sweeps that ran. The 0.1.8 upgrade
+is the worked example: engine wasm byte-identical, `RecordMidi` and the soundfont loader changed, so the
+run was sample-rate, recording alignment at 48 kHz (the worklet bundle had changed), MIDI input
+alignment and the skill templates.
+
+### Running them
 
 Dev server: `npm run dev -- --port 5173 --host 127.0.0.1 --strictPort` (reuse a running one).
 Playwright MCP, a REAL click on each Run button, the tab visible throughout, one page at a
