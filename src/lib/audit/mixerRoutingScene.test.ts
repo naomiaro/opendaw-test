@@ -91,6 +91,15 @@ describe("applyScene", () => {
     expect(unit("A").solo.getValue()).toBe(true);
   });
 
+  it("reads a fractional volume back through its 32-bit field, and throws on a strip value that does not read back", () => {
+    const { target, rig, unit } = sceneFixture();
+    applyScene(target, rig, { regions: { A: "tone" }, strips: { A: { volumeDb: -6.1 } } }, SOURCES, 1);
+    expect(unit("A").volume.getValue()).toBe(Math.fround(-6.1));
+    const second = sceneFixture();
+    expect(() => applyScene(second.target, second.rig, { regions: { A: "tone" }, strips: { A: { volumeDb: NaN } } }, SOURCES, 1))
+      .toThrow(/the strip of A: volume reads/);
+  });
+
   it("routes a nested bus's unit into the outer bus", () => {
     const { target, rig, unit, boxGraph } = sceneFixture();
     const { buses } = applyScene(target, rig, {

@@ -12,7 +12,7 @@
  * sends, and `buildScene` inserts the devices.
  *
  * A copy has new box instances under the same uuids, so the rig holds uuids and every box is resolved on the graph at
- * hand. Every key a spec names must resolve, and every pointer written is read back after its transaction: a scene
+ * hand. Every key a spec names must resolve, and every pointer and strip value written is read back after its transaction: a scene
  * that did not apply throws (an errored row), never renders as silence that a judge could read as a pass.
  *
  * `applyScene` is box-level and tested in Node on a skeleton; `buildScene`'s device inserts and `buildLiveRig` need a
@@ -115,7 +115,7 @@ function assertPointsAt(pointer: PointerField, target: { address: { toString(): 
 /**
  * Builds the spec's buses (each in its own transaction: a unit's mixer index is read from pointers that resolve when
  * the transaction ends), then writes regions, routes, strips and sends in one transaction, then reads every pointer
- * back. The timeline's tempo is the copy's own; nothing here writes it.
+ * and strip value back. The timeline's tempo is the copy's own; nothing here writes it.
  */
 export function applyScene(
   target: SceneTarget, rig: Pick<LiveRig, "units" | "tracks">, spec: SceneSpec,
@@ -193,7 +193,7 @@ export function applyScene(
     if (to !== undefined) routes.push([from, unitOf(from), busOf(to)]);
   }
   const strips = (Object.entries(spec.strips ?? {}) as [string, StripSettings | undefined][])
-    .flatMap(([key, settings]) => (settings === undefined ? [] : [[unitOf(key), settings] as const]));
+    .flatMap(([key, settings]) => (settings === undefined ? [] : [[unitOf(key), settings, key] as const]));
   const sends = (spec.sends ?? []).map((send) => ({ send, unit: unitOf(send.from), bus: busOf(send.to) }));
   const tracks = regionSamples.map(([unitKey, signal, sample]) =>
     ({ track: findAs(boxGraph, rig.tracks[unitKey], TrackBox, `unit ${unitKey}'s track`), signal, sample }));
@@ -224,6 +224,18 @@ export function applyScene(
   }).unwrap("the scene's transaction returned nothing");
 
   for (const [from, unit, bus] of routes) assertPointsAt(unit.output, bus.input, `${from}'s output`);
+  for (const [unit, { volumeDb, panning, mute, solo }, key] of strips) {
+    const what = `the strip of ${key}`;
+    // the volume field holds a 32-bit float, so the written dB reads back rounded
+    if (volumeDb !== undefined && unit.volume.getValue() !== Math.fround(volumeDb)) {
+      throw new Error(`${what}: volume reads ${unit.volume.getValue()} dB, written ${volumeDb}`);
+    }
+    if (panning !== undefined && unit.panning.getValue() !== Math.fround(panning)) {
+      throw new Error(`${what}: panning reads ${unit.panning.getValue()}, written ${panning}`);
+    }
+    if (mute !== undefined && unit.mute.getValue() !== mute) throw new Error(`${what}: mute reads ${unit.mute.getValue()}, written ${mute}`);
+    if (solo !== undefined && unit.solo.getValue() !== solo) throw new Error(`${what}: solo reads ${unit.solo.getValue()}, written ${solo}`);
+  }
   created.forEach((box, i) => {
     const { send, unit, bus } = sends[i];
     const what = `the send from ${send.from} to ${send.to}`;
@@ -309,7 +321,7 @@ export async function buildLiveRig(project: Project, scripts: ReadonlyMap<string
   if (scripts.size > 0) {
     const holder = createTape().audioUnitBox;
     const holderUuid = holder.address.uuid;
-    let pending: unknown = undefined;
+    let compileFailed = false;
     try {
       for (const [key, script] of scripts) {
         const field = audioEffectsFieldOf(project, holder);
@@ -322,7 +334,7 @@ export async function buildLiveRig(project: Project, scripts: ReadonlyMap<string
         latencyCode.set(key, code);
       }
     } catch (cause) {
-      pending = cause;
+      compileFailed = true;
       throw cause;
     } finally {
       // a failed compile's error stays the one thrown: a failed delete, or a holder left behind, is then logged, not
@@ -335,7 +347,7 @@ export async function buildLiveRig(project: Project, scripts: ReadonlyMap<string
         leftBehind = cause;
       }
       if (leftBehind !== undefined) {
-        if (pending === undefined) throw leftBehind;
+        if (!compileFailed) throw leftBehind;
         const message = leftBehind instanceof Error ? leftBehind.message : String(leftBehind);
         console.error(`[mixer-routing] holder delete failed while a compile error is pending: ${message}`);
       }
