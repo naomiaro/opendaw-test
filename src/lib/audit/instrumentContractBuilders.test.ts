@@ -82,6 +82,16 @@ describe("applyOverride", () => {
     expect(resolveOverrideField(playfield, "padDevice.rootKey").getValue()).toBe(62);
     expect(() => resolveOverrideField(playfield, "pad.nope")).toThrow("unknown field path 'pad.nope' on PlayfieldDeviceBox");
   });
+  it("keeps the plugin lookup's own error as the cause on a plugin box", () => {
+    const cubed = make(InstrumentFactories.Cubed);
+    let caught: unknown;
+    try { resolveOverrideField(cubed, "nope.cutoff"); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(Error);
+    const error = caught as Error;
+    expect(error.message).toMatch(/^unknown field path 'nope\.cutoff' on \w+: \S/);
+    expect(error.cause).toBeInstanceOf(Error);
+    expect(error.message.endsWith((error.cause as Error).message)).toBe(true);
+  });
   it("refuses an Apparat parameter the script does not declare", () => {
     const apparat = make(InstrumentFactories.Apparat);
     expect(() => resolveOverrideField(apparat, "param.release")).toThrow("unknown field path 'param.release' on ApparatDeviceBox");

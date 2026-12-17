@@ -1,7 +1,7 @@
 /**
  * The instrument contract audit's rig: every instrument it covers, built twice on the live project (`main`, `twin`),
  * plus a bare Vaporisateur (`composite:composite-bare`) for the Composite identity row. Each unit has one note
- * region over bars 1–4 with no notes; a scene writes its notes into the copy it renders (`instrumentContractScene.ts`).
+ * region over bars 1–16 with no notes; a scene writes its notes into the copy it renders (`instrumentContractScene.ts`).
  *
  * Set-up per instrument (the spec's "The instruments"):
  * - synths and drums: factory defaults
@@ -305,9 +305,11 @@ export function regionNoteCount(region: NoteRegionBox): number {
   return collection.events.pointerHub.incoming().length;
 }
 
-/** Throws the audit's error for a path that does not resolve */
-const unknownPath = (box: Box, path: string): never => {
-  throw new Error(`unknown field path '${path}' on ${box.name}`);
+/** Throws the audit's error for a path that does not resolve; a lookup's own error is kept as the cause */
+const unknownPath = (box: Box, path: string, cause?: unknown): never => {
+  const message = `unknown field path '${path}' on ${box.name}`;
+  if (cause === undefined) throw new Error(message);
+  throw new Error(`${message}: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
 };
 
 /** The child of a box or field named `step` (an array index on an array field) */
@@ -321,12 +323,12 @@ function childOf(owner: Box | Field, step: string): Field | undefined {
 
 /** The field at a dotted path on a box: `PluginBoxes.fieldAt` on a plugin box, field names on the others; `fail`
  *  when it does not resolve */
-function fieldAtPath(box: Box, path: string, fail: () => never): Field {
+function fieldAtPath(box: Box, path: string, fail: (cause?: unknown) => never): Field {
   if (box instanceof SchemaBox) {
     try {
       return PluginBoxes.fieldAt(box, path);
-    } catch {
-      return fail();
+    } catch (error) {
+      return fail(error);
     }
   }
   let owner: Box | Field = box;
@@ -342,7 +344,7 @@ function fieldAtPath(box: Box, path: string, fail: () => never): Field {
 export function resolveOverrideField(box: Box, path: string): PrimitiveField {
   const [head, ...rest] = path.split(".");
   const tail = rest.join(".");
-  const fail = (): never => unknownPath(box, path);
+  const fail = (cause?: unknown): never => unknownPath(box, path, cause);
   let field: Field;
   if (box instanceof InstrumentCompositeBox && (head === "layer" || head === "layerDevice") && tail !== "") {
     const cells = compositeCells(box);
