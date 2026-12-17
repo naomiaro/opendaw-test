@@ -1,7 +1,6 @@
 # Modulation: a loop jump re-phases Sync and Free, where the manual says it does not
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. Draft waiting for a read:
-[`drafts/TO-REVIEW-openDAW-modulation-loop-rephase.md`](./drafts/TO-REVIEW-openDAW-modulation-loop-rephase.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#631](https://github.com/andremichelle/openDAW/issues/631) (2026-12-17). Posted text: [`drafts/posted-openDAW-631-modulation-loop-rephase.md`](./drafts/posted-openDAW-631-modulation-loop-rephase.md).
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), rows `loop-does-not-rephase-sync` and
 `loop-does-not-rephase-free`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).

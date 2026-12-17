@@ -1,7 +1,6 @@
 # Modulation: a Free LFO plays its first quantum after a resume at the free-running clock's phase
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. Draft waiting for a read:
-[`drafts/TO-REVIEW-openDAW-modulation-free-resume-quantum.md`](./drafts/TO-REVIEW-openDAW-modulation-free-resume-quantum.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#630](https://github.com/andremichelle/openDAW/issues/630) (2026-12-17). Posted text: [`drafts/posted-openDAW-630-modulation-free-resume-quantum.md`](./drafts/posted-openDAW-630-modulation-free-resume-quantum.md).
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `realign-on-stop-play`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 

@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/634
 **Target:** andremichelle/openDAW (issue)
 **Title:** Question: is Random's Phase meant as a share of one step or of the Loop?
 

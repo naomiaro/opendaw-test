@@ -1,7 +1,7 @@
 # Random modulator: Phase is a share of one step, where on Steps it is a share of the pattern
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. A question about the manual's intent, not a defect.
-Draft waiting for a read: [`drafts/TO-REVIEW-openDAW-random-phase-unit.md`](./drafts/TO-REVIEW-openDAW-random-phase-unit.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#634](https://github.com/andremichelle/openDAW/issues/634) (2026-12-17). A question about the manual's intent, not a defect.
+Posted text: [`drafts/posted-openDAW-634-random-phase-unit.md`](./drafts/posted-openDAW-634-random-phase-unit.md).
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `random-phase`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 

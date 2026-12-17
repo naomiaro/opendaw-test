@@ -1,7 +1,6 @@
 # Random modulator: Levels 1 stays continuous
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. A manual-wording question. Draft waiting for a read:
-[`drafts/TO-REVIEW-openDAW-random-levels-one.md`](./drafts/TO-REVIEW-openDAW-random-levels-one.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#633](https://github.com/andremichelle/openDAW/issues/633) (2026-12-17). A manual-wording question. Posted text: [`drafts/posted-openDAW-633-random-levels-one.md`](./drafts/posted-openDAW-633-random-levels-one.md).
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `random-levels-one`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 

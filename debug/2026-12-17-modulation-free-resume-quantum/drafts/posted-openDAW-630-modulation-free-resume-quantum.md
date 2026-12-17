@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/630
 **Target:** andremichelle/openDAW (issue)
 **Title:** Modulation: a Free LFO's first quantum after play reads the phase of the time spent stopped
 

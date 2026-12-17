@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/633
 **Target:** andremichelle/openDAW (issue)
 **Title:** Random modulator manual: Levels 1 stays continuous
 
