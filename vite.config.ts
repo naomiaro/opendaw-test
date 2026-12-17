@@ -174,6 +174,7 @@ export default defineConfig(() => ({
                 fxContainersAuditDebug: resolve(__dirname, "fx-containers-audit-debug-demo.html"),
                 audioEffectSemanticsAuditDebug: resolve(__dirname, "audio-effect-semantics-audit-debug-demo.html"),
                 mixerRoutingAuditDebug: resolve(__dirname, "mixer-routing-audit-debug-demo.html"),
+                modulationAuditDebug: resolve(__dirname, "modulation-audit-debug-demo.html"),
                 fxLateInsertDebug: resolve(__dirname, "fx-late-insert-debug-demo.html"),
                 masterMaximizerOversDebug: resolve(__dirname, "master-maximizer-overs-debug-demo.html"),
                 stretchPlacementDebug: resolve(__dirname, "stretch-placement-debug-demo.html"),

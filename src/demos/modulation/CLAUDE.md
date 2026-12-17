@@ -20,6 +20,28 @@ value, adapter constants), `automation.md` (parameter adapters, unit values) and
 - Sustained bass notes make cutoff/volume modulation audible; a decaying arpeggio hides it — the demo's
   content uses sustained notes and sets the Vaporisateur oscillators explicitly.
 
+## The modulation audit
+`modulation-audit-debug-demo.html` (unlisted; `?rate=44100`, `?row=<id>`, `?family=<name>`), a real click on Run audit
+once "Ready" shows: 84 rows, offline, silent, about nine seconds. One row per measurable claim of the modulation manual
+(`packages/app/manual/public/modulation.md` upstream) and per engine rule it leaves out, read off Werkstatt probe
+stems on the 10-pulse update grid, plus seven `control-*` rows that must read `differs`. Note and finding table:
+`debug/2026-12-17-modulation/note.md` (each finding in its own `debug/2026-12-17-<topic>/` folder).
+- Two gate rows run first: `probe-reference` (the read path) and `edge-saw` (a device gets the value of the quantum
+  holding the update, computed at the quantum's start: `MODULATOR_EDGE = "start"` in `modulationGrid.ts`). If either
+  is not OK the run stops.
+- Files: rows `src/lib/audit/modulationRows.ts` and `src/lib/audit/modulationRows/` (one module per family, the
+  textbook model `model.ts`, the Steps model `stepModel.ts`, fits `fit.ts`, readers `read.ts`, test fixtures
+  `testSynth.ts`, controls `control.ts`), judges `src/lib/audit/modulationJudges.ts`, grid
+  `src/lib/audit/modulationGrid.ts`, probe scripts `src/lib/audit/modulationProbeScripts.ts`, rig and scenes
+  `src/lib/audit/modulationScene.ts`, transport scripts `src/lib/audit/modulationTransport.ts`, graph-row IO
+  `src/lib/audit/modulationGraphIO.ts`, page `src/demos/modulation/modulation-audit-debug-demo.tsx`.
+- Expectations come from the manual's words, constants the SDK publishes, or public adapter functions
+  (`StepsModulatorBoxAdapter.emitted`, `RandomModulatorBoxAdapter.draw`) labelled as cross-checks; no engine code is
+  ported (Random's hash included: Random is judged by properties).
+- Every comparison row also asserts its probe, or a twin when the claim is stillness, moved (`MOTION_FLOOR`); a test synthesises each row's renders from its
+  model and checks it reads its `expected`, and `differs` with one setting perturbed.
+- The offline renderer has no pause (stop rewinds), so pause/resume is measured as stop, run stopped, play.
+
 ## Reference Files
 - Content builder: `src/demos/modulation/modulationContent.ts`
 - Demo: `src/demos/modulation/modulation-demo.tsx`

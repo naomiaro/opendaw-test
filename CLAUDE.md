@@ -383,6 +383,23 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   sink, `done:upload-failed` when the upload failed otherwise: the rows stand, the file is missing).
   Rows `src/lib/audit/mixerRoutingRows.ts` and `mixerRoutingRows/`, judges `src/lib/audit/mixerRoutingJudges.ts`,
   note `debug/2026-12-16-mixer-routing/note.md`.
+- After SDK upgrades, also run the modulation audit: `modulation-audit-debug-demo.html` then `?rate=44100` — a real click
+  on Run audit once "Ready" shows, offline, silent, no hardware, about nine seconds (84 rows). Each row is one claim of
+  the modulation manual or, marked `source`, an engine rule it leaves out (sum, rate, transport, LFO, Steps, Random,
+  depth, delay compensation, the header menu), read off Werkstatt probe stems on the 10-pulse update grid; the gate rows
+  `probe-reference` and `edge-saw` stop the run if not OK. Seven positive controls (`control-*`) must read `differs`.
+  Expect every row OK except the seven findings: `loop-does-not-rephase-sync`, `loop-does-not-rephase-free` (a loop
+  re-phases both; the manual says both that it does and that it does not), `realign-on-stop-play` (a Free LFO's first
+  quantum after Play is stale), `sync-under-tempo-automation` (Sync does not follow the automated tempo; one-off runs in the finding's note show it
+  takes the stored bpm), `steps-random-reorders`
+  (Random draws per step), `random-levels-one` (Levels 1 continuous), `random-phase` (Phase a share of one step). Any
+  other row not OK or an errored row is the finding; a finding row turning OK is a fix or a manual change landing. A
+  `?family=` run leaves out the controls: follow it with `?family=control`. A finished run leaves `#audit-state` at
+  `data-audit-state="done"` with `data-counts="77,7,0"` (ok, not ok, errored) and its summary in
+  `.verify-output/modulation-summary-<token>.json` (`done:no-summary` on a host without the sink, `done:upload-failed`
+  when the upload failed otherwise: the rows stand, the file is missing). Rows `src/lib/audit/modulationRows.ts` and
+  `modulationRows/`, judges `src/lib/audit/modulationJudges.ts`, note `debug/2026-12-17-modulation/note.md` (each
+  finding in its own `debug/2026-12-17-<topic>/` folder).
 - After SDK upgrades, also run the Freeze vs Bounce audit: `freeze-bounce-audit-debug-demo.html` then `?rate=44100` — a
   real click on Run once "Ready" shows, offline, silent, no hardware, about 13 seconds. Its 13 rows are the project's own
   level (rendered offline, the peak between −20 and −1 dBFS, so no comparison can pass on near-silence) and twelve claims
