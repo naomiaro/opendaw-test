@@ -1,17 +1,29 @@
-// Instrument Contract Audit — unlisted page (probe mode only for now).
+// Instrument Contract Audit — unlisted page.
 //
+//   instrument-contract-audit-debug-demo.html[?rate=48000|44100][&instrument=all|<id>][&check=all|<check>]
 //   instrument-contract-audit-debug-demo.html?probe=1[&rate=48000|44100]
 //
 // The live project holds every instrument the audit covers twice (`main`, `twin`) plus a bare Vaporisateur, each on
-// its own unit with an empty note region over bars 1–4 (src/lib/audit/instrumentContractBuilders.ts). The probe renders
-// five scenes per instrument offline (src/lib/audit/instrumentContractScene.ts: every other unit deleted on the copy,
-// the scene's note written, the master Maximizer removed): no note; key 60 for one beat at bar 2; key 72; key 60 with
-// the project's A4 at 466.16 Hz; key 60 at velocity 0.5. It reports the facts the later rows set their limits from
+// its own unit with an empty note region over bars 1–4 (src/lib/audit/instrumentContractBuilders.ts). Every render is
+// an offline render of a copy with one scene applied (src/lib/audit/instrumentContractScene.ts: every other unit
+// deleted on the copy, the scene's notes and overrides written, the master Maximizer removed).
+//
+// Audit (the default): each row (src/lib/audit/instrumentContractRows.ts) is one claim about one instrument, judged on
+// its scenes' renders; identical scenes render once (`SceneCache`). The run loop (src/lib/audit/instrumentContractRun.ts)
+// puts each instrument's gate row (idle) first; a gate row not OK marks that instrument's later rows errored with
+// "idle not silent" without rendering them. A row is OK when its verdict's status is the one it expects; a throw marks
+// only its own row errored. A filtered run leaves out the controls: follow it with `?check=control`.
+// DOM contract: #audit-state carries data-audit-state walking ready → running → done | done:no-summary (a host without
+// the /__verify sink) | done:upload-failed (the rows finished, the upload failed otherwise) | error:<message>,
+// data-counts "ok,notOk,errored" and data-elapsed-ms once the rows finished. The summary goes to the dev server's
+// /__verify sink as instrument-contract-summary-<runToken>.json.
+//
+// Probe (`?probe=1`): renders five scenes per instrument offline: no note; key 60 for one beat at bar 2; key 72; key
+// 60 with the project's A4 at 466.16 Hz; key 60 at velocity 0.5. It reports the facts the rows set their limits from
 // (onset, the −120 dBFS and exact-zero tails, a zero-crossing f0, the velocity step) and every number or boolean field
-// path an override can name on each instrument. Nothing is judged.
-// DOM contract: #audit-state carries data-audit-state walking idle → running:<instrument> → done | done:no-summary (a
-// host without the /__verify sink) | done:upload-failed | error:<message>; data-elapsed-ms once done. The table goes to
-// the dev server's /__verify sink as instrument-contract-probe-<rate>.json.
+// path an override can name on each instrument. Nothing is judged. Its #audit-state walks idle → running:<instrument>
+// → done | done:no-summary | done:upload-failed | error:<message>; the table goes to the sink as
+// instrument-contract-probe-<rate>.json.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { UUID } from "@opendaw/lib-std";
@@ -29,6 +41,11 @@ import {
 } from "@/lib/audit/instrumentContractBuilders";
 import { renderScene } from "@/lib/audit/instrumentContractScene";
 import { INSTRUMENT_IDS, noteFrame, type InstrumentId, type Scene, type StereoRender } from "@/lib/audit/instrumentContractTypes";
+import { resolveContractRows, SceneCache, type ContractRow } from "@/lib/audit/instrumentContractRows";
+import {
+  authorityText, buildSummary, countsAttribute, gateFirst, overridesText, runContractRows, summaryFileName, tally,
+  type IcRowRecord,
+} from "@/lib/audit/instrumentContractRun";
 import "@radix-ui/themes/styles.css";
 import { Badge, Button, Callout, Card, Container, Flex, Heading, Table, Text, Theme } from "@radix-ui/themes";
 import { InfoCircledIcon, PlayIcon } from "@radix-ui/react-icons";
@@ -36,9 +53,14 @@ import { InfoCircledIcon, PlayIcon } from "@radix-ui/react-icons";
 const params = new URLSearchParams(window.location.search);
 let PARAM_ERROR: string | null = null;
 let RATE: RenderRate = 48000;
+const PROBE = params.get("probe") === "1";
+const INSTRUMENT_FILTER = params.get("instrument");
+const CHECK_FILTER = params.get("check");
+/** The audit's rows in run order (each instrument's gate row first); empty in probe mode */
+let ROWS: readonly ContractRow[] = [];
 try {
   RATE = resolveRate(params.get("rate"));
-  if (params.get("probe") !== "1") throw new Error("this page has only the probe for now: open it with ?probe=1");
+  if (!PROBE) ROWS = gateFirst(resolveContractRows(INSTRUMENT_FILTER, CHECK_FILTER));
 } catch (error) {
   PARAM_ERROR = error instanceof Error ? error.message : String(error);
 }
@@ -133,6 +155,50 @@ function zeroCrossingF0(r: StereoRender, from: number, to: number): F0Read {
 
 const f0Window = (r: StereoRender): F0Read => zeroCrossingF0(r, NOTE_FRAME + Math.round(F0_SKIP_SECONDS * RATE), NOTE_OFF_FRAME);
 
+interface Boot {
+  project: Project;
+  rig: ContractRig;
+}
+
+/** Boots the project and builds the rig; `readyState` is what #audit-state reads once the rig is built */
+function useContractBoot(
+  setStatus: (status: string) => void, setAuditState: (state: string) => void, readyState: string,
+): Boot | null {
+  const [boot, setBoot] = useState<Boot | null>(null);
+  const buffersRef = useRef<Map<string, AudioBuffer>>(new Map());
+  useEffect(() => {
+    if (PARAM_ERROR !== null) return;
+    let mounted = true;
+    (async (): Promise<Boot> => {
+      const { project } = await initializeOpenDAW({
+        localAudioBuffers: buffersRef.current, bpm: BPM, audioContextSampleRate: RATE, onStatusUpdate: setStatus,
+      });
+      setStatus("Building the instruments...");
+      const rig = await buildContractRig(project, buffersRef.current, RATE);
+      return { project, rig };
+    })()
+      .then((booted) => {
+        if (!mounted) {
+          console.warn(`${LOG_TAG} boot finished after the page unmounted: its project is not used`);
+          return;
+        }
+        setBoot(booted);
+        setStatus("Ready");
+        setAuditState(readyState);
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error("Failed to initialize: " + message);
+        if (mounted) {
+          setStatus(`Error: ${message}`);
+          setAuditState(`error:${message}`);
+        }
+      });
+    return () => { mounted = false; };
+  }, [setStatus, setAuditState, readyState]);
+  return boot;
+}
+
 async function probeInstrument(project: Project, rig: ContractRig, instrument: InstrumentId): Promise<ProbeLine> {
   const started = performance.now();
   const unit = rig.units.get(rigKey(instrument, "main"));
@@ -171,46 +237,15 @@ const fmtFrame = (frame: number | null | undefined, ref: number): string =>
   frame === undefined ? "—" : frame === null ? "never" : `${frame} (${frame - ref >= 0 ? "+" : ""}${frame - ref})`;
 const fmtHz = (f: F0Read | undefined): string => (f === undefined ? "—" : f.hz === null ? `— (${f.crossings})` : f.hz.toFixed(2));
 
-const App: React.FC = () => {
+const ProbeApp: React.FC = () => {
   const [status, setStatus] = useState(PARAM_ERROR === null ? "Loading..." : `Error: ${PARAM_ERROR}`);
   const [auditState, setAuditState] = useState(PARAM_ERROR === null ? "idle" : `error:${PARAM_ERROR}`);
   const [elapsedMs, setElapsedMs] = useState<number | null>(null);
-  const [boot, setBoot] = useState<{ project: Project; rig: ContractRig } | null>(null);
   const [running, setRunning] = useState(false);
   const [lines, setLines] = useState<ProbeLine[]>([]);
-  const buffersRef = useRef<Map<string, AudioBuffer>>(new Map());
+  const boot = useContractBoot(setStatus, setAuditState, "idle");
 
-  useEffect(() => {
-    if (PARAM_ERROR !== null) return;
-    let mounted = true;
-    (async () => {
-      const { project } = await initializeOpenDAW({
-        localAudioBuffers: buffersRef.current, bpm: BPM, audioContextSampleRate: RATE, onStatusUpdate: setStatus,
-      });
-      setStatus("Building the instruments...");
-      const rig = await buildContractRig(project, buffersRef.current, RATE);
-      return { project, rig };
-    })()
-      .then((booted) => {
-        if (!mounted) {
-          console.warn(`${LOG_TAG} boot finished after the page unmounted: its project is not used`);
-          return;
-        }
-        setBoot(booted);
-        setStatus("Ready");
-      })
-      .catch((error: unknown) => {
-        const message = error instanceof Error ? error.message : String(error);
-        console.error("Failed to initialize: " + message);
-        if (mounted) {
-          setStatus(`Error: ${message}`);
-          setAuditState(`error:${message}`);
-        }
-      });
-    return () => { mounted = false; };
-  }, []);
-
-  const runProbe = useCallback(async (b: { project: Project; rig: ContractRig }): Promise<void> => {
+  const runProbe = useCallback(async (b: Boot): Promise<void> => {
     const runToken = Date.now();
     const runStarted = performance.now();
     const out: ProbeLine[] = [];
@@ -344,4 +379,165 @@ const App: React.FC = () => {
   );
 };
 
-createRoot(document.getElementById("root")!).render(<App />);
+const AuditApp: React.FC = () => {
+  const [status, setStatus] = useState(PARAM_ERROR === null ? "Loading..." : `Error: ${PARAM_ERROR}`);
+  const [auditState, setAuditState] = useState(PARAM_ERROR === null ? "loading" : `error:${PARAM_ERROR}`);
+  const [counts, setCounts] = useState<string | null>(null);
+  const [elapsedMs, setElapsedMs] = useState<number | null>(null);
+  const [running, setRunning] = useState(false);
+  const [records, setRecords] = useState<ReadonlyMap<string, IcRowRecord>>(new Map());
+  const boot = useContractBoot(setStatus, setAuditState, "ready");
+
+  const runAudit = useCallback(async (b: Boot): Promise<void> => {
+    const runToken = Date.now();
+    const runStarted = performance.now();
+    const cache = new SceneCache();
+    setAuditState("running");
+    const out = await runContractRows(
+      ROWS,
+      (scene) => cache.get(scene, () => renderScene(b.project, b.rig, scene, RATE)),
+      RATE,
+      {
+        onStart: (row, index) => {
+          const seconds = ((performance.now() - runStarted) / 1000).toFixed(0);
+          setStatus(`Rendering ${index + 1} / ${ROWS.length}: ${row.id} (${cache.size} scenes rendered, ${seconds} s)`);
+        },
+        onRecord: (done) => setRecords(new Map(done.map((r) => [r.id, r]))),
+        onError: (row, message) => console.error(`${LOG_TAG} ${row.id}: ${message}`),
+      },
+    );
+    const elapsed = Math.round(performance.now() - runStarted);
+    const summary = buildSummary({
+      runToken, sdkVersion: OPENDAW_SDK_VERSION, rate: RATE, instrument: INSTRUMENT_FILTER, check: CHECK_FILTER,
+      elapsedMs: elapsed, userAgent: navigator.userAgent, rows: out,
+    });
+    // the tally first, so a failed upload still leaves the counts readable on #audit-state
+    setElapsedMs(elapsed);
+    setCounts(countsAttribute(tally(out)));
+    const fileName = summaryFileName(runToken);
+    try {
+      await uploadSummary(fileName, summary);
+      setStatus(`Done — ${fileName} (${cache.size} scenes rendered)`);
+      setAuditState(auditStateAfterRun(true));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (isMissingSink(message)) {
+        // the sink exists on the dev server only: the public host answers 404 or 405 and the run still stands
+        console.warn(`${LOG_TAG} summary not uploaded: no /__verify sink on this host (${message})`);
+        setStatus(`Done, no summary uploaded: this host has no /__verify sink (${message})`);
+        setAuditState(auditStateAfterRun(false));
+      } else {
+        // the rows finished and stand on the page; only the file is missing, so not error:, which would hide the run
+        console.error(`${LOG_TAG} summary upload failed after the rows finished: ${message}`);
+        setStatus(`Done, but the summary upload failed: ${message}`);
+        setAuditState("done:upload-failed");
+      }
+    }
+  }, []);
+
+  const handleRun = useCallback(() => {
+    if (boot === null || running) return;
+    setRunning(true);
+    setRecords(new Map());
+    setCounts(null);
+    setElapsedMs(null);
+    runAudit(boot)
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        console.error(`${LOG_TAG} run failed: ${message}`);
+        setStatus(`Error: ${message}`);
+        setAuditState(`error:${message}`);
+      })
+      .finally(() => setRunning(false));
+  }, [boot, running, runAudit]);
+
+  const color = (record: IcRowRecord): "green" | "amber" | "red" => (record.error !== null ? "red" : record.ok ? "green" : "amber");
+
+  return (
+    <Theme appearance="dark" accentColor="orange" radius="medium">
+      <GitHubCorner />
+      <Container size="4" p="5">
+        <Flex direction="column" gap="4">
+          <BackLink />
+          <Flex align="center" gap="3">
+            <MoisesLogo />
+            <Heading size="7">Instrument Contract Audit</Heading>
+          </Flex>
+          <Text size="2" color="gray">
+            Every stock instrument is built twice in one project. Each row is one claim about one instrument (silence with
+            no note, onset, pitch, tuning, velocity, release, determinism), read off offline renders of copies of the
+            project with every other instrument deleted and the master Maximizer removed. A row is OK when it reads what it
+            expects: <Badge color="gray">as-claimed</Badge> for a manual row, <Badge color="gray">as-source</Badge> for a
+            source row, <Badge color="gray">differs</Badge> for the positive controls. An instrument whose idle row is not
+            OK has its other rows marked <Badge color="gray">idle not silent</Badge>. {ROWS.length} rows; offline render
+            at {RATE} Hz, SDK {OPENDAW_SDK_VERSION}.
+          </Text>
+          <Callout.Root color="gray">
+            <Callout.Icon><InfoCircledIcon /></Callout.Icon>
+            <Callout.Text>
+              Status: {status}{" "}
+              <Badge id="audit-state" data-audit-state={auditState} data-counts={counts ?? undefined}
+                data-elapsed-ms={elapsedMs ?? undefined}
+                color={auditState.startsWith("error") ? "red" : auditState === "done" ? "green" : "amber"}>
+                {auditState}
+              </Badge>
+              {counts !== null && ` ok / not ok / errored: ${counts.split(",").join(" / ")}`}
+              {elapsedMs !== null && ` in ${(elapsedMs / 1000).toFixed(1)} s`}
+            </Callout.Text>
+          </Callout.Root>
+          <Card>
+            <Flex direction="column" gap="3">
+              <Button onClick={handleRun} disabled={boot === null || running} data-testid="run" style={{ alignSelf: "flex-start" }}>
+                <PlayIcon /> {running ? "Rendering…" : "Run audit"}
+              </Button>
+              <Table.Root size="1" variant="surface">
+                <Table.Header>
+                  <Table.Row>
+                    <Table.ColumnHeaderCell>row</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>instrument</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>check</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>claim (authority)</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>status</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>figure</Table.ColumnHeaderCell>
+                    <Table.ColumnHeaderCell>overrides</Table.ColumnHeaderCell>
+                  </Table.Row>
+                </Table.Header>
+                <Table.Body>
+                  {ROWS.map((row) => {
+                    const record = records.get(row.id);
+                    return (
+                      <Table.Row key={row.id} data-row={row.id} data-status={record === undefined ? undefined : record.status ?? "error"}
+                        data-ok={record === undefined ? undefined : String(record.ok)}>
+                        <Table.Cell><Text size="1" weight="bold">{row.id}{row.gate === true ? " (gate)" : ""}</Text></Table.Cell>
+                        <Table.Cell><Text size="1">{row.instrument}</Text></Table.Cell>
+                        <Table.Cell><Text size="1">{row.check}</Text></Table.Cell>
+                        <Table.Cell>
+                          <Flex direction="column" gap="1">
+                            <Text size="1">{row.claim}</Text>
+                            <Text size="1" color="gray">{authorityText(row.authority)}; expects {row.expected}</Text>
+                          </Flex>
+                        </Table.Cell>
+                        <Table.Cell>
+                          {record === undefined
+                            ? <Badge color="gray">pending</Badge>
+                            : <Badge color={color(record)}>{record.status ?? "error"}</Badge>}
+                        </Table.Cell>
+                        <Table.Cell><Text size="1">{record === undefined ? "—" : record.error ?? record.figure}</Text>
+                          {record !== undefined && record.error !== null && record.figure !== record.error &&
+                            <Text size="1" color="gray"> ({record.figure})</Text>}
+                        </Table.Cell>
+                        <Table.Cell><Text size="1">{overridesText(row.scenes.map((scene) => scene.overrides))}</Text></Table.Cell>
+                      </Table.Row>
+                    );
+                  })}
+                </Table.Body>
+              </Table.Root>
+            </Flex>
+          </Card>
+        </Flex>
+      </Container>
+    </Theme>
+  );
+};
+
+createRoot(document.getElementById("root")!).render(PROBE ? <ProbeApp /> : <AuditApp />);
