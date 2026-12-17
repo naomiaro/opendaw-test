@@ -453,11 +453,24 @@ export const cubed: InstrumentProfile = {
   variesPerNote: null,
 };
 
+const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
+  {
+    path: "live.length",
+    value: 1,
+    reason:
+      "\"Length: from a short hit to a long decay\" (surgeon.md:123): at 1, over 1 − Held (box default 0.08), the gate " +
+      "holds for the note (device-surgeon/src/pattern.rs:246-249, voice.rs:137) and the gate low-pass, whose cutoff " +
+      "follows the gate in fixed Hz (voice.rs:192), stays open. At the default 0 it sweeps down over the hit and pulls " +
+      "key 60's and key 72's partials apart (the first run matched 2; a model of the gate filter matches 10 of them " +
+      "held, 1 at Length 0)",
+  },
+];
+
 export const surgeon: InstrumentProfile = {
   id: "surgeon",
   label: "Surgeon (pattern Off)",
   factory: "Surgeon",
-  overrides: {},
+  overrides: { pitch: SURGEON_PITCH_OVERRIDES, tuning: SURGEON_PITCH_OVERRIDES },
   pitch: {
     kind: "tracked",
     // FM with Ratio 1 at 2.41 (not whole: "metallic", surgeon.md): inharmonic partials that all scale with the key
@@ -468,7 +481,9 @@ export const surgeon: InstrumentProfile = {
         "440 in equal temperament; surgeon.md:36-37 \"While **Off**, Surgeon plays the notes of its track\"",
     ),
   },
-  // Length 0 is the shortest hit (SHORTEST 0.05 s to −60 dB, device-surgeon/src/pattern.rs:17,259): read early
+  // read early: the default sound (Length 0) is the shortest hit (SHORTEST 0.05 s to −60 dB, device-surgeon/src/
+  // pattern.rs:17,259). The window holds the sub-sine an octave under the key (Sine Pitch 0, "a plain sine under the
+  // sound, at the pitch or an octave below", surgeon.md:125; sine_ratio 0.5, pattern.rs:265), which moves with the key
   pitchWindowMs: [5, 100],
   tuneControl: null,
   projectTuning: {

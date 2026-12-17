@@ -85,6 +85,19 @@ describe("instrument contract profiles", () => {
     }
   });
 
+  it("holds Surgeon's gate through its pitch scenes, so the gate low-pass does not sweep under the partials", () => {
+    // Length at or over 1 − Held holds the gate for the note (device-surgeon/src/pattern.rs:246-249, voice.rs:137);
+    // Held's box default is 0.08 (@opendaw/stock-plugins catalogue.json). Length 0 sweeps the gate low-pass at fixed Hz
+    // (voice.rs:192) over the hit, pulling key 60's and key 72's partials apart: the first run matched 2.
+    const HELD_DEFAULT = 0.08;
+    const surgeon = byId("surgeon");
+    for (const check of ["pitch", "tuning"] as const) {
+      const length = (surgeon.overrides[check] ?? []).find(o => o.path === "live.length");
+      expect(length?.value, check).toBeTypeOf("number");
+      expect(length?.value as number, check).toBeGreaterThanOrEqual(1 - HELD_DEFAULT);
+    }
+  });
+
   it("tracks pitch on every instrument but the shaker", () => {
     expect(PROFILES.filter(p => p.pitch.kind === "none").map(p => p.id)).toEqual(["drum-shaker"]);
   });
