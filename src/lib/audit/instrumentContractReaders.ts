@@ -20,10 +20,25 @@ const F0_MIN_HZ = 25;
 const F0_MAX_HZ = 5000;
 /** McLeod's key-maximum threshold: the first key maximum at this share of the highest is the period */
 const NSDF_PEAK_SHARE = 0.9;
+/**
+ * Clarity floor: the highest NSDF key maximum must reach this, or the window has no pitch. Measured on 1 s windows at
+ * both rates (seeds 1, 7, 42, 99): white noise 0.014..0.019, 50 ms of it ≤ 0.101, noise through one RBJ band-pass at
+ * Q=2 ≤ 0.256, at Q=8 ≤ 0.705, through four Q=2 stages ≤ 0.811; sines, sawtooth and plucked tone 1.000; a 220 Hz sine
+ * at about 8 dB over white noise 0.86 (refused).
+ */
+export const MIN_F0_CLARITY = 0.9;
 
 /** Spectral peaks: how many of a's strongest are matched, how far under the strongest a peak may sit */
 const PARTIAL_COUNT = 12;
 const PARTIAL_FLOOR_DB = -60;
+/**
+ * Tonality gate: a peak must stand this far above the median of the spectrum around it (±PROMINENCE_SPAN resolution
+ * bins). Measured at both rates (seeds 1, 7, 42, 99): the most prominent peak of white noise, of band-passed noise (one
+ * or four stages) and of 50 ms of noise 13.1 dB at most; a sine's, a sawtooth's or an inharmonic partial's 106 dB and
+ * up, a sine 8 dB over white noise 46 dB.
+ */
+const MIN_PROMINENCE_DB = 20;
+const PROMINENCE_SPAN = 32;
 /** A match lies within this many cents of the shift */
 const MATCH_CENTS = 50;
 /** Band reader: 1/6-octave bands from this frequency, bands this far under the strongest band left out */
@@ -32,7 +47,10 @@ const BANDS_PER_OCTAVE = 6;
 const BAND_FLOOR_DB = -30;
 
 function clampRange(r: StereoRender, from: number, to: number): [number, number] {
-  const length = Math.min(r.left.length, r.right.length);
+  if (r.left.length !== r.right.length) {
+    throw new Error(`render channels differ in length: left ${r.left.length}, right ${r.right.length}`);
+  }
+  const length = r.left.length;
   return [Math.max(0, Math.floor(from)), Math.min(length, Math.ceil(to))];
 }
 
@@ -141,17 +159,21 @@ function parabolicOffset(left: number, centre: number, right: number): number {
 }
 
 /**
- * Fundamental in Hz of the mono mix (L+R)/2 over frames [from, to): McLeod's normalised square difference function
- * (autocorrelation through an FFT, normalised by the window's energy at each lag), the first key maximum within
- * NSDF_PEAK_SHARE of the highest, refined by a parabola. A harmonic tone reads its period even when a harmonic is
- * louder than the fundamental. NaN when the window holds no periodic signal in 25..5000 Hz.
+ * Fundamental in Hz of the mono mix (L+R)/2 over frames [from, to), with its clarity: McLeod's normalised square
+ * difference function (autocorrelation through an FFT, normalised by the window's energy at each lag), the first key
+ * maximum within NSDF_PEAK_SHARE of the highest, refined by a parabola. A harmonic tone reads its period even when a
+ * harmonic is louder than the fundamental. `clarity` is the highest key maximum (1 for a steady periodic tone); `hz`
+ * is NaN when clarity is under MIN_F0_CLARITY (noise, narrow-band noise included) or the window is too short for 25 Hz.
+ * NSDF does not see level: a −140 dBFS sine reads its pitch at clarity 1. The caller gates level (windowPeakDb).
+ * An inharmonic tone can read a confident wrong period (bell-like partials 300/471/822/1290 Hz: 59 Hz at 0.965);
+ * use readPartialShiftSemitones for those.
  */
-export function readF0(r: StereoRender, from: number, to: number): number {
+export function readF0WithClarity(r: StereoRender, from: number, to: number): { hz: number; clarity: number } {
   const x = mono(r, from, to);
   const n = x.length;
   const minLag = Math.max(2, Math.floor(r.rate / F0_MAX_HZ));
   const maxLag = Math.min(Math.ceil(r.rate / F0_MIN_HZ), Math.floor(n / 2));
-  if (maxLag <= minLag + 2) return NaN;
+  if (maxLag <= minLag + 2) return { hz: NaN, clarity: 0 };
   let mean = 0;
   for (let i = 0; i < n; i++) mean += x[i];
   mean /= n;
@@ -190,11 +212,16 @@ export function readF0(r: StereoRender, from: number, to: number): number {
   }
   if (best >= 0) keys.push(best);
   const candidates = keys.filter(k => k >= minLag && k < maxLag + 1);
-  if (candidates.length === 0) return NaN;
-  const highest = Math.max(...candidates.map(k => nsdf[k]));
-  if (highest <= 0) return NaN;
+  if (candidates.length === 0) return { hz: NaN, clarity: 0 };
+  const highest = candidates.reduce((max, k) => Math.max(max, nsdf[k]), -Infinity);
+  if (highest < MIN_F0_CLARITY) return { hz: NaN, clarity: Math.max(0, highest) };
   const period = candidates.find(k => nsdf[k] >= NSDF_PEAK_SHARE * highest) as number;
-  return r.rate / (period + parabolicOffset(nsdf[period - 1], nsdf[period], nsdf[period + 1]));
+  return { hz: r.rate / (period + parabolicOffset(nsdf[period - 1], nsdf[period], nsdf[period + 1])), clarity: highest };
+}
+
+/** readF0WithClarity's `hz`: the fundamental, NaN when the window has no pitch */
+export function readF0(r: StereoRender, from: number, to: number): number {
+  return readF0WithClarity(r, from, to).hz;
 }
 
 interface Spectrum {
@@ -225,26 +252,40 @@ function powerSpectrum(r: StereoRender, from: number, to: number): Spectrum {
 interface Peak {
   hz: number;
   db: number;
+  /** dB above the local median spectrum */
+  prominence: number;
 }
 
-/** The `count` strongest local maxima within PARTIAL_FLOOR_DB of the strongest, none within 5 resolution bins of a stronger one */
+/**
+ * The `count` strongest local maxima within PARTIAL_FLOOR_DB of the strongest and MIN_PROMINENCE_DB over their local
+ * median, none within 5 resolution bins of a stronger one
+ */
 function spectralPeaks(spectrum: Spectrum, count: number): Peak[] {
   const { power, binHz, resolutionHz } = spectrum;
   const db = Float64Array.from(power, p => 10 * Math.log10(p + 1e-300));
   let top = -Infinity;
   for (let i = 1; i < db.length; i++) top = Math.max(top, db[i]);
-  const maxima: Peak[] = [];
+  const maxima: { bin: number; hz: number; db: number }[] = [];
   for (let i = 2; i < db.length - 1; i++) {
     if (db[i] > db[i - 1] && db[i] >= db[i + 1] && db[i] > top + PARTIAL_FLOOR_DB) {
       const offset = parabolicOffset(db[i - 1], db[i], db[i + 1]);
-      maxima.push({ hz: (i + offset) * binHz, db: db[i] });
+      maxima.push({ bin: i, hz: (i + offset) * binHz, db: db[i] });
     }
   }
   maxima.sort((a, b) => b.db - a.db);
+  // The local median: one value per resolution bin over ±PROMINENCE_SPAN resolution bins
+  const step = Math.max(1, Math.round(resolutionHz / binHz));
   const kept: Peak[] = [];
   for (const peak of maxima) {
     if (kept.some(k => Math.abs(k.hz - peak.hz) < 5 * resolutionHz)) continue;
-    kept.push(peak);
+    const around: number[] = [];
+    for (let k = -PROMINENCE_SPAN; k <= PROMINENCE_SPAN; k++) {
+      const bin = peak.bin + k * step;
+      if (bin > 0 && bin < db.length) around.push(db[bin]);
+    }
+    const prominence = peak.db - median(around);
+    if (prominence < MIN_PROMINENCE_DB) continue;
+    kept.push({ hz: peak.hz, db: peak.db, prominence });
     if (kept.length === count) break;
   }
   return kept;
@@ -279,7 +320,8 @@ function median(values: readonly number[]): number {
  * peaks against twice as many of b's. Every a-peak / b-peak ratio is a candidate shift; the candidate under which the
  * most a peaks find a b peak within 50 cents (ties: the louder matched peaks) wins, then its matched pairs' median
  * shift is the reading. `matched` counts a peaks within 50 cents of that median. For inharmonic tones whose partials
- * scale with the key; NaN and 0 matched when either window has no peaks.
+ * scale with the key. Only peaks MIN_PROMINENCE_DB over their local median count, so noise yields none: NaN and 0
+ * matched when either window has no tonal peaks.
  */
 export function readPartialShiftSemitones(
   a: StereoRender,

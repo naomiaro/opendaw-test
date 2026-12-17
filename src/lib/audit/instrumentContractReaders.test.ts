@@ -8,6 +8,7 @@ import {
   PITCH_TOLERANCE_CENTS,
   readBandShiftSemitones,
   readF0,
+  readF0WithClarity,
   readPartialShiftSemitones,
   renderSha256,
   windowPeakDb,
@@ -113,7 +114,11 @@ describe("frame finders", () => {
       mono[5000] = 10 ** (-110 / 20);
       const r = stereo(mono, rate);
       expect(lastAboveDbFrame(r, -120)).toBe(5000);
-      expect(lastAboveDbFrame(r, -100)).toBeLessThan(4000);
+      // The decay's last Float32 sample at or over −100 dBFS
+      let expected = -1;
+      for (let i = 0; i < 4000; i++) if (Math.fround(0.5 * Math.exp(-i / 300)) >= 10 ** (-100 / 20)) expected = i;
+      expect(expected).toBe(3245);
+      expect(lastAboveDbFrame(r, -100)).toBe(expected);
       expect(lastAboveDbFrame(stereo(new Float32Array(10), rate), -120)).toBeNull();
     }
   });
@@ -126,6 +131,16 @@ describe("frame finders", () => {
     expect(windowPeakDb(r, 0, 1000)).toBeCloseTo(20 * Math.log10(0.5), 9);
     expect(windowPeakDb(r, 200, 1000)).toBeCloseTo(20 * Math.log10(0.25), 9);
     expect(windowPeakDb(r, 600, 1000)).toBe(-Infinity);
+  });
+});
+
+describe("channel lengths", () => {
+  it("refuses a render whose channels differ in length", async () => {
+    const r: StereoRender = { left: new Float32Array(10), right: new Float32Array(9), rate: 48000 };
+    expect(() => firstNonZeroFrame(r)).toThrow(/differ in length/);
+    expect(() => windowPeakDb(r, 0, 5)).toThrow(/differ in length/);
+    expect(() => readF0(r, 0, 10)).toThrow(/differ in length/);
+    await expect(renderSha256(r)).rejects.toThrow(/differ in length/);
   });
 });
 
@@ -167,6 +182,25 @@ describe("readF0", () => {
     });
   }
 
+  for (const rate of RATES) {
+    it(`refuses noise, white and band-passed, at ${rate}`, () => {
+      for (const seed of [1, 7, 42]) {
+        const white = noise(rate, seed);
+        expect(readF0(stereo(white, rate), 0, rate)).toBeNaN();
+        expect(readF0(stereo(white, rate), 0, rate / 20)).toBeNaN();
+        expect(readF0(stereo(bandPass(white, rate, 1000, 2, 4), rate), 0, rate)).toBeNaN();
+        expect(readF0(stereo(bandPass(white, rate, 1000, 8, 1), rate), 0, rate)).toBeNaN();
+        expect(readF0WithClarity(stereo(white, rate), 0, rate).clarity).toBeLessThan(0.1);
+      }
+    });
+
+    it(`reads a -140 dBFS sine at clarity 1 (level is the caller's gate) at ${rate}`, () => {
+      const read = readF0WithClarity(stereo(sine(rate, 1, 261.6256, 1e-7), rate), 0, rate);
+      expect(Math.abs(cents(read.hz, 261.6256))).toBeLessThan(1);
+      expect(read.clarity).toBeGreaterThan(0.99);
+    });
+  }
+
   it("keeps PITCH_TOLERANCE_CENTS at or under 5", () => {
     expect(PITCH_TOLERANCE_CENTS).toBeGreaterThan(0);
     expect(PITCH_TOLERANCE_CENTS).toBeLessThanOrEqual(5);
@@ -190,6 +224,17 @@ describe("readPartialShiftSemitones", () => {
       const read = readPartialShiftSemitones(a, b, 0, rate);
       expect(Math.abs(read.semitones - 11)).toBeLessThan(0.05);
       expect(read.matched).toBeGreaterThanOrEqual(3);
+    });
+
+    it(`finds no tonal peaks in band-passed noise, so matches nothing, at ${rate}`, () => {
+      for (const stages of [1, 4]) {
+        const source = noise(rate, 7);
+        const a = stereo(bandPass(source, rate, 1000, 2, stages), rate);
+        const b = stereo(bandPass(source, rate, 2000, 2, stages), rate);
+        const read = readPartialShiftSemitones(a, b, 0, rate);
+        expect(read.matched).toBeLessThan(3);
+        expect(read.semitones).toBeNaN();
+      }
     });
 
     it(`reads partials moved down by 7 semitones as -7 at ${rate}`, () => {
@@ -259,9 +304,9 @@ describe("readBandShiftSemitones", () => {
       expect(Math.abs(readBandShiftSemitones(a, b, 0, rate) - 12)).toBeLessThan(1);
     });
 
-    it(`reads the unfiltered noise against itself as 0 at ${rate}`, () => {
-      const a = stereo(source, rate);
-      expect(Math.abs(readBandShiftSemitones(a, stereo(Float32Array.from(source), rate), 0, rate))).toBeLessThan(0.5);
+    it(`reads the same noise through a band-pass at 1 kHz and at 1.06 kHz as about +1 at ${rate}`, () => {
+      const b = stereo(bandPass(source, rate, 1060, 2, 1), rate);
+      expect(Math.abs(readBandShiftSemitones(stereo(gentleA, rate), b, 0, rate) - 12 * Math.log2(1.06))).toBeLessThan(0.25);
     });
 
     it(`is why the bands exist: aligning the raw spectra reads the gently filtered pair as 0 at ${rate}`, () => {
