@@ -17,7 +17,7 @@ import {
   type Check,
   type ContractRow,
 } from "./instrumentContractRows";
-import { noteFrame, type Scene, type StereoRender } from "./instrumentContractTypes";
+import { noteFrame, sceneKey, type Scene, type StereoRender } from "./instrumentContractTypes";
 
 const RATES = [48000, 44100] as const;
 
@@ -54,6 +54,23 @@ const CONTROL_IDS = [
 ];
 
 describe("CONTRACT_ROWS", () => {
+  it("names the scene and render counts the note gives (Rows): 397 references, 215 renders, 22 forced, about 870 s", () => {
+    let refs = 0, forced = 0, seconds = 0;
+    const distinct = new Map<string, number>();
+    for (const row of CONTRACT_ROWS) {
+      for (const scene of row.scenes) {
+        refs++;
+        if (scene.fresh === true) {
+          forced++;
+          seconds += scene.seconds;
+        } else distinct.set(sceneKey(scene), scene.seconds);
+      }
+    }
+    for (const s of distinct.values()) seconds += s;
+    expect({ refs, renders: distinct.size + forced, forced }).toEqual({ refs: 397, renders: 215, forced: 22 });
+    expect(Math.round(seconds)).toBe(870);
+  });
+
   it("has unique ids", () => {
     const ids = CONTRACT_ROWS.map((row) => row.id);
     expect(new Set(ids).size).toBe(ids.length);

@@ -50,8 +50,8 @@ const PROMINENCE_SPAN = 32;
  * narrow, because a dense comb of partials in a fixed band (six squares' odd harmonics through a high-pass, the hat
  * and cymbal) lets a wide match accept nearly any shift: at 50 cents six squares through the cymbal's band read an
  * octave as 5.20 semitones with 10 of 12 peaks matched (an additive model of crates/stock-devices/opendrum/opendrum/src/cymbal.rs:15-25). The
- * readers' own peak error is a fraction of a cent on steady and decaying partials (the tests below 0.05 semitones;
- * simulated snare bodies and skins within 0.4 cents).
+ * readers' own peak error stays inside the match: the tests bound it under 0.05 semitones (5 cents, the match width
+ * itself) on steady and decaying partials, and simulated snare bodies and skins read within 0.4 cents.
  */
 export const MATCH_CENTS = 5;
 /** Band reader: 1/6-octave bands from this frequency, bands this far under the strongest band left out */

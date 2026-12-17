@@ -28,7 +28,8 @@ export const composite: InstrumentProfile = {
   releaseLimitSeconds: VAPORISATEUR_RELEASE.seconds,
   releaseAuthority: VAPORISATEUR_RELEASE.authority,
   // the layer's strip (crates/engine/src/composite.rs:136-151, a ChannelStripProcessor) sits between the voice and
-  // the sum; whether it passes an ended voice's zeros as exact zeros is not read here, so the frame is reported only
+  // the sum, and no constant is cited for it passing an ended voice's zeros as exact zeros: the frame is reported, not
+  // judged (what the runs read: debug/2026-12-17-instrument-contract/note.md)
   exactZero: { judged: false },
   variesPerNote: null,
 };

@@ -3,7 +3,7 @@
  * plus a bare Vaporisateur (`composite:composite-bare`) for the Composite identity row. Each unit has one note
  * region over bars 1–16 with no notes; a scene writes its notes into the copy it renders (`instrumentContractScene.ts`).
  *
- * Set-up per instrument (the spec's "The instruments"):
+ * Set-up per instrument (debug/2026-12-17-instrument-contract/note.md, Design):
  * - synths and drums: factory defaults
  * - Apparat: `CONTRACT_APPARAT_SCRIPT` compiled onto the box once, on the live project (a render copy inherits the
  *   headered code)

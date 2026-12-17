@@ -177,8 +177,8 @@ export const tubular: InstrumentProfile = {
       "its decrement at qrate 63 is (4 + 3) << (2 + LG_N + 15) per 64-frame block (crates/stock-devices/device-tubular/src/env.rs:107-123, " +
       "qrate = 99 x 41 >> 6 = 63, in Q24 log units per doubling), 3.5 doublings (21 dB) per block, so the 96 dB envelope range takes under 5 blocks " +
       "(7 ms at 44.1 kHz); the output DC blocker always runs (fx.rs:70,101-108, pole 1 − 126 / rate, a 7.9 ms time " +
-      "constant), and 12 time constants (95 ms) take a full-scale sample to −120 dBFS. 7 + 95 ms ≈ 0.1 s; doubled " +
-      "for the sample-rate multiplier (env.rs:123) and rounding: 0.25 s after the note-off",
+      "constant, 1 / 126 s), and ln(10^6) ≈ 13.8 time constants (109 ms) take a full-scale sample to −120 dBFS. " +
+      "7 + 109 ms ≈ 0.12 s; doubled for the sample-rate multiplier (env.rs:123) and rounding: 0.25 s after the note-off",
   ),
   exactZero: { judged: false },
   variesPerNote: null,
@@ -466,7 +466,7 @@ export const cubed: InstrumentProfile = {
         "(generated.rs:116), so the free-running oscillator (voice.rs:331-353) leaks through the ladder with no note. " +
         "A model of the leak (the oscillator at semitone 36, voice.rs:93, through the ladder at the idle cutoff) peaks " +
         "at −88.2 dBFS; the floor adds 3 dB for the parts the model leaves out (the mip tables, the per-sample control " +
-        "interpolation): at or under −85 dBFS. The first run read −88.69 at both rates",
+        "interpolation): at or under −85 dBFS (the runs: the note's First runs)",
     ),
   },
   // Velocity 1 accents (merger.rs:25-27): the VCA's accent term carries the onset
@@ -501,11 +501,11 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     path: "live.length",
     value: 1,
     reason:
-      "\"Length: from a short hit to a long decay\" (surgeon.md:123): at 1, over 1 − Held (box default 0.08), the gate " +
-      "holds for the note (crates/stock-devices/device-surgeon/src/pattern.rs:246-249, voice.rs:137) and the gate low-pass, whose cutoff " +
-      "follows the gate in fixed Hz (voice.rs:192), stays open. At the default 0 it sweeps down over the hit and pulls " +
-      "key 60's and key 72's partials apart (the first run matched 2; a model of the gate filter matches 10 of them " +
-      "held, 1 at Length 0)",
+      "\"Length: from a short hit to a long decay\" (surgeon.md:123): a kept setting. At 1, over 1 − Held (box default " +
+      "0.08), the gate holds for the note (crates/stock-devices/device-surgeon/src/pattern.rs:246-249, voice.rs:137), so " +
+      "the gate low-pass, whose cutoff follows the gate in fixed Hz (voice.rs:192), stays open over the window. It was " +
+      "not the cause of the first runs' refusal: that was the lanes' amounts and Strike, which a track note takes " +
+      "while the transport plays (engine.rs:191-199, pattern.rs:238-243; the overrides below and the note's First runs)",
   },
   {
     path: "live.strikeB",

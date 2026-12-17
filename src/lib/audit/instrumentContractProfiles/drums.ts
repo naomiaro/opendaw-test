@@ -108,7 +108,7 @@ const CLAP_PITCH_OVERRIDES: readonly Override[] = [
     reason:
       "\"Tone: the pitch of the band the clap sounds in\" (opendrum-clap.md:49): 500 Hz puts key 60's band at " +
       "0.5 kHz and key 72's at 1 kHz, where the band-shift reader reads within 10 cents (its default 1055 Hz puts " +
-      "key 72 above 2 kHz, where it reads 30 to 75 cents off)",
+      "key 72 above 2 kHz, where it reads 30 to 76 cents off)",
   },
   {
     path: "snap",
@@ -385,8 +385,8 @@ const PERC_PITCH_OVERRIDES: readonly Override[] = [
     reason:
       "\"Decay: how long the hit lasts\" (opendrum-perc.md:42): 4 s, the field's maximum. NSDF reads a decaying sine " +
       "sharp, more so the faster it decays against its frequency: at the default 0.2 s a 120 Hz sine read over " +
-      "10..250 ms reads +6.4 cents (+0.6 at 240 Hz, an octave read 5.8 cents short; the first run read +5.89 and " +
-      "−4.97), at 4 s under 0.05 cents (a model: a sine decaying exponentially to −60 dB at Decay; the profiles' test " +
+      "10..250 ms reads +6.4 cents (+0.6 at 240 Hz, an octave read 5.8 cents short; the runs: the note's First runs), " +
+      "at 4 s under 0.05 cents (a model: a sine decaying exponentially to −60 dB at Decay; the profiles' test " +
       "pins it)",
   },
 ];

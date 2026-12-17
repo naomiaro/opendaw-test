@@ -87,8 +87,8 @@ describe("instrument contract profiles", () => {
 
   it("holds Surgeon's gate through its pitch scenes, so the gate low-pass does not sweep under the partials", () => {
     // Length at or over 1 − Held holds the gate for the note (device-surgeon/src/pattern.rs:246-249, voice.rs:137);
-    // Held's box default is 0.08 (@opendaw/stock-plugins catalogue.json). Length 0 sweeps the gate low-pass at fixed Hz
-    // (voice.rs:192) over the hit, pulling key 60's and key 72's partials apart: the first run matched 2.
+    // Held's box default is 0.08 (@opendaw/stock-plugins catalogue.json). A kept setting, so the gate low-pass (fixed
+    // Hz, voice.rs:192) stays open over the window; the first runs' refusal came from the lane amounts and Strike below.
     const HELD_DEFAULT = 0.08;
     const surgeon = byId("surgeon");
     for (const check of ["pitch", "tuning"] as const) {

@@ -9,8 +9,8 @@
  * 10-pulse grid), velocity 1 (a profile's `pitchVelocity` in its pitch, tune and tuning scenes), A4 440; the
  * off-grid onset row at 130 bpm, pulse 3847 (a fractional frame at both page rates). Every scene of a profile at one
  * bpm lasts as long as its default scene: the note-on, then the note (sustaining profiles) and the release limit, or
- * the pitch window if it ends later, then TAIL_SECONDS. Every A/B render holds one note, first and alone (the spec's
- * Seeding rule: per-note variation is seeded by a note counter); `varies` holds two, and a profile's `pitchHits`
+ * the pitch window if it ends later, then TAIL_SECONDS. Every A/B render holds one note, first and alone (the note's
+ * Design, Seeding: per-note variation is seeded by a note counter); `varies` holds two, and a profile's `pitchHits`
  * (the clap: its hits reseeded from the hit counter, so both renders hear the same seeds) its pitch, tune and tuning
  * scenes hold that many, each lasting to the last hit's pitch window.
  */
@@ -94,8 +94,9 @@ const QUANTUM_FRAMES = 128;
 const PULSES_PER_BEAT = 960;
 
 const IDLE_AUTHORITY = source(
-  "no note, no output: the audit's gate (design: The checks, 0); a running sequencer or a constant in a filter path " +
-    "(crates/stock-devices/device-tubular/src/fx.rs:94,113) would make it non-zero",
+  "no note, no output: the audit's gate (debug/2026-12-17-instrument-contract/note.md, Design); a running sequencer or " +
+    "a constant in a filter path (crates/stock-devices/device-tubular/src/fx.rs:94,115-117: +1e-8 on the filter's " +
+    "output, bypassed while Cutoff is 1) would make it non-zero",
 );
 const DETERMINISM_AUTHORITY = source(
   "the SDK's determinism design (note chance from a hash of TimelineBox.seed, \"the same project always keeps the " +

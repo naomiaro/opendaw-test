@@ -2,7 +2,9 @@
 /**
  * The instrument contract audit's judges: pure functions from renders and the row's expected values to a verdict.
  * They hold no instrument knowledge; every expectation is an argument. A judge never returns its `holds` status on a
- * render whose window is under LEVEL_FLOOR_DB: it throws LevelFloorError (judgeIdle and the report* functions excepted).
+ * render whose window is under LEVEL_FLOOR_DB: it throws LevelFloorError. Excepted: judgeIdle and judgeIdleUnder (the
+ * gate reads no note), reportExactZero and the rows' reportLevels (they judge nothing); reportRatio takes the floor as
+ * a judged shift does.
  * A pitch reader that refuses (no pitch, too few matched peaks, no band energy) throws ReaderRefusedError. The page
  * records either throw as `error`, read by a person. Every verdict's `values` carries the raw figures read, so a row
  * can be re-judged from the summary without rendering again.
@@ -52,7 +54,7 @@ export const MIN_MATCHED_PARTIALS = 3;
 /**
  * The band-shift reader is coarse: on the same noise through one RBJ band-pass (Q 2) at f and 2f it read −10, +5, −30
  * and −63 cents at 48 kHz (f = 0.5, 1, 1.5, 3 kHz) and −3, −2, −34, −76 at 44.1 kHz: within 10 cents near 0.5..1 kHz,
- * 30..75 cents at 1.5..3 kHz. 50 cents keeps an 11-semitone pair (100 cents off) well outside. A profile judged by this
+ * 30..76 cents at 1.5..3 kHz. 50 cents keeps an 11-semitone pair (100 cents off) well outside. A profile judged by this
  * reader must place its band where the reader is accurate (the clap's pitch rows set Tone for it); that is the
  * profile's job, not the judge's.
  */
@@ -200,10 +202,10 @@ export function judgeOnsetOverFloor(
  * ONSET_RISE_SECONDS. The second test keeps a tiny stray sample at the note frame from standing for the note.
  *
  * Why not the 1e-6 crossing within `limitFrames` alone: the rows' limits are the first non-zero frame's (each cites
- * its source), and a soft attack crosses 1e-6 later — Vaporisateur and Composite at +4 against a limit of 1, at both
- * rates (the note's First runs). Why not a threshold relative to the peak: Vaporisateur's first non-zero frame lies
- * under 1e-6 with its peak at −7.5 dBFS, more than 112 dB down, so a relative threshold that passes it sits close to
- * float32's 144 dB resolution of the peak and reads next to nothing.
+ * its source), and a soft attack crosses 1e-6 a few frames later (an oscillator and an envelope both rising from 0 rise
+ * as a power of the frame count; the runs: the note's First runs). Why not a threshold relative to the peak: such a
+ * rise's first frame lies under 1e-6 with the peak near full scale, over 110 dB down, so a relative threshold that
+ * passes it sits close to float32's 144 dB resolution of the peak and reads next to nothing.
  */
 export function judgeOnset(holds: MrStatus, r: StereoRender, noteFrame: number, limitFrames: number): IcVerdict {
   const peakDb = requireStereoLevel(r, [noteFrame, r.left.length], "the note");
