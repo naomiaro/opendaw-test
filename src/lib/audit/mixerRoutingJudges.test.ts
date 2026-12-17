@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { dbToGain, sineSignal } from "./audioEffectSemanticsSignals";
 import { LevelFloorError } from "./audioEffectSemanticsJudges";
 import {
-  judgeAll, judgeGainDb, judgeLagFrames, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum, SUM_TOLERANCE_ABS,
+  judgeAll, judgeGainDb, judgeLagFrames, judgePeakRange, judgeSilent, judgeSinglePeak, judgeSum, judgeToneGainDb,
+  judgeToneSilent, SUM_TOLERANCE_ABS,
 } from "./mixerRoutingJudges";
 
 const RATE = 48000;
@@ -126,5 +127,33 @@ describe("judgeAll", () => {
     expect(both.figure).toBe("left: x; right: x");
     expect(both.values).toEqual({ "left.a": 1, "right.a": 1 });
     expect(judgeAll("as-source", { left: holds, right: off }).status).toBe("differs");
+  });
+});
+
+describe("judgeToneGainDb and judgeToneSilent", () => {
+  const RATE_T = 44100;
+  const window_t: [number, number] = [Math.round(0.25 * RATE_T), Math.round(0.75 * RATE_T)];
+  const a = sineSignal(440, -20, 1).make(RATE_T)[0];
+  const b = sineSignal(660, -20, 1).make(RATE_T)[0];
+  const mixOf = (dbA: number, dbB: number): Float32Array => a.map((v, i) => v * dbToGain(dbA) + b[i] * dbToGain(dbB));
+  it("reads one tone's gain beside another", () => {
+    expect(judgeToneGainDb("as-source", mixOf(-6, 0), a, 440, -6, window_t, RATE_T).status).toBe("as-source");
+    expect(judgeToneGainDb("as-source", mixOf(0, 0), a, 440, -6, window_t, RATE_T).status).toBe("differs");
+  });
+  it("reads a missing tone as differs, not as an error", () => {
+    const verdict = judgeToneGainDb("as-source", mixOf(-Infinity, 0), a, 440, 0, window_t, RATE_T);
+    expect(verdict.status).toBe("differs");
+    expect(verdict.values.gainDb ?? -Infinity).toBeLessThan(-100);
+  });
+  it("refuses an input tone under the floor", () => {
+    expect(() => judgeToneGainDb("as-source", mixOf(0, 0), new Float32Array(a.length), 440, 0, window_t, RATE_T)).toThrow(LevelFloorError);
+  });
+  it("holds on a removed tone beside a present one, and differs when the tone is there", () => {
+    expect(judgeToneSilent("as-source", mixOf(-Infinity, 0), 440, [660], window_t, RATE_T).status).toBe("as-source");
+    expect(judgeToneSilent("as-source", mixOf(-90, 0), 440, [660], window_t, RATE_T).status).toBe("differs");
+  });
+  it("refuses a silence whose floor tone is under −60 dBFS", () => {
+    expect(() => judgeToneSilent("as-source", mixOf(-Infinity, -Infinity), 440, [660], window_t, RATE_T)).toThrow(LevelFloorError);
+    expect(() => judgeToneSilent("as-source", mixOf(-Infinity, 0), 440, [], window_t, RATE_T)).toThrow(LevelFloorError);
   });
 });

@@ -1,7 +1,7 @@
 // Plain Node must load this file: no SDK value imports.
 import type { Stereo } from "./audioEffectSemanticsSignals";
-import { peakDb } from "./audioEffectSemanticsReaders";
-import { fmt, num, requireLevel } from "./audioEffectSemanticsJudges";
+import { peakDb, toneDb } from "./audioEffectSemanticsReaders";
+import { fmt, LEVEL_FLOOR_DB, LevelFloorError, num, requireLevel } from "./audioEffectSemanticsJudges";
 import { impulseOnsets } from "./mixerRoutingSignals";
 
 export type MrStatus = "as-claimed" | "as-source" | "differs" | "reported";
@@ -50,6 +50,58 @@ export function judgeSilent(
     status: pick(holds, outDb < SILENCE_DB),
     figure: `${fmt(outDb)} dBFS against the ${fmt(SILENCE_DB)} dBFS silence line`,
     values: { outDb: num(outDb), companionDb: num(peakDb(companion, from, to)) }
+  };
+}
+
+/**
+ * The `hz` component of `out` against the same component of `input`, in dB, over a window holding whole cycles of
+ * every tone present (the DFT bins are then orthogonal, so the other tones do not leak in). The input is floored; the
+ * output is not: a tone the engine removed reads its gain as −inf, `differs`, which is the reading a solo row needs.
+ */
+export function judgeToneGainDb(
+  holds: MrStatus,
+  out: Float32Array,
+  input: Float32Array,
+  hz: number,
+  expectedDb: number,
+  window: [number, number],
+  rate: number
+): MrVerdict {
+  const [from, to] = window;
+  const inDb = toneDb(input, from, to, hz, rate);
+  if (!(inDb >= LEVEL_FLOOR_DB)) {
+    throw new LevelFloorError(`input ${hz} Hz reads ${fmt(inDb)} dBFS, under the ${LEVEL_FLOOR_DB} dBFS floor`);
+  }
+  const gainDb = toneDb(out, from, to, hz, rate) - inDb;
+  return {
+    status: pick(holds, Math.abs(gainDb - expectedDb) <= LEVEL_TOLERANCE_DB),
+    figure: `${hz} Hz ${fmt(gainDb)} dB, expected ${fmt(expectedDb)} dB`,
+    values: { gainDb: num(gainDb), expectedDb }
+  };
+}
+
+/**
+ * The `hz` component of `out` under the silence line, floored on the loudest of `floorHz` in the same channel (a
+ * render that carried nothing throws instead of reading every tone as silent).
+ */
+export function judgeToneSilent(
+  holds: MrStatus,
+  out: Float32Array,
+  hz: number,
+  floorHz: readonly number[],
+  window: [number, number],
+  rate: number
+): MrVerdict {
+  const [from, to] = window;
+  const floorDb = Math.max(-Infinity, ...floorHz.map((f) => toneDb(out, from, to, f, rate)));
+  if (!(floorDb >= LEVEL_FLOOR_DB)) {
+    throw new LevelFloorError(`the floor tones (${floorHz.join(", ") || "none"} Hz) read ${fmt(floorDb)} dBFS, under the ${LEVEL_FLOOR_DB} dBFS floor`);
+  }
+  const outDb = toneDb(out, from, to, hz, rate);
+  return {
+    status: pick(holds, outDb < SILENCE_DB),
+    figure: `${hz} Hz ${fmt(outDb)} dBFS against the ${fmt(SILENCE_DB)} dBFS silence line`,
+    values: { outDb: num(outDb), floorDb: num(floorDb) }
   };
 }
 

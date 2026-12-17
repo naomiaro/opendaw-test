@@ -12,6 +12,7 @@ import { impulseTrainSignal, msToFrames } from "./mixerRoutingSignals";
 import { BUS_ROWS } from "./mixerRoutingRows/bus";
 import { LEVEL_SIGNALS } from "./mixerRoutingRows/common";
 import { FLOW_ROWS } from "./mixerRoutingRows/flow";
+import { SOLO_ROWS, SOLO_SIGNALS } from "./mixerRoutingRows/solo";
 import { STRIP_ROWS } from "./mixerRoutingRows/strip";
 import { MR_FAMILIES, renderRow, type MrAnyRow, type MrContext, type MrFamily } from "./mixerRoutingRows/types";
 
@@ -29,7 +30,7 @@ const TRAIN = impulseTrainSignal(0.25, 0.5, 3, TRAIN_DBFS, TRAIN_SECONDS);
 /** An onset is a sample above half the impulse's amplitude */
 const TRAIN_ONSET = dbToGain(TRAIN_DBFS) / 2;
 
-export const MR_SIGNALS: ReadonlyMap<string, AesSignal> = new Map([TRAIN, ...LEVEL_SIGNALS].map((signal) => [signal.key, signal]));
+export const MR_SIGNALS: ReadonlyMap<string, AesSignal> = new Map([TRAIN, ...LEVEL_SIGNALS, ...SOLO_SIGNALS].map((signal) => [signal.key, signal]));
 
 // ---- scripts ----------------------------------------------------------------------------------------------------
 
@@ -104,7 +105,7 @@ const PDC_ROWS: readonly MrAnyRow[] = [
   }),
 ];
 
-export const MR_ROWS: readonly MrAnyRow[] = [...LEVEL_ROWS, ...STRIP_ROWS, ...FLOW_ROWS, ...BUS_ROWS, ...PDC_ROWS];
+export const MR_ROWS: readonly MrAnyRow[] = [...LEVEL_ROWS, ...STRIP_ROWS, ...FLOW_ROWS, ...BUS_ROWS, ...SOLO_ROWS, ...PDC_ROWS];
 
 const isFamily = (value: string): value is MrFamily => (MR_FAMILIES as readonly string[]).includes(value);
 

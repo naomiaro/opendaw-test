@@ -8,7 +8,7 @@ import type { Constraints } from "@opendaw/lib-box";
 import { fmt } from "../audioEffectSemanticsJudges";
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
 import { gainsDb, HALF_DB, leftSilent, sidesEqual, silentAgainstCompanion, TONE, TONE_SECONDS, unitA } from "./common";
-import { rangeRow, renderRow, type MrAnyRow } from "./types";
+import { rangeRow, renderRow, type MrAnyRow, type MrRangeContext } from "./types";
 
 const MANUAL_FADER = { min: -54, max: 6 } as const;
 
@@ -19,7 +19,7 @@ function numericRange(constraints: Constraints.Float32): { min: number; max: num
 }
 
 const faderRange = (holds: MrStatus) =>
-  ({ audioUnit }: { audioUnit: { readonly volume: { readonly constraints: Constraints.Float32 } } }): MrVerdict => {
+  ({ audioUnit }: MrRangeContext): MrVerdict => {
     const schema = numericRange(audioUnit.volume.constraints);
     const ok = schema.min === MANUAL_FADER.min && schema.max === MANUAL_FADER.max;
     return {

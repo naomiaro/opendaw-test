@@ -9,9 +9,10 @@
  * Processing the sum and summing the separately processed parts then differ by 2.70 dB RMS (computed in Node at
  * 48 kHz on these two signals before the first run: the parts' sum over the clipped sum); the control row reports the
  * rendered figure as `rmsDiffDb`. The sum row is judged sample by sample within 10 × SUM_TOLERANCE_ABS (1e-5): the
- * bus sums in float32 and so does TONE_SUM, but a device in the path leaves room for its own float noise.
+ * bus sums in float32 and so does TONE_SUM, but a device in the path leaves room for its own float noise. The row also
+ * reads both renders' peaks at the hard clip's 0 dBFS, so an inert device (both renders the unprocessed sum) cannot pass.
  */
-import { SUM_TOLERANCE_ABS } from "../mixerRoutingJudges";
+import { judgeAll, judgePeakRange, SUM_TOLERANCE_ABS, type MrStatus } from "../mixerRoutingJudges";
 import type { DeviceSpec, SceneSpec } from "../mixerRoutingScene";
 import {
   DRY, FX, gainsDb, leftSilent, returnAlone, rmsDiffDb, silentAgainstCompanion, sumOfRenders, TONE, TONE_B,
@@ -30,6 +31,15 @@ const intoG = (regions: SceneSpec["regions"], g: SceneSpec["strips"] = {}, devic
   routes: Object.fromEntries(Object.keys(regions).map((unit) => [unit, G.key])),
   strips: g,
   devices,
+});
+
+/**
+ * Both renders peak at the hard clip's 0 dBFS (within 0.1 dB): the device is active. An inert Waveshaper would leave
+ * the two renders equal at the unprocessed sum's −6 dBFS, and the sum alone would pass on it.
+ */
+const clipped = (holds: MrStatus, renders: readonly Float32Array[][]) => ({
+  "clipped whole": judgePeakRange(holds, renders[0], -0.1, 0.1),
+  "clipped reference": judgePeakRange(holds, renders[1], -0.1, 0.1),
 });
 
 const GROUP_MIXING = "group-bus.md §4 Mixing: \"A group bus is a channel like any other. It has its own effects, volume, pan, mute, solo, sends and output.\"";
@@ -55,7 +65,10 @@ export const BUS_ROWS: readonly MrAnyRow[] = [
       { label: "A and B into g, Waveshaper on g", scene: intoG({ A: TONE.key, B: TONE_B.key }, {}, [SHAPER]) },
       { label: "A carrying A + B into g, Waveshaper on g", scene: intoG({ A: TONE_SUM.key }, {}, [SHAPER]) },
     ],
-    judge: sumOfRenders(SUM_TOLERANCE_DEVICE),
+    judge: (holds) => (renders, ctx) => judgeAll(holds, {
+      sum: sumOfRenders(SUM_TOLERANCE_DEVICE)(holds)(renders, ctx),
+      ...clipped(holds, renders),
+    }),
   }),
   renderRow({
     id: "bus-volume", family: "bus", authority: "manual", label: "A bus's own volume",

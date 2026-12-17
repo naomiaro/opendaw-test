@@ -259,6 +259,12 @@ describe("the strip, flow and bus judges", () => {
     expect(() => row("strip-mute-silences").judge([silent(), silent()], ctxFor("strip-mute-silences"))).toThrow(/floor/);
     expect(() => row("strip-pan-law-plus-1").judge([silent()], ctxFor("strip-pan-law-plus-1"))).toThrow(/floor/);
   });
+  it("bus-effect-on-sum does not pass on an inert device: the whole and the pre-summed unit both unprocessed", () => {
+    const unprocessed = add(scale(tone(), 0), scale(toneB(), 0));
+    const verdict = row("bus-effect-on-sum").judge([unprocessed, unprocessed], ctxFor("bus-effect-on-sum"));
+    expect(verdict.status).toBe("differs");
+    expect(verdict.figure).toMatch(/clipped/);
+  });
   it("a sum row with a silent addend throws", () => {
     expect(() => row("bus-sum").judge([scale(tone(), 0), scale(tone(), 0), silent()], ctxFor("bus-sum"))).toThrow(/floor/);
   });

@@ -7,7 +7,7 @@
  * goes into a muted bus, so the master holds only what the send carried.
  */
 import {
-  FX, gainsDb, HALF_DB, leftSilent, returnAlone, silentAgainstCompanion, sumOfRenders, TONE, TONE_SECONDS,
+  directWithSend, gainsDb, HALF_DB, leftSilent, returnAlone, silentAgainstCompanion, sumOfRenders, TONE, TONE_SECONDS,
 } from "./common";
 import { renderRow, type MrAnyRow } from "./types";
 
@@ -41,11 +41,8 @@ export const FLOW_ROWS: readonly MrAnyRow[] = [
     claim: "\"The original signal continues to its destination while the bus processes a tapped portion. Both contribute to the final mix.\" (audio-bus.md, Sends vs Direct Routing) — dry + return equals the dry path and the return rendered apart, each floored, within 1e-6",
     seconds: TONE_SECONDS,
     renders: [
-      {
-        label: "A to the master with a −6 dB send",
-        scene: { regions: { A: TONE.key }, buses: [FX], sends: [{ from: "A", to: FX.key, gainDb: -6 }] },
-      },
-      { label: "A to the master, no send", scene: { regions: { A: TONE.key }, buses: [FX] } },
+      { label: "A to the master with a −6 dB send", scene: directWithSend({ gainDb: -6 }) },
+      { label: "A to the master, no send", scene: directWithSend() },
       { label: "the −6 dB return alone", scene: returnAlone({}, { gainDb: -6 }) },
     ],
     judge: sumOfRenders(),

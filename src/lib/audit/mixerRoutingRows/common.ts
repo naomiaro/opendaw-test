@@ -138,3 +138,9 @@ export const returnAlone = (strip: StripSettings = {}, send: Omit<SendSpec, "fro
 /** Unit A plays TONE straight to the master with these strip settings */
 export const unitA = (strip: StripSettings = {}): SceneSpec => ({ regions: { A: TONE.key }, strips: { A: strip } });
 
+/** Unit A plays TONE straight to the master beside the FX bus, with a send to it when `send` is given */
+export const directWithSend = (send?: Omit<SendSpec, "from" | "to">): SceneSpec => ({
+  regions: { A: TONE.key },
+  buses: [FX],
+  ...(send === undefined ? {} : { sends: [{ from: "A", to: FX.key, ...send }] }),
+});
