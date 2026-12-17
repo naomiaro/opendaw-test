@@ -1,5 +1,4 @@
-**Not posted.** Not ready until the stored-bpm run in the note's "Not measured yet" is done and its figures replace
-the read-from-code sentence below.
+**Not posted.**
 **Target:** andremichelle/openDAW (issue)
 **Title:** Modulation: under tempo automation a Sync LFO advances at the project's stored bpm
 
@@ -22,6 +21,18 @@ update. The update spacing in the render confirms the lane played (160 then 125 
 | 48 000 | 382 of 768 | all after the step | 8.000, 16.000, 24.000, 32.000 (187.5 bpm: 8.000 a quantum; 240 bpm: 10.24) |
 | 44 100 | 382 of 768 | all after the step | 8.708, 17.415, 26.123, 34.830 (187.5 bpm: 8.7075; 240 bpm: 9.36) |
 
+The same scene with only the stored bpm changed (48 kHz; the lane still 187.5 → 240, and the update spacing again
+following it):
+
+| stored bpm | ticks off | per quantum, read back |
+|---|---|---|
+| 170 | 767 of 768, from the first quantum | 7.2533 pulses (170 bpm) in both bars |
+| 150 | 383 of 768, the first bar only | 6.4 pulses (150 bpm) in the first bar; the second bar on one turn per beat |
+
+So the advance follows the stored bpm, not the tempo the modulator started at. In the 150 case the second bar's
+quanta (10.24 pulses at 240 bpm) are more than half a quantum away from the modulator's 6.4, and it lands on the song
+position every quantum (read from the source below).
+
 Page: https://opendaw-test.pages.dev/modulation-audit-debug-demo?row=sync-under-tempo-automation (`&rate=44100` for
 the second rate). Note:
 https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation-sync-tempo-automation/note.md
@@ -30,10 +41,11 @@ Read from the source: each quantum `render` first calls `self.transport.set_bpm(
 (`crates/engine/src/lib.rs:2164`), which sets the live bpm to the stored one (`crates/transport/src/transport.rs:122`).
 `advance_modulation` then takes `quantum_pulses` from `self.transport.bpm()` (`lib.rs:2757-2758`) and advances the
 modulators by it (`:2768`). The tempo lane is evaluated afterwards, inside `render_quantum` (`lib.rs:2232`;
-`eval_tempo`, `transport.rs:389-394`). In the measured scene the stored bpm and the first bar's tempo are both 187.5,
-so the run does not by itself separate the two.
+`eval_tempo`, `transport.rs:389-394`). After the advance the modulators expect the position to have moved by those
+pulses (`lib.rs:2779`); when the song position is more than half a quantum from that, `advance_modulation` re-anchors
+to it instead (`:2762-2764`, `:2770`), which is the 150 case's second bar.
 
-Not run: live playback, a ramped tempo lane, and Free (it advances by seconds).
+Not run: live playback, a ramped tempo lane, Free (it advances by seconds), and the stored-bpm runs at 44.1 kHz.
 
 Searched the tracker (open and closed) for "modulator tempo", "modulation loop", "LFO phase" and "modulator phase":
 no issue on this. The nearest is #604 (Modulator rework).

@@ -176,8 +176,8 @@ control again.
   against the SDK's public `RandomModulatorBoxAdapter.draw`.
 - Live playback, MIDI on modulator controls, and the header menu's UI are not measured; every row is an offline render
   or a box-graph check.
-- `sync-under-tempo-automation` runs with the stored bpm equal to the lane's first value (187.5); separating the stored
-  bpm from the first tempo needs the run named in the finding's note.
+- `sync-under-tempo-automation` runs with the stored bpm equal to the lane's first value (187.5); the finding's note
+  holds the two runs that separate them (stored 170 and 150).
 
 ## Runs
 

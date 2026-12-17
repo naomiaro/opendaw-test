@@ -2,7 +2,6 @@
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. Draft waiting for a read:
 [`drafts/TO-REVIEW-openDAW-modulation-sync-tempo-automation.md`](./drafts/TO-REVIEW-openDAW-modulation-sync-tempo-automation.md).
-One measurement is still open (below: a stored bpm that differs from both lane values).
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `sync-under-tempo-automation`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
@@ -37,18 +36,27 @@ since the bar line), sit on 8.000, 16.000, 24.000, 32.000 pulses at 48 kHz and 8
 8.7075). At 240 bpm a quantum is 10.24 pulses (9.36 at 44.1 kHz). So after the step every quantum advances by 187.5
 bpm's pulses, including the second one: the modulator does not take the new tempo a quantum late; it does not take it.
 
-## Not measured yet
+### The stored bpm, separated from the first tempo
 
-- 187.5 is both the stored bpm and the first bar's tempo, so the measurement does not tell "the stored bpm" from "the
-  tempo the modulator started with". Run to separate them: in `src/lib/audit/modulationRows/transport.ts`, the `TEMPO`
-  scene's `bpm: TEMPO_FROM` set to `bpm: 170` (a local edit, not committed), then
-  `modulation-audit-debug-demo.html?row=sync-under-tempo-automation` at 48 kHz. Read from the source (below), the
-  prediction is: ticks off in bar 1 as well, the first at quantum 1, each quantum advancing by 7.2533 pulses (170 bpm)
-  in both bars, the spacing premise still holding (the lane drives the transport). With a stored bpm far enough off
-  that a quantum's pulses differ by more than half a quantum (e.g. 150 against 240: 6.4 against 10.24 pulses), the
-  engine re-anchors every quantum instead (`continuous` fails), so such a bar would read on the model.
-- Live playback; a ramped (linear) tempo lane; Free (it advances by seconds, not pulses, and is not affected by
-  reading).
+187.5 is both the stored bpm and the first bar's tempo in the audit's scene, so two more runs changed only the stored
+bpm (a local edit of the `TEMPO` scene's `bpm` in `src/lib/audit/modulationRows/transport.ts`, reverted after; the
+lane unchanged, 187.5 → 240), 48 kHz, `?row=sync-under-tempo-automation`, 2026-12-17. In both the tick-spacing premise
+held (the row read `differs`, not an error), so the transport followed the lane.
+
+| stored bpm | summary | ticks off | first four off (quantum), got against expected | read back as pulses since pulse 0 |
+|---|---|---|---|---|
+| 170 | `modulation-summary-1797534921008.json` | 767 of 768, from tick 1 (quantum 1) | 0.518982 / 0.520934, 0.537921 / 0.541811, 0.556775 / 0.562574, 0.594057 / 0.603528 (quanta 1, 2, 3, 5) | 7.253, 14.507, 21.760, 36.267 = 7.2533 a quantum (170 bpm; 187.5 bpm is 8.000) |
+| 150 | `modulation-summary-1797534954939.json` | 383 of 768, bar 1 only | 0.516750 / 0.520934, 0.533471 / 0.541811, 0.550133 / 0.562574, 0.583165 / 0.603528 (quanta 1, 2, 3, 5) | 6.4, 12.8, 19.2, 32.0 = 6.4 a quantum (150 bpm) |
+
+At 170 the modulator advances by the stored bpm's pulses in both bars. At 150 it does in bar 1, and bar 2 is on the
+model: there a quantum is 10.24 pulses against the modulator's 6.4, more than half a quantum apart, so the engine
+re-anchors to the song position every quantum (below). A first 150 attempt ran a stale cached module and returned the
+170 figures; it is discarded.
+
+## Not measured
+
+Live playback; a ramped (linear) tempo lane; Free (it advances by seconds, not pulses); the 44.1 kHz rate for the
+stored-bpm runs.
 
 ## Mechanism (read from the source, not measured)
 
