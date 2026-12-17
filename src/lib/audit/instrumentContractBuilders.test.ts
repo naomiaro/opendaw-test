@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { Option, UUID } from "@opendaw/lib-std";
 import { Int32Field, SchemaBox, type Box } from "@opendaw/lib-box";
-import { AudioFileBox, PlayfieldDeviceBox } from "@opendaw/studio-boxes";
+import { AudioFileBox, NoteEventBox, NoteRegionBox, PlayfieldDeviceBox } from "@opendaw/studio-boxes";
 import { AudioUnitFactory, InstrumentFactories, PlayfieldPads, PluginBoxes, ProjectSkeleton, type InstrumentFactory } from "@opendaw/studio-adapters";
 import { AudioUnitType, IconSymbol } from "@opendaw/studio-enums";
-import { transact } from "@/lib/testing/boxGraphFixtures";
-import { addSamplerZone, applyOverride, configurePlugin, overridePaths, resolveOverrideField } from "./instrumentContractBuilders";
+import { noteTracksFixture, transact } from "@/lib/testing/boxGraphFixtures";
+import { addSamplerZone, applyOverride, configurePlugin, overridePaths, regionNoteCount, resolveOverrideField } from "./instrumentContractBuilders";
 
 const skeleton = () => ProjectSkeleton.empty({ createOutputMaximizer: false, createDefaultUser: false });
 
@@ -100,5 +100,25 @@ describe("overridePaths", () => {
     const padPaths = overridePaths(playfield).map((p) => p.path);
     expect(padPaths).toContain("pad.gain");
     expect(padPaths).toContain("padDevice.rootKey");
+  });
+});
+
+describe("regionNoteCount", () => {
+  it("counts the notes in the region's collection, not the regions that own it", () => {
+    const { boxGraph, collections: { a } } = noteTracksFixture(["a"], 15360);
+    const region = a.owners.pointerHub.incoming().map((p) => p.box).find((b): b is NoteRegionBox => b instanceof NoteRegionBox);
+    if (region === undefined) throw new Error("fixture has no region");
+    expect(regionNoteCount(region)).toBe(0);
+    transact(boxGraph, () => {
+      for (const position of [0, 960]) {
+        NoteEventBox.create(boxGraph, UUID.generate(), (box) => {
+          box.events.refer(a.events);
+          box.position.setValue(position);
+          box.duration.setValue(960);
+          box.pitch.setValue(60);
+        });
+      }
+    });
+    expect(regionNoteCount(region)).toBe(2);
   });
 });

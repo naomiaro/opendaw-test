@@ -13,7 +13,7 @@ import type { Project } from "@opendaw/studio-core";
 import { renderOfflineSlice } from "@/lib/offlineScan";
 import { removeCopyMaximizer } from "./midiEffectChain";
 import {
-  applyOverride, CONTRACT_REGION_PULSES, overrideReadBack, resolveOverrideField, rigKey, type ContractRig,
+  applyOverride, CONTRACT_REGION_PULSES, overrideReadBack, regionNoteCount, resolveOverrideField, rigKey, type ContractRig,
 } from "./instrumentContractBuilders";
 import type { Scene, StereoRender } from "./instrumentContractTypes";
 
@@ -69,7 +69,7 @@ export function applyScene(copy: Project, rig: ContractRig, scene: Scene): void 
   if (rootBox.baseFrequency.getValue() !== Math.fround(scene.baseFrequency)) {
     throw new Error(`baseFrequency reads ${rootBox.baseFrequency.getValue()}, written ${scene.baseFrequency}`);
   }
-  const written = region.events.targetVertex.unwrap(`the region of ${key} has no event collection`).pointerHub.incoming().length;
+  const written = regionNoteCount(region);
   if (written !== scene.notes.length) throw new Error(`the region of ${key} holds ${written} notes, the scene ${scene.notes.length}`);
   for (const override of scene.overrides) {
     const read = resolveOverrideField(instrument, override.path).getValue();

@@ -25,7 +25,7 @@ import {
 } from "@opendaw/lib-box";
 import type { ppqn } from "@opendaw/lib-dsp";
 import {
-  ApparatDeviceBox, AudioFileBox, InstrumentCompositeBox, InstrumentCompositeCellBox, PlayfieldDeviceBox,
+  ApparatDeviceBox, AudioFileBox, InstrumentCompositeBox, InstrumentCompositeCellBox, NoteEventCollectionBox, NoteRegionBox, PlayfieldDeviceBox,
   WerkstattParameterBox,
 } from "@opendaw/studio-boxes";
 import {
@@ -296,6 +296,13 @@ export async function buildContractRig(project: Project, localAudioBuffers: Map<
   }
   for (const uuid of samples) await awaitSampleLoader(project.sampleManager.getOrCreate(uuid), SAMPLE_LOAD_DEADLINE_MS);
   return { units };
+}
+
+/** The notes in a region's event collection. `region.events` points at the collection's `owners` field (whose
+ *  incoming pointers are the regions), so the notes are the incoming pointers of the collection's `events` field. */
+export function regionNoteCount(region: NoteRegionBox): number {
+  const collection = asInstanceOf(region.events.targetVertex.unwrap("the region has no event collection").box, NoteEventCollectionBox);
+  return collection.events.pointerHub.incoming().length;
 }
 
 /** Throws the audit's error for a path that does not resolve */
