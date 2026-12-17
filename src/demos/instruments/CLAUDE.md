@@ -138,3 +138,8 @@ Two-commit pattern replace (`modify` + `append`): `references/core.md`. What fol
   the page reads as "engine dead" (taps measure 0 RMS in every mode). Re-fetch
   `boundingBox()` immediately before each mouse gesture; if taps suddenly measure 0,
   screenshot FIRST and look for an open dropdown before debugging audio.
+
+### Instrument contract audit
+`instrument-contract-audit-debug-demo.html` checks one shared contract on every note-playing instrument (profiles in
+`src/lib/audit/instrumentContractProfiles/`; run, rows and findings: `debug/2026-12-17-instrument-contract/note.md`,
+standing sweep in the root CLAUDE.md). A new instrument gets a profile there, not a page of its own.

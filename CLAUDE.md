@@ -410,6 +410,22 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   frame off, a freeze rule changed) and an `error` row is a harness failure. Rows and judges
   `src/lib/audit/freezeBounce.ts`, note `debug/2026-12-15-freeze-vs-bounce/note.md`. The demo page's own figures (sound
   check, DSP load) are measured in the same note, not part of the sweep.
+- After SDK upgrades, also run the instrument contract audit: `instrument-contract-audit-debug-demo.html` then
+  `?rate=44100` — a real click on Run audit once "Ready" shows, offline, silent, no hardware, about 34 seconds per
+  rate (259 rows). One shared contract (idle silence, onset on and off the 10-pulse grid, pitch, tune, project tuning,
+  velocity, release, determinism, per-note variation) on 22 note-playing instruments, each rendered offline from a
+  track note against its profile; 14 positive controls (`control-*`) must read `differs`. Expect every row OK
+  (`as-claimed`, `as-source`; `differs` for the controls), no expected not-OK rows. A finished run leaves `#audit-state`
+  at `data-audit-state="done"` with `data-counts="259,0,0"` (ok, not ok, errored) and its summary in
+  `.verify-output/instrument-contract-summary-<token>.json` (`done:no-summary` on a host without the sink,
+  `done:upload-failed` when the upload failed otherwise: the rows stand, the file is missing). `reported` rows carry
+  figures, no verdict: determinism-twin, release-zero where no exact-zero constant is cited, and tuning on Apparat,
+  Cubed and Surgeon (they ignore A4, finding in `debug/2026-12-17-instrument-project-tuning/`). An `idle not silent`
+  error on an instrument's rows means its gate row failed: read the gate row. `?instrument=` / `?check=` filter (a
+  `?check=` run without `idle` runs ungated). The companion `instrument-claims-debug-demo.html?row=all` (then
+  `&rate=44100`) reads BUG PRESENT on both rows (Cubed's Env Mod 0, the clap's room); FIXED means a fix landed. Rows
+  `src/lib/audit/instrumentContractRows.ts`, judges `instrumentContractJudges.ts`, profiles
+  `src/lib/audit/instrumentContractProfiles/`, note `debug/2026-12-17-instrument-contract/note.md`.
 - After SDK upgrades, also re-run the standing combined MIDI + audio sweep:
   `midi-audio-combined-audit-debug-demo.html?scenario=all&bpm=120` — Chrome, a real click on
   Run, the IAC Driver online, the laptop's built-in microphone and speakers (an interface is

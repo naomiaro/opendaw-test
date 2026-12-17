@@ -3,12 +3,40 @@
 Started 2026-12-17, SDK 0.1.8. One shared contract (idle silence, onset, pitch and tune, project tuning, velocity,
 release, determinism, per-note variation) checked on every note-playing instrument the SDK ships, offline, on the
 unlisted page [`instrument-contract-audit-debug-demo.html`](../../instrument-contract-audit-debug-demo.html). Design:
-[`docs/superpowers/specs/2026-12-17-instrument-contract-audit-design.md`](../../docs/superpowers/specs/2026-12-17-instrument-contract-audit-design.md)
-(in-flight; its durable decisions move here before it is deleted).
+see Design below.
 
 Builders `src/lib/audit/instrumentContractBuilders.ts`, scenes `src/lib/audit/instrumentContractScene.ts`, shapes
 `src/lib/audit/instrumentContractTypes.ts`, the field lists for the profiles
 `src/lib/audit/instrumentContractProfiles/fieldPaths.json` (from the 48 kHz probe).
+
+## Design
+
+Next gap in the coverage survey after the modulation audit. The user chose two stages: first a shared contract on every
+note-playing instrument (this audit, wide and shallow), later audits per family reading each manual's own claims on
+this harness. Soundfont (needs a `.sf2` writer and a path around the throwing `soundfontService`), Tape, MIDI Output and
+Wclap are out; Cubed's and Surgeon's own sequencers and Guitar's Chords mode are out (only their response to track
+notes). An offline page (`renderOfflineSlice`, `?rate=44100`, `#audit-state`, summary upload) was chosen over Vitest
+rendering in Node, which is unproven for stock instruments linked through `device-linker`.
+
+- Expected values come from the manual's words, equal temperament against the project's A4, or a constant cited as
+  `source: <file:line>`; never a port of a crate's DSP (AGPL). A profile's limits are set from the manual or the
+  instrument's nature with their reason BEFORE the first full run; a failing row is read, not re-banded.
+- Profiles split in two: a data profile (`instrumentContractProfiles/`, no SDK value imports, loaded by Node tests) and
+  a builder (`instrumentContractBuilders.ts`, imports the SDK, applies field paths and values to the render copy).
+  Per-check overrides isolate the claim (a kick's Drift 0), each with a reason; applied paths are in the row's envelope.
+- Seeding: a note's `event.id` (Guitar, Neon) and a hit counter (hat, cymbal, rim, clap) seed per-note variation, so
+  every A/B render plays its note FIRST and alone; only the `varies` rows put two notes in one render. The clap's
+  eight-hit scenes are the one exception, justified by reseeding from the counter (First runs).
+- Common scene: 120 bpm, master Maximizer removed on the copy, a region at bar 2, the unit under test soloed, velocity 1.
+  Idle is the gate: a profile whose idle row fails has its other rows read `error` (`idle not silent`).
+- Release: voices are cut at a threshold, not decayed to zero, and no manual states when output becomes exactly zero, so
+  `release` is judged (below −120 dBFS from the limit) and `release-zero` is reported unless a source constant is cited.
+- Determinism is byte-identical SHA-256 of two renders of one copy; a rebuild with new UUIDs is reported, not judged
+  (UUID order sets the summing order). Identical scenes render once per run (scene cache); the second determinism render
+  is forced past it.
+- Controls: 14 `control-*` rows must read `differs`, every judge is unit-tested on a synthesised defect, and every
+  comparison carries an absolute level floor.
+- `?probe=1` (the spike's five-scene render below) stays in the page for re-measuring the figures in the tables.
 
 ## Probe (spike)
 
