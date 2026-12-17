@@ -250,6 +250,15 @@ from a device's folder rather than the checkout's root, all rewritten.
 The probe's −1.652e-6 for Cubed's idle render (Probe observations) is the sample at its first non-zero frame, frame 0,
 not the render's peak; the runs report the peak.
 
+### Runs on the merged code
+
+After the PR review's fixes (the gate kept on a `?check=` run, render deadlines, the onset crossing rule, the window
+floors), both pages were run again with a real click in Chrome on SDK 0.1.8: the audit read 259 OK / 0 not OK / 0
+errored at both rates (tokens 1797549360590 at 48 kHz, 1797549419138 at 44.1 kHz, about 34 s each), every control
+OK; `instrument-claims-debug-demo.html?row=all` read BUG PRESENT on both rows at both rates with `data-upload`
+`uploaded` and the same figures as before (Cubed span 5.53 dB; clap key 48 +7.57 / +7.13 st, key 72 −7.87 / −8.01
+st at 48 / 44.1 kHz).
+
 ## Findings
 
 Each in its own dated folder (with its note and draft); this audit's runs are the measurement for the first two, an
