@@ -101,6 +101,11 @@ next tick.
 - Smooth is judged by property, not by a curve (the manual names none): between the previous step and its own, one
   way, nearer the previous value in the glide's first half, not arrived before the glide's last tenth, on its value
   from `smooth` of the step on. A linear and an eased glide both hold in the tests.
+- The Levels rows count distinct held values bit for bit, not within a tolerance: a quantiser's levels land on the same
+  f32, while seed 4242's continuous draws at steps 18 and 45 sit 1.6e-6 apart (the SDK's `draw` mirror), which the
+  first build's 4 × MODEL_TOL / depth merged into a false repeat (47 of 48 at both rates).
+- `random-phase` reads A on B's step grid, as the claim puts it (Phase 0.25 × Loop 8 = 2 whole steps); when A is not
+  held there, its figure scans grid offsets in 1/32 step and shifts 0..7 for the reading the engine does give.
 - `macro-no-time-base` is in the `random` family (the plan grouped it with Random). Its automated Macro is judged
   against the lane read at each quantum's start, where the engine refreshes a modulator's own parameters; the figure
   also gives the worst error with the lane read at the tick.

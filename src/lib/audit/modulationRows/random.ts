@@ -91,10 +91,28 @@ function shortestPeriod(raws: readonly number[], maxPeriod: number): number | nu
   return null;
 }
 
-const distinctOf = (raws: readonly number[], tol: number): number => {
-  const sorted = [...raws].sort((a, b) => a - b);
-  return sorted.reduce((count, raw, i) => (i === 0 || raw - sorted[i - 1] > tol ? count + 1 : count), 0);
-};
+/**
+ * Distinct held values, compared bit for bit: a quantiser's levels are one computation each and land on the same f32,
+ * while two continuous draws apart by a few ulp are distinct (seed 4242 draws steps 18 and 45 1.6e-6 apart, which a
+ * tolerance of 4 × DRAW_TOL merged)
+ */
+const distinctOf = (draws: readonly Draw[]): number => new Set(draws.map((draw) => draw.value)).size;
+
+/** Steps sharing a held value bit for bit, and the two nearest values that are not shared */
+function collisionsOf(draws: readonly Draw[]): string {
+  const byValue = new Map<number, number[]>();
+  for (const draw of draws) byValue.set(draw.value, [...(byValue.get(draw.value) ?? []), draw.index]);
+  const shared = [...byValue].filter(([, steps]) => steps.length > 1).map(([value, steps]) => `steps ${steps.join(", ")} at ${value}`);
+  const sorted = [...byValue.keys()].sort((a, b) => a - b);
+  let nearest = { gap: Infinity, a: NaN, b: NaN };
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] - sorted[i - 1] < nearest.gap) nearest = { gap: sorted[i] - sorted[i - 1], a: sorted[i - 1], b: sorted[i] };
+  }
+  const near = Number.isFinite(nearest.gap)
+    ? `nearest distinct values: steps ${byValue.get(nearest.a)!.join(", ")} and ${byValue.get(nearest.b)!.join(", ")}, ${nearest.gap.toExponential(2)} apart`
+    : "one value";
+  return `${shared.length > 0 ? `shared: ${shared.join("; ")}` : "no value shared"}; ${near}`;
+}
 
 // random-seed-deterministic / random-seed-changes: two modulators in one render
 const SAME_SEED = renderOf("two Random modulators, both seed 4242, on A and B", [
@@ -167,7 +185,7 @@ const quantiseJudge = (holds: MrStatus) => (renders: readonly TransportRender[],
   requireRenders("random-levels-quantise", renders, 1);
   const draws = drawsOf(renders[0], LEVELS_5, "A", ctx);
   const raws = draws.map((draw) => draw.raw);
-  const seen = distinctOf(raws, 4 * DRAW_TOL);
+  const seen = distinctOf(draws);
   if (seen < MIN_LEVELS_SEEN) throw new Error(`only ${seen} distinct values in ${raws.length} steps: too few to judge a quantiser`);
   return allOf(holds, [heldPart(holds, draws, "A"), { label: "levels", verdict: judgeLevels(holds, raws, 5, 4 * DRAW_TOL) }]);
 };
@@ -177,10 +195,14 @@ const continuousJudge = (holds: MrStatus) => (renders: readonly TransportRender[
   requireRenders("random-levels-zero-continuous", renders, 1);
   const draws = drawsOf(renders[0], LEVELS_0, "A", ctx);
   const raws = draws.map((draw) => draw.raw);
-  const distinct = distinctOf(raws, 4 * DRAW_TOL);
+  const distinct = distinctOf(draws);
   return allOf(holds, [
     heldPart(holds, draws, "A"),
-    { label: "continuous", verdict: condition(holds, distinct === raws.length, `${distinct} distinct values in ${raws.length} steps (a quantiser of fewer than ${raws.length} levels repeats one)`, { distinct, steps: raws.length }) },
+    {
+      label: "continuous", verdict: condition(holds, distinct === raws.length,
+        `${distinct} distinct values (bit for bit) in ${raws.length} steps (a quantiser of fewer than ${raws.length} levels repeats one); ${collisionsOf(draws)}`,
+        { distinct, steps: raws.length }),
+    },
   ]);
 };
 
@@ -189,8 +211,9 @@ const oneLevelJudge = (holds: MrStatus) => (renders: readonly TransportRender[],
   // B (Levels 0, the same seed) proves the modulator reaches the probes; A's claim is stillness, so A need not move
   requireMotion(ticksOf(renders[0], LEVELS_1, "B", ctx).map((tick) => tick.value), "probe B (Levels 0)");
   const draws = drawsOfTicks(ticksOf(renders[0], LEVELS_1, "A", ctx), LEVELS_1, "A", ctx);
-  const verdict = judgeLevels(holds, draws.map((draw) => draw.raw), 1, 4 * DRAW_TOL);
-  return { ...verdict, figure: `Levels 1 on A: ${verdict.figure}` };
+  const distinct = distinctOf(draws);
+  return condition(holds, distinct === 1, `Levels 1 on A: ${distinct} distinct values (bit for bit) in ${draws.length} steps, one expected; ${collisionsOf(draws)}`,
+    { distinct, steps: draws.length });
 };
 
 // random-smooth-glides: Smooth 1 on A, its Smooth-0 twin (the same seed) on B gives the steps' values
@@ -218,6 +241,36 @@ const PHASE = renderOf("Random Loop 8: Phase 0.25 on A, Phase 0 on B, the same s
 ]);
 const MIN_PHASE_STEPS = 16;
 
+/** Grid offsets (in steps) the figure tries when A does not hold on the claim's grid: every 1/32 of a step */
+const OFFSET_SCAN = 32;
+
+/**
+ * Where A is held and on B's sequence, if anywhere: the first grid offset c (j/32 of a step) on which every step of A
+ * is held, and the shift s (0..Loop−1) with A's step k on that grid playing B's step k + s. For the figure only.
+ */
+function engineReading(render: TransportRender, ctx: ModContext, bAt: ReadonlyMap<number, number>): string {
+  const ticks = ticksOf(render, PHASE, "A", ctx);
+  for (let j = 0; j < OFFSET_SCAN; j++) {
+    const c = j / OFFSET_SCAN;
+    const a = drawsOfTicks(ticks, PHASE, "A", ctx, c);
+    if (a.some((draw) => !draw.held)) continue;
+    for (let shift = 0; shift < LOOP; shift++) {
+      const pairs = a.filter((draw) => bAt.has(draw.index + shift));
+      if (pairs.length >= MIN_PHASE_STEPS && pairs.every((draw) => Object.is(draw.raw, bAt.get(draw.index + shift)))) {
+        return `A is held on the grid offset ${c} step and plays at its step k what B plays at step k + ${shift} (${pairs.length} steps): moved ${c + shift} steps against B`;
+      }
+    }
+    return `A is held on the grid offset ${c} step but plays no shift of B's sequence`;
+  }
+  return `A is held on no grid offset by a multiple of 1/${OFFSET_SCAN} step`;
+}
+
+/**
+ * The claim's arithmetic: Phase offsets where the shape starts; a Loop-8 sequence's shape is its 8 steps, so Phase 0.25
+ * is 0.25 × 8 = 2 whole steps: A keeps B's step grid (2 is whole), held on it, and plays at step k what B plays at k + 2.
+ * A is read on the unshifted grid because the claim puts its boundaries there; when it does not hold, the figure scans
+ * for the grid and shift the engine does use.
+ */
 const phaseJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
   requireRenders("random-phase", renders, 1);
   const a = drawsOf(renders[0], PHASE, "A", ctx);
@@ -226,8 +279,9 @@ const phaseJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ct
   const pairs = a.filter((draw) => bAt.has(draw.index + PHASE_SHIFT_STEPS));
   if (pairs.length < MIN_PHASE_STEPS) throw new Error(`${pairs.length} steps of A have a twin step on B, at least ${MIN_PHASE_STEPS} needed`);
   const off = pairs.filter((draw) => !Object.is(draw.raw, bAt.get(draw.index + PHASE_SHIFT_STEPS))).map((draw) => draw.index);
+  const ok = off.length === 0 && a.every((draw) => draw.held);
   return allOf(holds, [
-    heldPart(holds, a, "A"),
+    heldPart(holds, a, "A on B's grid"),
     heldPart(holds, b, "B"),
     {
       label: "shifted", verdict: condition(holds, off.length === 0,
@@ -235,6 +289,7 @@ const phaseJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ct
           : `${off.length} of ${pairs.length} steps of A differ from B ${PHASE_SHIFT_STEPS} steps on (first at step ${off[0]})`,
         { pairs: pairs.length, off: off.length }),
     },
+    ...(ok ? [] : [{ label: "instead", verdict: condition(holds, false, engineReading(renders[0], ctx, bAt)) }]),
   ]);
 };
 

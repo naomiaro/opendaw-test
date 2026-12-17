@@ -45,9 +45,11 @@ describe("PDC_ROWS", () => {
     });
   }
 
-  it("allows A one quantum either way only where the latency is not whole quanta", () => {
-    expect(row.judge([synth(spec, 44100, { A: 128 })], { rate: 44100 }).status).toBe("as-source");
-    expect(row.judge([synth(spec, 48000, { A: 128 })], { rate: 48000 }).status).toBe("differs");
+  it("judges A exactly at both rates: one quantum off differs, the latency whole quanta or not", () => {
+    for (const rate of RATES) {
+      expect(row.judge([synth(spec, rate, { A: 128 })], { rate }).status, `${rate}`).toBe("differs");
+      expect(row.judge([synth(spec, rate, { A: -128 })], { rate }).status, `${rate}`).toBe("differs");
+    }
   });
 
   it("throws MotionFloorError on still probes", () => {

@@ -8,17 +8,18 @@
  *   the proof the latency is in effect, without which A's reading proves nothing.
  * - A lands on the model only when its modulation follows its delayed audio (a probe given the modulation of the
  *   moment it runs leads by the latency).
- * Where the latency is a whole number of quanta (48 kHz: 384 frames) A is judged exactly; where it is not (44.1 kHz:
- * 353 frames) the engine keeps a modulator's history per quantum (crates/engine/src/modulation.rs:300-318), so A is
- * allowed anything between the model's values of its own quantum and the one either side. The figure carries A's exact-fit error either way.
+ * A is judged exactly at both rates, whether or not the latency is whole quanta (48 kHz: 384 frames, 3 quanta; 44.1
+ * kHz: 353 frames, 2.76). In words: the engine keeps each modulator's value per quantum (`record`, crates/engine/src/
+ * modulation.rs:300-308), and a reader behind latency takes the value of the quantum its audio was rendered in
+ * (`value_lagged` with `quanta_back` from the playhead record holding the frame `lag` back, crates/engine/src/
+ * playhead_history.rs:82-104), with its update ticks moved to where that audio arrives (`lead`, :108-125). After the
+ * trim, a tick of A sits at the frame its audio was rendered at and reads that frame's quantum: the model's value.
+ * Measured: exact fit 6.33e-8 at 44.1 kHz (the one-quantum bracket the first build allowed is gone).
  */
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
-import { judgeBracketed, requireFinite, requireMotion } from "../modulationJudges";
-import { QUANTUM_FRAMES } from "../modulationGrid";
 import { latencyFrames } from "../modulationProbeScripts";
 import type { TransportRender } from "../modulationTransport";
 import { allOf, fitProbe, lfoSpec, requireRenders } from "./fit";
-import { MODEL_TOL, modelTicks } from "./model";
 import { renderRow, type ModAnyRow, type ModContext, type ModRender } from "./types";
 
 const PDC: ModRender = {
@@ -33,29 +34,10 @@ const PDC: ModRender = {
 
 const judge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
   requireRenders("modulation-follows-delayed-audio", renders, 1);
-  const b = fitProbe(holds, renders[0], PDC, "B", ctx);
-  const a = fitProbe(holds, renders[0], PDC, "A", ctx);
   const lag = latencyFrames(ctx.rate);
-  const whole = lag % QUANTUM_FRAMES === 0;
-  let aVerdict = a.verdict;
-  if (!whole) {
-    const grid = { rate: ctx.rate, bpm: PDC.scene.bpm, startPulse: 0 };
-    const shifted = (by: number) => modelTicks(PDC.scene, "A", a.ticks.map((tick) => ({ ...tick, frame: tick.frame + by })), grid);
-    const [lo, hi] = [shifted(-QUANTUM_FRAMES), shifted(QUANTUM_FRAMES)];
-    const got: number[] = [], los: number[] = [], his: number[] = [];
-    a.ticks.forEach((tick, i) => {
-      if (a.model[i].ambiguous || lo[i].ambiguous || hi[i].ambiguous) return;
-      const near = [lo[i].value, a.model[i].value, hi[i].value];
-      got.push(tick.value); los.push(Math.min(...near)); his.push(Math.max(...near));
-    });
-    requireFinite(got, "probe A");
-    requireMotion(got, "probe A");
-    const bracket = judgeBracketed(holds, got, los, his, MODEL_TOL);
-    aVerdict = { ...bracket, figure: `A within one quantum of the model: ${bracket.figure}; exact fit ${a.verdict.figure}`, values: { ...bracket.values, exactWorst: a.verdict.values.worstError } };
-  }
   return allOf(holds, [
-    { label: "B (latency compensated)", verdict: b.verdict },
-    { label: `A (follows audio ${lag} frames late${whole ? "" : ", not whole quanta"})`, verdict: aVerdict },
+    { label: "B (latency compensated)", verdict: fitProbe(holds, renders[0], PDC, "B", ctx).verdict },
+    { label: `A (follows audio ${lag} frames late)`, verdict: fitProbe(holds, renders[0], PDC, "A", ctx).verdict },
   ]);
 };
 

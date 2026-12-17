@@ -216,3 +216,48 @@ describe("random-bias-focus", () => {
     });
   }
 });
+
+/** A render whose probe A holds `draw(step)` per step at base 0.5, depth 0.4 */
+const synthDraws = (spec: ModRender, rate: number, draw: (index: number) => number): TransportRender =>
+  synthFromTicks(spec, rate, (_probe, ticks) => stepTicksOf(ticks, gridOf(spec, rate), 240, 0).map(({ index }) => 0.5 + Math.fround(0.4) * draw(index)));
+
+describe("random-levels-zero-continuous compares bit for bit", () => {
+  const row = renderRowOf(RANDOM_ROWS, "random-levels-zero-continuous");
+  const spec = row.renders[0];
+  const base = (index: number) => fakeDraw(4242, index);
+  it("holds when two steps draw 1.6e-6 apart (seed 4242's steps 18 and 45 in the engine's mirror)", () => {
+    const verdict = row.judge([synthDraws(spec, 48000, (i) => (i === 45 ? base(18) + 1.6e-6 : base(i)))], { rate: 48000 });
+    expect(verdict.status, verdict.figure).toBe("as-claimed");
+    expect(verdict.figure).toContain("no value shared");
+    expect(verdict.figure).toMatch(/nearest distinct values: steps (18 and 45|45 and 18)/);
+  });
+  it("differs on one value drawn twice, naming the steps and the value", () => {
+    const verdict = row.judge([synthDraws(spec, 48000, (i) => (i === 45 ? base(18) : base(i)))], { rate: 48000 });
+    expect(verdict.status, verdict.figure).toBe("differs");
+    expect(verdict.figure).toContain("47 distinct values");
+    expect(verdict.figure).toContain("shared: steps 18, 45 at");
+  });
+});
+
+describe("random-levels-one figure", () => {
+  it("counts the distinct values bit for bit", () => {
+    const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
+    const spec = row.renders[0];
+    const render = synthNoise(spec, 48000, noiseOf(spec, (p, n) => (p === "A" ? { ...n, levels: 0 } : n)));
+    const verdict = row.judge([render], { rate: 48000 });
+    expect(verdict.status).toBe("differs");
+    expect(verdict.figure).toMatch(/Levels 1 on A: 48 distinct values \(bit for bit\) in 48 steps, one expected/);
+  });
+});
+
+describe("random-phase figure", () => {
+  const row = renderRowOf(RANDOM_ROWS, "random-phase");
+  for (const rate of RATES) {
+    it(`names the grid and shift the render uses when Phase moves A a quarter step at ${rate} Hz`, () => {
+      const spec = row.renders[0];
+      const verdict = row.judge([synthNoise(spec, rate, noiseOf(spec, (p, n) => (p === "A" ? { ...n, phaseSteps: 0.25 } : n)))], { rate });
+      expect(verdict.status).toBe("differs");
+      expect(verdict.figure).toContain("A is held on the grid offset 0.25 step and plays at its step k what B plays at step k + 0");
+    });
+  }
+});
