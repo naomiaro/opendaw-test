@@ -198,6 +198,18 @@ from a device's folder rather than the checkout's root, all rewritten.
 The probe's −1.652e-6 for Cubed's idle render (Probe observations) is the sample at its first non-zero frame, frame 0,
 not the render's peak; the runs report the peak.
 
+## Findings
+
+Each in its own dated folder (with its note and draft); this audit's runs are the measurement for the first two, an
+unlisted page of their own (`instrument-claims-debug-demo.html`) for the other two.
+
+| finding | rows / page | state |
+|---|---|---|
+| [Surgeon's manual: the overview says it takes no notes from its track](../2026-12-17-surgeon-manual-track-notes/note.md) | `pitch-surgeon` (as-source at both rates: slot Off plays the track's notes) | draft to review |
+| [Cubed, Surgeon and Apparat do not follow the project's A4](../2026-12-17-instrument-project-tuning/note.md) | `tuning-cubed`, `tuning-surgeon`, `tuning-apparat` (reported, 0 st at both rates) | draft to review (a question) |
+| [Cubed at Env Mod 0: the cutoff still moves](../2026-12-17-cubed-env-mod-residual/note.md) | `instrument-claims-debug-demo.html?row=cubed-env-mod` | page built, not yet run |
+| [openDrum Clap: the room's band does not follow the key](../2026-12-17-clap-room-ignores-key/note.md) | `instrument-claims-debug-demo.html?row=clap-room` | page built, not yet run |
+
 ## Citations re-read
 
 Each source citation of the spec (sections The instruments, The profile, Seeding, The checks), re-read in the openDAW
