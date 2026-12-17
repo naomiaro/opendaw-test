@@ -55,7 +55,7 @@ const renderOf = (label: string, parts: readonly { spec: ModulatorSpec; probe: "
 const gridOf = (spec: ModRender, ctx: ModContext) => ({ rate: ctx.rate, bpm: spec.scene.bpm, startPulse: spec.startPulse ?? 0 });
 
 /** `probe`'s ticks fitted to the Smooth-0 step model, the ticks whose quantum starts on a step edge left out */
-function fitSteps(holds: MrStatus, render: TransportRender, spec: ModRender, probe: ProbeKey, ctx: ModContext): MrVerdict {
+export function fitSteps(holds: MrStatus, render: TransportRender, spec: ModRender, probe: ProbeKey, ctx: ModContext): MrVerdict {
   const ticks = ticksOf(render, spec, probe, ctx);
   const model = stepsModel(spec.scene, probe, ticks, gridOf(spec, ctx));
   const got: number[] = [], expected: number[] = [];

@@ -5,6 +5,7 @@
  * box-graph claim on a throwaway copy. A row is OK when its verdict's status is its `expected`.
  */
 import { CALIBRATION_ROWS } from "./modulationRows/calibration";
+import { CONTROL_ROWS } from "./modulationRows/control";
 import { DEPTH_ROWS } from "./modulationRows/depth";
 import { LFO_ROWS } from "./modulationRows/lfo";
 import { MENU_ROWS } from "./modulationRows/menu";
@@ -23,7 +24,7 @@ export {
 
 export const MOD_ROWS: readonly ModAnyRow[] = [
   ...CALIBRATION_ROWS, ...SUM_ROWS, ...RATE_ROWS, ...TRANSPORT_ROWS, ...LFO_ROWS, ...STEPS_ROWS, ...RANDOM_ROWS, ...DEPTH_ROWS,
-  ...PDC_ROWS, ...MENU_ROWS,
+  ...PDC_ROWS, ...MENU_ROWS, ...CONTROL_ROWS,
 ];
 
 const isFamily = (value: string): value is ModFamily => (MOD_FAMILIES as readonly string[]).includes(value);

@@ -23,7 +23,7 @@ import { graphRow, renderRow, type ModAnyRow, type ModContext, type ModGraphIO, 
 const BPM = 240;
 const BASE = 0.5;
 const DEPTH = 0.4;
-const SEED = 4242;
+export const SEED = 4242;
 /** Three seconds at 240 bpm: 48 steps of 1/16 */
 const SECONDS = 3;
 /** A draw's float budget: the probe's MODEL_TOL over the depth */

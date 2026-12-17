@@ -69,15 +69,17 @@ const INVERTS = render("Saw ↑ 1/4 at depth +0.3 on A, −0.3 on B, both at 0.5
     [{ from: "saw", to: { probe: "A" }, depth: 0.3 }, { from: "saw", to: { probe: "B" }, depth: -0.3 }]),
   ["A", "B"]);
 
-const invertsJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
-  requireRenders("negative-depth-inverts", renders, 1);
-  const a = ticksOf(renders[0], INVERTS, "A", ctx).map((tick) => tick.value);
-  const b = ticksOf(renders[0], INVERTS, "B", ctx).map((tick) => tick.value);
+/** The mirror reader of a one-render spec with A and B at `base`: A + B must sit at twice the base on every tick */
+export const invertsJudgeOf = (spec: ModRender, base: number) => (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
+  requireRenders(spec.label, renders, 1);
+  const a = ticksOf(renders[0], spec, "A", ctx).map((tick) => tick.value);
+  const b = ticksOf(renders[0], spec, "B", ctx).map((tick) => tick.value);
   requireMotion(a, "probe A");
   requireMotion(b, "probe B");
-  const verdict = judgeSeries(holds, a.map((value, i) => value + (b[i] ?? NaN)), a.map(() => 2 * INVERT_BASE), 2 * MODEL_TOL);
+  const verdict = judgeSeries(holds, a.map((value, i) => value + (b[i] ?? NaN)), a.map(() => 2 * base), 2 * MODEL_TOL);
   return { ...verdict, figure: `A + B against twice the base: ${verdict.figure}` };
 };
+const invertsJudge = invertsJudgeOf(INVERTS, INVERT_BASE);
 
 const offOn = (label: string, base: ModScene, off: (s: ModScene) => void): [ModRender, ModRender] => {
   const offScene = structuredClone(base);
@@ -97,7 +99,7 @@ const RANGE_ZERO_UNIPOLAR = offOn("unipolar, Range 0", ONE_ON_A({ bipolar: false
 const S_BASE = 0.7;
 const S_SCENE = (assignments: AssignmentSpec[], modulators: ModulatorSpec[] = [lfoSpec("lfo")]): ModScene =>
   scene({ S: S_BASE }, modulators, assignments);
-const NOTHING_RENDERS: ModRender[] = [
+export const NOTHING_RENDERS: readonly ModRender[] = [
   render("S, no modulator", S_SCENE([], []), ["S"]),
   render("S, sine 1/4 assigned at depth 0.25, the assignment disabled", S_SCENE([{ from: "lfo", to: { probe: "S" }, depth: 0.25, enabled: false }]), ["S"]),
   render("S, sine 1/4 assigned at depth 0.25, enabled", S_SCENE([{ from: "lfo", to: { probe: "S" }, depth: 0.25 }]), ["S"]),

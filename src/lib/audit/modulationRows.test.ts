@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { MOD_FAMILIES, MOD_ROWS, resolveRows } from "./modulationRows";
 
-/** The families whose row modules are registered so far; the all-families assertion arrives with the last of them */
-const REGISTERED = ["calibration", "sum", "rate", "transport", "lfo", "steps", "random", "depth", "pdc", "menu"] as const;
+/** Every row of the audit: 77 claims and 7 positive controls */
+const TOTAL_ROWS = 84;
 
 describe("the row table", () => {
   it("has unique ids", () => {
     const ids = MOD_ROWS.map((row) => row.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
-  it("has at least one row in every registered family", () => {
-    for (const family of REGISTERED) expect(MOD_ROWS.some((row) => row.family === family), family).toBe(true);
+  it("has at least one row in every family, controls included", () => {
+    for (const family of MOD_FAMILIES) expect(MOD_ROWS.some((row) => row.family === family), family).toBe(true);
+  });
+  it(`has ${TOTAL_ROWS} rows`, () => {
+    expect(MOD_ROWS.length).toBe(TOTAL_ROWS);
   });
   it("names only known families, in family order", () => {
     const order = MOD_ROWS.map((row) => MOD_FAMILIES.indexOf(row.family));
