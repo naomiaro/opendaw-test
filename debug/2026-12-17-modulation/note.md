@@ -1,6 +1,7 @@
 # Modulation: the manual's claims and the engine's modulation rules, measured offline
 
-**Status:** in progress. The calibration family is measured; the claim families are being built.
+**Status:** measured on 0.1.8: 84 rows (77 claims, 7 positive controls); 77 OK, 7 not OK, 0 errored at both page
+rates. The seven not-OK rows are six findings, each in its own folder with a draft waiting for a read (table below).
 **Date:** 2026-12-17.
 **SDK:** `@opendaw/studio-sdk@0.1.8` (openDAW checkout at `e3585b67a`).
 **Branch:** `feat/modulation-audit`.
@@ -109,6 +110,74 @@ next tick.
 - `macro-no-time-base` is in the `random` family (the plan grouped it with Random). Its automated Macro is judged
   against the lane read at each quantum's start, where the engine refreshes a modulator's own parameters; the figure
   also gives the worst error with the lane read at the tick.
+- `control-depth-zero-enabled` differs from the spec's pairing. The spec let it decide `nothing-contributes`'s status
+  (`reported` if depth 0 did not differ from no assignment either). As built, the control reads `differs` on its own
+  break (depth 0 judged as moving like depth 0.25, the nothing-contributes reader), and reports depth 0 against no
+  assignment beside it (`depthZeroBitIdentical`). It read bit-identical at both rates; `nothing-contributes` stays
+  `as-source` with its claim unchanged, its limit stated under Coverage limits.
+- The controls are seven, the spec's six plus `control-steps-order-wrong` (Forward judged as Backward), so the Steps
+  Mode reader, which no other control reaches, is proven able to fail.
+
+## Expected
+
+A full run (`modulation-audit-debug-demo.html`, then `?rate=44100`) leaves `#audit-state` at
+`data-audit-state="done"` with `data-counts="77,7,0"` (ok, not ok, errored) over 84 rows, its summary in
+`.verify-output/modulation-summary-<token>.json`. The seven not-OK rows are the findings below; all seven `control-*`
+rows read `differs` (OK). Any other row not OK, or an errored row, is the finding; a finding row turning OK is a fix
+landing (or a manual change: re-read the row's claim against the manual).
+
+## Findings
+
+| row | reads | figure (48 kHz; 44.1 kHz where it differs) | folder | kind |
+|---|---|---|---|---|
+| `loop-does-not-rephase-sync` | differs | probe A, pass 2 against pass 1: no tick differs by more than 2.38e-7 | [modulation-loop-rephase](../2026-12-17-modulation-loop-rephase/note.md) | manual says both; engine re-anchors at the wrap |
+| `loop-does-not-rephase-free` | differs | probe B, pass 2 against pass 1: no tick differs by more than 2.38e-7 | same | same |
+| `realign-on-stop-play` | differs | A holds (worst 5.52e-8); B: 2 of 131 ticks off, both in quantum 0, 0.899997 against 0.500000 (44.1 kHz: 2 of 143, 0.895890) | [modulation-free-resume-quantum](../2026-12-17-modulation-free-resume-quantum/note.md) | engine: Free anchored to the free-running clock for one quantum |
+| `sync-under-tempo-automation` | differs | 382 of 768 ticks off, all after the step 187.5 → 240; each quantum advances 187.5 bpm's pulses (8.000 at 48 kHz, 8.7075 at 44.1 kHz) | [modulation-sync-tempo-automation](../2026-12-17-modulation-sync-tempo-automation/note.md) | engine: Sync advances at the stored bpm |
+| `steps-random-reorders` | differs | cycle 0 repeats or misses a value; cycles 13363615 76036343 37247137 17732707 56170452 30325624 | [steps-random-repeats](../2026-12-17-steps-random-repeats/note.md) | manual wording: steps drawn per step, not a permutation |
+| `random-levels-one` | differs | Levels 1: 48 distinct values in 48 steps, one expected | [random-levels-one](../2026-12-17-random-levels-one/note.md) | manual wording: Levels < 2 is continuous |
+| `random-phase` | differs | A held on the grid offset 0.25 step, not 2 steps on (Phase 0.25 × Loop 8) | [random-phase-unit](../2026-12-17-random-phase-unit/note.md) | question: Phase is a share of a step |
+
+Identical at both rates except where the 44.1 kHz figure is given. The loop rows, `steps-random-reorders`,
+`random-levels-one` and `random-phase` are manual questions (they may go upstream as one manual issue; the user
+decides the grouping); `realign-on-stop-play` and `sync-under-tempo-automation` are engine behaviours.
+
+## Positive controls
+
+Each control renders a real scene and reads it with a real row's reader against a broken expectation; OK means it
+read `differs`. All seven read `differs` at both rates:
+
+| control | reader it controls | what it breaks | figure (48 kHz) |
+|---|---|---|---|
+| `control-wrong-period` | `fitProbe` (sync-rate-period, the shape rows) | a 1/4 sine judged as 1/8 | worst error 7.04e-1 |
+| `control-wrong-sign` | negative-depth-inverts' mirror reader | B at +0.3 judged as the −0.3 mirror | worst error 6.00e-1 at tick 0 |
+| `control-wrong-landmark` | `fitProbe` | a Phase-0 sine judged as starting at its peak (Phase 0.25) | worst error 5.66e-1 |
+| `control-different-seed-identical` | random-seed-deterministic's bitwise identity | seeds 4242 and 4243 judged as one | first difference at tick 0 |
+| `control-still-probe-moving` | macro-holds-while-stopped's `judgeConstant` | an LFO-moved probe judged still | span 8.00e-1 |
+| `control-depth-zero-enabled` | nothing-contributes-bit-identical's bitwise identity | depth 0 enabled judged as moving like depth 0.25 | first difference at frame 250; depth 0 against no assignment: 48000 values bit-identical (reported) |
+| `control-steps-order-wrong` | `fitSteps` (the Mode rows) | Forward judged as Backward | worst error 5.20e-1 |
+
+The landmark control uses a Phase shift, not Saw ↑ judged as Saw ↓: Saw ↓ is Saw ↑ negated, which is the sign
+control again.
+
+## Coverage limits
+
+- **No offline pause.** `OfflineEngineRenderer.stop()` always rewinds, so pause/resume is measured as stop, run
+  stopped, play (`realign-on-stop-play`). A pause without a rewind is not measured.
+- **`nothing-contributes-bit-identical` cannot tell a skipped assignment from a zero sum on S.** The depth-0 control
+  renders an enabled depth-0 assignment (sum 0.0, which takes the modulated path: `crates/abi/src/lib.rs:631`, a
+  non-NaN sum builds `ParamValue::Modulated`) bit-identical to no assignment at both rates (48000 and 44100 values).
+  So on S "the disabled assignment was skipped" and "it went through with a zero sum" render the same, and the row
+  cannot say which the engine did. The claim (a disabled assignment changes nothing) does not need that distinction:
+  the row stays `as-source` with its pass condition unchanged, and `depthZeroBitIdentical` is reported by the control,
+  not a pass condition.
+- **Random is judged by properties**, never by its draws: the hash is not ported (AGPL, and a port would only test the
+  port). Determinism, Loop, Levels, Smooth, Phase and the macro are read as properties of the render; Bias and Focus
+  against the SDK's public `RandomModulatorBoxAdapter.draw`.
+- Live playback, MIDI on modulator controls, and the header menu's UI are not measured; every row is an offline render
+  or a box-graph check.
+- `sync-under-tempo-automation` runs with the stored bpm equal to the lane's first value (187.5); separating the stored
+  bpm from the first tempo needs the run named in the finding's note.
 
 ## Runs
 
@@ -129,3 +198,16 @@ next tick.
   Summary `modulation-summary-1797530081228.json`.
 
 All of these went through Playwright with a real click on Run audit, dev server on port 5180.
+
+- 2026-12-17, the full page, every family including the controls (SDK 0.1.8, Chrome 159 through Playwright, a real
+  click on Run audit), 84 rows:
+  - `?rate=48000`: counts 77, 7, 0 in 9.0 s. Summary `modulation-summary-1797534381315.json`.
+  - `?rate=44100`: counts 77, 7, 0 in 8.9 s. Summary `modulation-summary-1797534401423.json`.
+  The seven not-OK rows are the findings above, the same at both rates; every control reads `differs`.
+
+## Reading a later run
+
+Compare the counts with the Expected line, then the not-OK rows with the Findings table. A finding row that reads OK
+is a fix or a manual change landing: read the row's claim against the current manual, then retire the row from the
+table and from the CLAUDE.md bullet. A control that reads anything but `differs` means its reader can no longer fail:
+fix the reader before reading any other row.

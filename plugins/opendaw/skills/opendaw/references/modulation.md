@@ -69,6 +69,15 @@ Consequences:
   `0.5 × amount × depth`.
 - Depth is in unit space, so the audible size of a depth depends on the parameter's mapping (a dB or
   exponential mapping is not linear in unit space).
+- **A device hears modulation on the update grid, not per sample.** Parameter changes reach a device every 10
+  pulses (250 frames at 120 bpm and 48 kHz), and the value it receives at an update is the modulator's value for the
+  render quantum (128 frames) holding that update, computed at the quantum's start; the parameter's own automation is
+  read at the update itself. A modulated parameter is a staircase, at most a quantum stale. A fast modulator (1/32 at
+  a high tempo) is sampled coarsely. Each assignment's contributions, Range, Pow, the clamp to 0..1 and an integer or
+  switch parameter's rounding then match the formula above to float precision. (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation/note.md)
+- A disabled assignment or modulator renders bit-identical to no assignment (the engine sends "no sum", not 0); an
+  enabled assignment at depth 0 also rendered bit-identical on a stock dB parameter, so on such a parameter the two
+  cannot be told apart by ear or by render. (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation/note.md)
 - `StepsModulatorBoxAdapter.emitted(stored)` / `stored(emitted)` / `neutral` give the per-step value
   before `amount`, matching the engine for both polarities. They do not smooth: the `smooth` parameter's ramp from
   the previous step (a smoothstep over that share of the step) is applied by the engine alone;
@@ -82,6 +91,29 @@ while paused, so modulation keeps moving with the transport paused (position fro
 false). A pause/resume, a locate or a loop jump re-anchors the phase. Nothing moves while the
 `AudioContext` is suspended (before the first user gesture). (upstream crate: crates/transport/src/transport.rs,
 crates/engine/src/lib.rs `advance_modulation`)
+
+Measured on offline renders (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation/note.md):
+- **A loop jump re-phases both Sync and Free.** Every pass of a loop starts on the loop start's phase, so a modulator
+  longer than the loop repeats with it instead of drifting across passes (a 2-bar Sync sine and a 0.25 Hz Free sine in
+  a 1-bar loop: pass 2 equals pass 1 within 2.4e-7). The manual says both this and the opposite ("a loop does not
+  re-phase them"); the engine does this. A marker repeat behaves the same.
+- A render or play from bar N lands Sync and Free on the song position's phase (a render from bar 3 equals bar 3 of a
+  render from bar 1 within 2 float ulp); a locate, playing or stopped, re-aligns likewise.
+- **A Free modulator's first quantum after Play is stale.** For one render quantum it carries the phase the
+  free-running clock reached while stopped, then lands on the song position (a 2 Hz sine read 0.9 where 0.5 was due,
+  in the first quantum only). Sync is right from the first quantum.
+- **Under tempo automation a Sync modulator advances at the project's stored bpm**, not the automated tempo: after a
+  step from 187.5 to 240 bpm a 1/4 Sync sine kept turning at 187.5 bpm's rate and drifted off the beat. Do not rely on
+  Sync staying locked through tempo changes; Free (Hz) is unaffected by tempo.
+- Sync Off with Free 0 holds still at its Phase; Sync and Free add; Phase is a share of the cycle on an LFO, of the
+  pattern on Steps, and of ONE STEP on Random (a looped Random sequence at Phase 0.25 moves by a quarter step).
+- An automated Sync bends the phase from the quantum where it changes (the rate integrates; nothing jumps).
+
+Kind-specific readings (same note):
+- Steps in Random Mode draws each step of a cycle on its own: a cycle can play a step twice and skip another (it
+  is not a shuffle), but it replays identically from the same position.
+- Random Levels 0 and 1 are both continuous; Levels 2 and up quantise to that many values on an even grid.
+- A Macro holds while stopped and moves only with its value (or a lane on it).
 
 ## Read modulation on the main thread
 
@@ -107,7 +139,11 @@ loop for a scope (see automation.md, "Follow the heard value").
 - `StepsModulatorBoxAdapter`: `DirectionStrings` (Forward, Backward, Ping-Pong, Alternate, Random;
   enum `StepsDirection`), `steps` (the 64 `Float32Field`s, values 0..1), `randomize()`, `clear()`
   (to `neutral`), `rotate(offset)`.
-- Every `namedParameter` entry is an ordinary parameter adapter: automate it, or modulate a modulator.
+- Every `namedParameter` entry is an ordinary parameter adapter: it takes automation (a lane under the modulator's
+  `tracks`; MIDI too, per the manual, not measured), but not another modulator: an assignment targeting a modulator's own control is refused by the
+  schema ("does not satisfy any of the allowed types"). An assignment's depth does take a modulator (one LFO opening
+  and closing another's reach). The pattern controls (Steps count and mode, Random loop, seed and levels) are plain
+  fields and take no lane either. (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation/note.md)
 
 Verify every kind-specific field name against `@opendaw/studio-boxes/dist/<Kind>ModulatorBox.d.ts`
 before writing to it.
