@@ -160,9 +160,9 @@ The rows name 397 scene references, 215 distinct renders (22 of them determinism
 
 ## Running part of the audit
 
-`?instrument=` and `?check=` select rows (`resolveContractRows`). A `?check=` run that leaves out `idle` runs
-**ungated**: no gate row is selected, so an instrument whose idle row fails still has its rows rendered and judged.
-Cubed is judged against its idle floor (First runs, below), so a full run no longer stops it at the gate.
+`?instrument=` and `?check=` select rows (`resolveContractRows`). A `?check=` filter other than `idle` or `control`
+adds each selected instrument's idle gate row back, so an instrument whose idle row fails stops there as in a full
+run; the summary records it (`filters.gateAdded: true`). Cubed is judged against its idle floor (First runs, below).
 
 The run drops an instrument's stored renders once its last row is done (`SceneCache.done`, controls not counted),
 so a full run holds one instrument's scenes at a time instead of about 290 MB; a control re-renders what it reads.

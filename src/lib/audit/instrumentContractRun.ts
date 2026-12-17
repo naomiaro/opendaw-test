@@ -5,7 +5,7 @@
  * not OK marks every later row of its instrument `idle not silent` without rendering), the counts and the summary.
  */
 import type { Authority } from "./instrumentContractProfiles/types";
-import type { ContractRow } from "./instrumentContractRows";
+import { gateAdded, type ContractRow } from "./instrumentContractRows";
 import type { InstrumentId, Override, Scene, StereoRender } from "./instrumentContractTypes";
 import type { MrStatus } from "./mixerRoutingJudges";
 
@@ -41,8 +41,9 @@ export interface IcSummary {
   runToken: number;
   sdkVersion: string;
   rate: number;
-  /** The run's selection as the URL gave it ("all" when absent) */
-  filters: { instrument: string; check: string };
+  /** The run's selection as the URL gave it ("all" when absent); `gateAdded`: the check filter left out the idle gate
+   *  rows and the run added them back (`resolveContractRows`) */
+  filters: { instrument: string; check: string; gateAdded: boolean };
   elapsedMs: number;
   userAgent: string;
   counts: IcCounts;
@@ -163,7 +164,7 @@ export function buildSummary(args: {
     runToken: args.runToken,
     sdkVersion: args.sdkVersion,
     rate: args.rate,
-    filters: { instrument: args.instrument ?? "all", check: args.check ?? "all" },
+    filters: { instrument: args.instrument ?? "all", check: args.check ?? "all", gateAdded: gateAdded(args.check) },
     elapsedMs: args.elapsedMs,
     userAgent: args.userAgent,
     counts: tally(args.rows),

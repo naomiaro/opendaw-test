@@ -419,10 +419,12 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   at `data-audit-state="done"` with `data-counts="259,0,0"` (ok, not ok, errored) and its summary in
   `.verify-output/instrument-contract-summary-<token>.json` (`done:no-summary` on a host without the sink,
   `done:upload-failed` when the upload failed otherwise: the rows stand, the file is missing). `reported` rows carry
-  figures, no verdict: determinism-twin, release-zero where no exact-zero constant is cited, and tuning on Apparat,
-  Cubed and Surgeon (they ignore A4, finding in `debug/2026-12-17-instrument-project-tuning/`). An `idle not silent`
-  error on an instrument's rows means its gate row failed: read the gate row. `?instrument=` / `?check=` filter (a
-  `?check=` run without `idle` runs ungated). The companion `instrument-claims-debug-demo.html?row=all` (then
+  figures, no verdict: determinism-twin, release-zero on Composite, Neon, Tubular, Korpus, Guitar, Surgeon (no
+  exact-zero constant cited) and Cubed (never exactly 0, its idle floor), tuning on Apparat, Cubed and Surgeon (they
+  ignore A4, finding in `debug/2026-12-17-instrument-project-tuning/`) and velocity on Surgeon. An `idle not silent`
+  error on an instrument's rows means its gate row failed: read the gate row. `?instrument=` / `?check=` filter; a
+  `?check=` filter other than `idle` or `control` adds each selected instrument's idle gate row back (the summary's
+  `filters.gateAdded`), so a filtered run is gated as a full run is. The companion `instrument-claims-debug-demo.html?row=all` (then
   `&rate=44100`) reads BUG PRESENT on both rows (Cubed's Env Mod 0, the clap's room); FIXED means a fix landed. Rows
   `src/lib/audit/instrumentContractRows.ts`, judges `instrumentContractJudges.ts`, profiles
   `src/lib/audit/instrumentContractProfiles/`, note `debug/2026-12-17-instrument-contract/note.md`.

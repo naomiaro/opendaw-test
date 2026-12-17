@@ -9,6 +9,7 @@ import {
   OFFGRID_BPM,
   OFFGRID_PULSE,
   REGION_PULSES,
+  gateAdded,
   resolveContractRows,
   SceneCache,
   variesSecondPulse,
@@ -478,10 +479,20 @@ describe("resolveContractRows", () => {
     expect(rows.map((row) => row.id).sort()).toEqual([...CONTROL_IDS].sort());
   });
 
-  it("leaves out controls under another check filter", () => {
+  it("leaves out controls under another check filter, and adds each selected instrument's idle gate", () => {
     const rows = resolveContractRows(null, "onset");
-    expect(rows.length).toBe(PROFILES.length);
-    expect(rows.every((row) => row.check === "onset")).toBe(true);
+    expect(rows.length).toBe(2 * PROFILES.length);
+    expect(rows.every((row) => row.check === "onset" || row.check === "idle")).toBe(true);
+    expect(rows.filter((row) => row.gate === true).map((row) => row.instrument)).toEqual(PROFILES.map((p) => p.id));
+    expect(gateAdded("onset")).toBe(true);
+  });
+
+  it("adds the gate under an instrument and check filter; not under idle, control or no check", () => {
+    expect(resolveContractRows("cubed", "pitch").map((row) => row.id)).toEqual(["idle-cubed", "pitch-cubed"]);
+    expect(resolveContractRows("cubed", "idle").map((row) => row.id)).toEqual(["idle-cubed"]);
+    for (const check of [null, "all", "idle", "control"]) expect(gateAdded(check), String(check)).toBe(false);
+    // the composite-identity row's instrument gets Composite's gate
+    expect(resolveContractRows(null, "composite-identity").map((row) => row.id)).toEqual(["idle-composite", "composite-identity"]);
   });
 
   it("refuses an unknown instrument or check", () => {

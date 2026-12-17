@@ -150,7 +150,8 @@ describe("summary", () => {
       runToken: 7, sdkVersion: "0.1.8", rate: 48000, instrument: "nano", check: null, elapsedMs: 5, userAgent: "ua", rows,
     });
     expect(summary).toMatchObject({
-      schemaVersion: 1, runToken: 7, sdkVersion: "0.1.8", rate: 48000, filters: { instrument: "nano", check: "all" },
+      schemaVersion: 1, runToken: 7, sdkVersion: "0.1.8", rate: 48000,
+      filters: { instrument: "nano", check: "all", gateAdded: false },
       elapsedMs: 5, counts: { ok: 1, notOk: 0, errored: 1 },
     });
     expect(Object.keys(summary.rows[0]).sort()).toEqual(
@@ -158,5 +159,9 @@ describe("summary", () => {
     );
     expect(countsAttribute(summary.counts)).toBe("1,0,1");
     expect(summaryFileName(7)).toBe("instrument-contract-summary-7.json");
+    const filtered = buildSummary({
+      runToken: 8, sdkVersion: "0.1.8", rate: 48000, instrument: null, check: "onset", elapsedMs: 5, userAgent: "ua", rows,
+    });
+    expect(filtered.filters).toEqual({ instrument: "all", check: "onset", gateAdded: true });
   });
 });

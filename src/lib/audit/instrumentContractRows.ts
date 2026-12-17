@@ -742,8 +742,18 @@ export const CONTRACT_ROWS: readonly ContractRow[] = [
 const isInstrument = (value: string): value is InstrumentId => (INSTRUMENT_IDS as readonly string[]).includes(value);
 const isCheck = (value: string): value is Check => (CHECKS as readonly string[]).includes(value);
 
-/** The rows a page run selects: `?instrument=` and `?check=` (null or "all": every). A filter that is not
- *  `check=control` leaves the controls out; `check=control` selects only them. */
+/** True when a `?check=` filter leaves out the idle gate rows and `resolveContractRows` adds them back: every check
+ *  but idle and the controls (which have no gate) */
+export function gateAdded(check: string | null): boolean {
+  return check !== null && check !== "all" && check !== "idle" && check !== "control";
+}
+
+/**
+ * The rows a page run selects: `?instrument=` and `?check=` (null or "all": every). A filter that is not
+ * `check=control` leaves the controls out; `check=control` selects only them. A check filter that leaves out the idle
+ * gate (`gateAdded`) adds back each selected instrument's idle row, so a filtered run is gated as a full run is, and
+ * the summary records it (`filters.gateAdded`).
+ */
 export function resolveContractRows(instrument: string | null, check: string | null): readonly ContractRow[] {
   const allInstruments = instrument === null || instrument === "all";
   const allChecks = check === null || check === "all";
@@ -758,7 +768,9 @@ export function resolveContractRows(instrument: string | null, check: string | n
       (allChecks ? row.check !== "control" : row.check === check),
   );
   if (rows.length === 0) throw new Error(`instrument '${instrument ?? "all"}' and check '${check ?? "all"}' select nothing together`);
-  return rows;
+  if (!gateAdded(check)) return rows;
+  const selected = new Set(rows.map((row) => row.instrument));
+  return CONTRACT_ROWS.filter((row) => rows.includes(row) || (row.gate === true && selected.has(row.instrument)));
 }
 
 /**
