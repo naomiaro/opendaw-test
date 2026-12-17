@@ -1,6 +1,6 @@
 # Mixer and routing: the manuals' claims and the engine's routing rules, measured offline
 
-**Status:** measured. 57 of 58 rows OK at both page rates, 0 errored. The one row not OK is a finding: the mixer
+**Status:** measured. 60 of 61 rows OK at both page rates, 0 errored. The one row not OK is a finding: the mixer
 manual gives the fader as −54..+6 dB, the volume field runs −96..+6 dB. Beside it, one stale source comment (the aux
 send's header says "PRE-fader"; the engine honours Pre and Post, default Post, measured) and three source-row
 behaviours the manuals do not describe, kept as questions for the maintainer (a soloed sender silences its FX return;
@@ -79,7 +79,10 @@ do what its source says?
   train); a change of the row's tempo moves the clicks off the impulses.
 - **Positive controls** (`expected: differs`), at least one per reader: a level read (pan +0.5 judged as centre, a
   −12 dB send judged as 0 dB), the sum read (a bus effect judged as the sum of separately processed parts), the
-  silence read (solo judged as if it did nothing), the lag read (a 50 ms script that declares nothing; past the cap
+  peak-silence read (`control-mute-as-if-off`: A unmuted in both renders judged as muted), the tone-silence read (solo
+  judged as if it did nothing), the tone-gain read (`control-master-strip-at-unity`: the master-strip solo scene with A
+  judged at 0 dB instead of −6), the single-peak read (`control-post-return-undeclared`: the Post return through the
+  undeclared 50 ms script, two peaks, judged as one), the lag read (a 50 ms script that declares nothing; past the cap
   judged as aligned), the onset read (the baseline judged 10 ms later), the nearest-lag read (the click judged where an
   uncompensated click would land). `level-check` (the impulse train's reference peak between −20 and −1 dBFS) and
   `pdc-timeline-baseline` (A alone, no latency, lands on frame round(0.25 · rate)) are harness rows.
@@ -109,7 +112,14 @@ do what its source says?
 - **Family runs leave out their controls.** `?family=strip` (or flow, bus, solo, pdc) runs only that family; the
   controls are their own family. Follow a family run with `?family=control`.
 - **`pdc-nested-bus` cannot tell an outer-bus failure from a master one.** B (to the master) and C (into the outer bus)
-  sit together on the left; a junction failing at either reads the same lag.
+  sit together on the left; a junction failing at either reads the same lag. It also reads only the left side's FIRST
+  onset: a C landing late (delayed where it should not be) sits behind B's on-time onset and is not seen; only a C
+  landing early moves the left's first onset.
+- **The lag-0 pdc rows would also pass on a wholly inert device.** `pdc-unit-to-bus-80`, `pdc-on-bus`,
+  `pdc-at-cap-100` and `pdc-chain-40-40` read both sides aligned, which is also what a latency script that never ran
+  (no delay, no declaration) gives. Only the 50, 150 and 60 + 60 ms scripts are proven to run in the render
+  (`latency-script-delays`, `pdc-past-cap-150`, `pdc-chain-60-60`, `control-past-cap-as-aligned`); the 40, 80 and
+  100 ms scripts come from the same `delayScript` and compile the same way, but no row shows them delaying.
 - **The metronome rows use a one-sample click supplied through the export config** and depend on 120 bpm. A defect
   only in the synthesized default click's timing is not covered (no claim names it).
 - **Silence in the solo rows is read on each unit's tone bin**, not as a residual peak: the floors (every judged channel
@@ -127,9 +137,23 @@ do what its source says?
 2026-12-16, Playwright's Chrome (159) on the dev server, a real click on Run audit once "Ready" showed. The Mac's
 default output (MacBook Pro Speakers) at 44.1 kHz, read after the runs (offline-only: the device rate is not part of
 the footing, so the two page rates are the standing sweep). Summaries in `.verify-output/`:
-`mixer-routing-summary-1797467000049.json` (48 kHz, 5.25 s) and `mixer-routing-summary-1797467029297.json` (44.1 kHz,
-5.20 s). Counts (ok / not ok / errored): **57 / 1 / 0** at both rates, `data-counts="57,1,0"`. Console: 0 errors, 0
-warnings. Every row reads the same status at both rates; the per-family runs during the build read the same figures.
+`mixer-routing-summary-1797468206421.json` (48 kHz, 5.67 s) and `mixer-routing-summary-1797468221954.json` (44.1 kHz,
+5.59 s), 61 rows. Counts (ok / not ok / errored): **60 / 1 / 0** at both rates, `data-counts="60,1,0"`. Console: 0
+errors, 0 warnings. Every row reads the same status at both rates. Against the first full runs (58 rows, 57 / 1 / 0,
+tokens 1797467000049 and 1797467029297, before the three last controls were added) every shared row reads the same
+figure, except that `solo-on-master-silences-nothing` at 48 kHz now prints its 0.00 dB gains as −0.00 (inferred: the last
+bits of a sum whose order follows the per-boot uuids). `?family=control`: 11 / 0 / 0 (token 1797468315072; the summary
+records the selection, `"selection": {"row": "all", "family": "control"}`).
+
+The two audits whose pages or helpers this branch refactored (source registration, the copy's Maximizer removal and
+the summary upload moved into shared helpers), re-run on the same server the same day, each as root `CLAUDE.md`
+expects:
+
+- `audio-effect-semantics-audit-debug-demo.html`: `data-counts="193,4,0"` at 48 kHz (token 1797468239038) and at
+  44.1 kHz (1797468287246); not OK only `range-gate-attack`, `range-gate-threshold`, `range-fold-oversampling`,
+  `delay-wet-minus-6`.
+- `fx-containers-audit-debug-demo.html`: 14 / 3 / 0 at 48 kHz (1797468266080) and at 44.1 kHz (1797468278213); not OK
+  only `empty-frequency-split-2`, `-3`, `-4` (`differs` by 1–2 float ulps, −150 / −144 dBFS).
 
 The full table by family; "the same" when the 44.1 kHz figure reads like the 48 kHz one. Not-OK statuses in bold.
 
@@ -219,18 +243,21 @@ cause (inferred, not measured) is float leakage from the 440 Hz tone.
 | pdc-metronome-under-cap | manual | as-claimed | click lag 0 (reference onset 24000) | 0 (22050) |
 | pdc-metronome-past-cap | manual | as-claimed | click lag 0 (reference onset 24000) | 0 (22050) |
 
-### Positive controls (8 rows)
+### Positive controls (11 rows)
 
 | row | reader | expected | 48 kHz | 44.1 kHz |
 | --- | --- | --- | --- | --- |
 | control-pan-vs-centre | level | differs | −6.02 dB, expected 0.00 | the same |
 | control-send-vs-unity | level | differs | L / R −12.00 dB, expected 0.00 | the same |
 | control-bus-effect-not-sum-of-parts | sum | differs | largest difference 0.992; parts' sum 2.70 dB RMS against the whole | 0.993; 2.70 dB |
-| control-solo-as-if-off | silence | differs | B 660 Hz −20.00 dBFS against the −120 line | the same |
+| control-mute-as-if-off | peak silence | differs | L / R −12.00 dBFS against the −120 line | the same |
+| control-solo-as-if-off | tone silence | differs | B 660 Hz −20.00 dBFS against the −120 line | the same |
+| control-master-strip-at-unity | tone gain | differs | A 440 Hz −6.00 dB, expected 0.00 (B −337.7 dBFS, companion −6.00) | A −6.00; B −206.1 |
 | control-undeclared-delay | lag | differs | 2400 frames, expected 0 | 2205 |
 | control-past-cap-as-aligned | lag | differs | 2400 frames, expected 0 | 2205 |
 | control-onset-off-timeline | onset | differs | onset 12000, expected 12480 | 11025, expected 11466 |
 | control-click-uncompensated | nearest lag | differs | 0 frames, expected −3840 | 0, expected −3528 |
+| control-post-return-undeclared | single peak | differs | L / R: 2 peaks, amplitude 0.50, expected 0.75 | the same |
 
 ## Findings and questions
 
@@ -276,8 +303,8 @@ bus keeps its feeders (routed units, aux senders) audible. Three consequences, e
 intent rather than a defect:
 
 - **A soloed sender silences its FX return** (`solo-sender-silences-fx-return`: the return −337.8 dBFS with A soloed,
-  0.00 dB with nothing soloed). Sends are not on the output walk, so soloing a track mutes its reverb return. Many
-  mixers keep the returns of a soloed track audible; is this meant?
+  0.00 dB with nothing soloed). Sends are not on the output walk, so soloing a track mutes its FX return. Is this
+  meant?
 - **A Pre send from a unit silenced by solo is still heard through a kept bus**
   (`solo-pre-send-from-silenced-unit-heard`: B, not soloed, Pre-sends into G, which A's solo keeps; B reads 0.00 dB).
   The Pre tap is before the strip's solo silencing. Is a solo meant to let an unsoloed unit through this way?
@@ -320,7 +347,7 @@ rows, each read inside one render.
 
 ## Reading a later run
 
-Expect `data-counts="57,1,0"` at both page rates: every row OK except `strip-fader-range` (`differs`, schema −96..+6
+Expect `data-counts="60,1,0"` at both page rates: every row OK except `strip-fader-range` (`differs`, schema −96..+6
 against the manual's −54..+6). Any other row not OK, or an errored row, is the finding (an `error` on the Pre-send pan
 or mute rows can be the engine, see "Reading the rows"). `strip-fader-range` turning OK is the manual or the schema
 changed: change the finding here. A solo question answered by a change of behaviour shows as its source row reading

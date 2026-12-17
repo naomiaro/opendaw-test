@@ -13,7 +13,7 @@ against offline renders and the installed schemas. One text disagrees with the S
 as "The scale ranges from -54dB to +6dB." (`mixer.md:61`, §1.7 Fader), and the `AudioUnitBox` `volume` field runs
 from −96 dB to +6 dB.
 
-**Measured** (Chrome 159, page rates 48 kHz and 44.1 kHz, 2026-12-16; identical at both rates; 57 of 58 rows OK, the
+**Measured** (Chrome 159, page rates 48 kHz and 44.1 kHz, 2026-12-16; identical at both rates; 60 of 61 rows OK, the
 one not OK is this one):
 
 | row | manual | installed SDK |
