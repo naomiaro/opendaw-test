@@ -55,9 +55,53 @@ describe("instrument contract profiles", () => {
       return pitch.kind === "tracked" ? pitch.reader : null;
     };
     expect(reader("drum-clap")).toBe("band-shift");
-    for (const id of ["drum-bell", "drum-snare", "drum-perc", "drum-rim", "drum-hat", "drum-cymbal"] as const) {
+    for (const id of ["drum-bell", "drum-snare", "drum-rim", "drum-hat", "drum-cymbal"] as const) {
       expect(reader(id), id).toBe("partials");
     }
+  });
+
+  it("reads the perc's f0 at its box default Tune: Ratio 1 makes the FM harmonic, and the Index is gone after Bite", () => {
+    const pitch = byId("drum-perc").pitch;
+    expect(pitch.kind === "tracked" && pitch.reader).toBe("f0");
+    expect(pitch.kind === "tracked" && pitch.hzAtKey60).toBe(120);
+    expect(byId("drum-perc").tuneControl?.expectedSemitones).toBeCloseTo(12 * Math.log2(180 / 120), 12);
+  });
+
+  const overrideOf = (id: InstrumentId, check: "pitch" | "tune" | "tuning", path: string) =>
+    byId(id).overrides[check]?.find(o => o.path === path);
+
+  it("moves the hat's Color down to 2000 Hz or under on every pitch read", () => {
+    for (const check of ["pitch", "tune", "tuning"] as const) {
+      const color = overrideOf("drum-hat", check, "color")?.value;
+      expect(typeof color, check).toBe("number");
+      expect(color as number, check).toBeLessThanOrEqual(2000);
+    }
+  });
+
+  it("keeps the rim's Drive (its products give the reader its peaks), lengthens the second tone, silences the click", () => {
+    for (const check of ["pitch", "tune", "tuning"] as const) {
+      expect(overrideOf("drum-rim", check, "drive"), check).toBeUndefined();
+      expect(overrideOf("drum-rim", check, "ringHigh")?.value, check).toBe(0.17);
+      expect(overrideOf("drum-rim", check, "click")?.value, check).toBe(0);
+    }
+  });
+
+  it("lets the snare's skins and upper body ring through a window that starts after the click", () => {
+    const snare = byId("drum-snare");
+    for (const check of ["pitch", "tune", "tuning"] as const) {
+      expect(overrideOf("drum-snare", check, "decay")?.value, check).toBe(1);
+      expect(overrideOf("drum-snare", check, "skin")?.value, check).toBe(1);
+      expect(overrideOf("drum-snare", check, "level")?.value, check).toBe(-48);
+    }
+    // CLICK_LENGTH 0.03 s (opendrum/src/common.rs:9)
+    expect(snare.pitchWindowMs[0]).toBeGreaterThanOrEqual(30);
+  });
+
+  it("derives Guitar's pitch tolerance from DETUNE and the stiff string's stretch, the others keep the reader's", () => {
+    const guitar = byId("guitar").pitchToleranceCents;
+    // 2 + 1200 log2(1.0007) + 600 log2(1 + 2.3e-5 (523.25 / 82.4)^0.63 x 16)
+    expect(guitar?.cents).toBeCloseTo(2 + 1.2114 + 1.0202, 3);
+    expect(PROFILES.filter(p => p.pitchToleranceCents !== undefined).map(p => p.id)).toEqual(["guitar"]);
   });
 
   it("reads one key on Playfield", () => {

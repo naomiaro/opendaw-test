@@ -15,6 +15,7 @@
 import { fmt, LEVEL_FLOOR_DB, LevelFloorError, num } from "./audioEffectSemanticsJudges";
 import type { MrStatus } from "./mixerRoutingJudges";
 import {
+  DIFFERS_WITHIN_DB,
   judgeDiffers,
   judgeIdentical,
   judgeIdle,
@@ -22,8 +23,10 @@ import {
   judgePitchRule,
   judgeQuieter,
   judgeRelease,
+  judgeRepeats,
   judgeShift,
   ReaderRefusedError,
+  REPEAT_FLOOR_DB,
   reportExactZero,
   reportRatio,
   TUNING_SHIFT_SEMITONES,
@@ -97,8 +100,12 @@ const TWIN_AUTHORITY = source(
     "(src/demos/export/CLAUDE.md); reported only",
 );
 const COMPOSITE_IDENTITY_AUTHORITY = source(
-  "crates/engine/src/composite.rs:136-151: the layer's strip (SlotStrip, a ChannelStripProcessor) at 0 dB and " +
-    "centre between the layer's instrument and the sum; identity expected",
+  "crates/engine/src/composite.rs:136-151: the layer's strip (SlotStrip, a ChannelStripProcessor) between the layer's " +
+    "instrument and the sum. crates/engine-env/src/channel_strip.rs:118-124: at 0 dB and centre the balance law gives " +
+    "(1 - max(pan, 0)) x gain = 1 and (1 + min(pan, 0)) x gain = 1, gain = db_to_gain(0) = powf(10, 0) = 1 " +
+    "(crates/math/src/lib.rs:130-132); the targets jump on the first chunk (processing false until then, :90, " +
+    "set(…, self.processing), :120-123, true after the first apply, :172), so the settled path multiplies each sample " +
+    "by 1 x 1 (:163-170): identity expected",
 );
 
 const expectedFor = (authority: Authority): MrStatus => (authority.kind === "manual" ? "as-claimed" : "as-source");
@@ -268,11 +275,17 @@ function noteSlices(r: StereoRender, first: number, second: number): [StereoRend
   return [at(first), at(second), span];
 }
 
-/** The second note's pulse: on a beat, at least the first note's sound (a hit's release from its note-on, a held
- *  note's duration plus its release) after the first */
-function variesSecondPulse(profile: InstrumentProfile): number {
+/**
+ * The second note's pulse: an even number of beats, at least the first note's sound (a hit's release from its
+ * note-on, a held note's duration plus its release) after the first. Even: one beat at 120 bpm is 24 000 frames at
+ * 48 kHz, 187.5 render quanta of 128, so two beats put the second note on the same place in its quantum as the first,
+ * and a per-quantum difference cannot read as per-note variation. At 44.1 kHz one beat is 22 050 frames (172.27
+ * quanta) and no spacing under 64 beats aligns quanta, so a 44.1 kHz `varies` reading also carries the quantum phase.
+ */
+export function variesSecondPulse(profile: InstrumentProfile): number {
   const needSeconds = (profile.sustains ? pulseSeconds(NOTE_PULSES, BPM) : 0) + profile.releaseLimitSeconds;
-  const beats = Math.ceil(needSeconds / beatSeconds(BPM));
+  const atLeast = Math.ceil(needSeconds / beatSeconds(BPM));
+  const beats = atLeast + (atLeast % 2);
   const pulse = NOTE_PULSE + beats * PULSES_PER_BEAT;
   if (pulse + NOTE_PULSES > REGION_PULSES) throw new Error(`${profile.id}: the varies row's second note (pulse ${pulse}) is past the region`);
   return pulse;
@@ -288,13 +301,13 @@ function variesScene(profile: InstrumentProfile): Scene {
   });
 }
 
-/** Judges the varies scene's two notes as differing (`varies`) or identical (`repeats`) */
+/** Judges the varies scene's two notes as differing audibly (`varies`) or the same under the repeat floor (`repeats`) */
 function judgeVaries(holds: MrStatus, kind: "varies" | "repeats", profile: InstrumentProfile) {
   const second = variesSecondPulse(profile);
   return async (renders: readonly StereoRender[], rate: number): Promise<IcVerdict> => {
     const r = one(renders, `varies-${profile.id}`);
     const [a, b, span] = noteSlices(r, noteFrame(NOTE_PULSE, BPM, rate), noteFrame(second, BPM, rate));
-    return kind === "varies" ? judgeDiffers(holds, a, b, [0, span]) : judgeIdentical(holds, a, b);
+    return kind === "varies" ? judgeDiffers(holds, a, b, [0, span]) : judgeRepeats(holds, a, b);
   };
 }
 
@@ -326,6 +339,8 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
       judgeOnset("as-source", one(renders, `onset-offgrid-${id}`), noteFrame(OFFGRID_PULSE, OFFGRID_BPM, rate), profile.onsetLimitFrames),
   });
 
+  /** The profile's own pitch tolerance for the pitch and tune rows; null: the reader's */
+  const tolerance = profile.pitchToleranceCents?.cents ?? null;
   const pitch = profile.pitch;
   if (pitch.kind === "tracked") {
     const overrides = profile.overrides.pitch ?? [];
@@ -347,11 +362,12 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
         id: `pitch-${id}`, check: "pitch", authority: pitch.authority, expected: holds,
         claim:
           `keys 60 and 72 an octave apart (${pitch.reader})` +
-          (pitch.hzAtKey60 === null ? "" : `, key 60 at ${pitch.hzAtKey60.toFixed(3)} Hz`),
+          (pitch.hzAtKey60 === null ? "" : `, key 60 at ${pitch.hzAtKey60.toFixed(3)} Hz`) +
+          (tolerance === null ? "" : `, within the profile's ${tolerance.toFixed(2)} cents`),
         scenes: [sceneOf(profile, { overrides }), sceneOf(profile, { key: 72, overrides })],
         judge: (renders, rate) => {
           const [r60, r72] = two(renders, `pitch-${id}`);
-          return judgePitchRule(holds, r60, r72, pitchWindow(profile, rate), pitch.hzAtKey60, pitch.reader);
+          return judgePitchRule(holds, r60, r72, pitchWindow(profile, rate), pitch.hzAtKey60, pitch.reader, tolerance);
         },
       });
     }
@@ -369,7 +385,7 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
       scenes: [sceneOf(profile, { overrides }), sceneOf(profile, { overrides: [...overrides, write] })],
       judge: (renders, rate) => {
         const [a, b] = two(renders, `tune-${id}`);
-        return judgeShift(holds, a, b, pitchWindow(profile, rate), tune.expectedSemitones, reader);
+        return judgeShift(holds, a, b, pitchWindow(profile, rate), tune.expectedSemitones, reader, tolerance);
       },
     });
   }
@@ -515,9 +531,12 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
     add({
       id: `varies-${id}`, check: "varies", authority: varies.authority, expected: holds,
       claim:
-        varies.kind === "varies"
-          ? "two identical notes in one render differ (each read from its own note-on over the same span)"
-          : "two identical notes in one render are identical (each read from its own note-on over the same span)",
+        (varies.kind === "varies"
+          ? `two identical notes in one render differ, the difference within ${DIFFERS_WITHIN_DB} dB of the note's peak`
+          : `two identical notes in one render are the same, the difference under ${REPEAT_FLOOR_DB} dBFS (bit-identity ` +
+            "reported)") +
+        " (each read from its own note-on over the same span, an even number of beats apart: the same quantum phase " +
+        "at 48 kHz; at 44.1 kHz no beat spacing aligns quanta)",
       scenes: [variesScene(profile)],
       judge: judgeVaries(holds, varies.kind, profile),
     });

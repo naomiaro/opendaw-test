@@ -11,6 +11,7 @@ import {
   REGION_PULSES,
   resolveContractRows,
   SceneCache,
+  variesSecondPulse,
   type Check,
   type ContractRow,
 } from "./instrumentContractRows";
@@ -119,6 +120,81 @@ describe("CONTRACT_ROWS", () => {
       const startB = (b.positionPpqn / 960) * beatSeconds;
       expect(startB - endA, row.id).toBeGreaterThanOrEqual(profile.releaseLimitSeconds);
     }
+  });
+
+  it("spaces the varies notes an even number of beats apart (the same quantum phase at 48 kHz)", () => {
+    for (const row of CONTRACT_ROWS.filter((r) => r.check === "varies" || r.id === "control-varies-rim")) {
+      const [a, b] = row.scenes[0].notes;
+      const beats = (b.positionPpqn - a.positionPpqn) / 960;
+      expect(Number.isInteger(beats) && beats % 2 === 0, `${row.id}: ${beats} beats`).toBe(true);
+      // 24 000 frames a beat at 120 bpm and 48 kHz: an even count of beats is a whole count of quanta
+      expect(((beats * 24000) / 128) % 1, row.id).toBe(0);
+      expect(b.positionPpqn).toBe(variesSecondPulse(PROFILES.find((p) => p.id === row.instrument)!));
+    }
+  });
+
+  /** One render holding `note` at the default note frame and again at the varies row's second note */
+  const twoNotes = (row: ContractRow, rate: number, note: (i: number) => number, second: (i: number) => number = note) => {
+    const r = zeros(row.scenes[0].seconds, rate);
+    const [n1, n2] = row.scenes[0].notes;
+    const f1 = noteFrame(n1.positionPpqn, 120, rate), f2 = noteFrame(n2.positionPpqn, 120, rate);
+    for (let i = 0; i < f2 - f1; i++) {
+      r.left[f1 + i] = r.right[f1 + i] = note(i);
+      r.left[f2 + i] = r.right[f2 + i] = second(i);
+    }
+    return r;
+  };
+  const hit = (i: number) => 0.5 * Math.sin((2 * Math.PI * 476 * i) / 48000) * Math.exp(-i / 2000);
+
+  it("judges the rim's repeats on the repeat floor: a residue from filter state carried between hits still repeats", async () => {
+    const row = CONTRACT_ROWS.find((r) => r.id === "varies-drum-rim")!;
+    const residue = (i: number) => Math.fround(hit(i) + 1e-9 * Math.exp(-i / 500));
+    const carried = twoNotes(row, 48000, hit, residue);
+    const verdict = await row.judge([carried], 48000);
+    expect(verdict.status).toBe(row.expected);
+    expect(verdict.values.bitIdentical).toBe("no");
+    const louder = twoNotes(row, 48000, hit, (i) => hit(i) * 1.001);
+    expect((await row.judge([louder], 48000)).status).toBe("differs");
+    // the control judges the same carried residue as varying: it must read differs
+    const control = CONTRACT_ROWS.find((r) => r.id === "control-varies-rim")!;
+    expect((await control.judge([carried], 48000)).status).toBe("differs");
+  });
+
+  it("judges a varying instrument's notes as varying only when they differ audibly", async () => {
+    const row = CONTRACT_ROWS.find((r) => r.id === "varies-drum-hat")!;
+    const oneBit = twoNotes(row, 48000, hit, (i) => (i === 100 ? Math.fround(hit(i)) + 2 ** -30 : hit(i)));
+    expect((await row.judge([oneBit], 48000)).status).toBe("differs");
+    const other = twoNotes(row, 48000, hit, (i) => 0.5 * Math.sin((2 * Math.PI * 476 * i) / 48000 + 1) * Math.exp(-i / 2000));
+    expect((await row.judge([other], 48000)).status).toBe(row.expected);
+  });
+
+  it("judges Guitar's pitch within its own tolerance, Vaporisateur's within the reader's", async () => {
+    const rate = 48000;
+    const nf = noteFrame(NOTE_PULSE, 120, rate);
+    const c4 = 440 * 2 ** (-9 / 12), sharp = 2 ** (3 / 1200);
+    for (const [id, expected] of [["guitar", "as-source"], ["vaporisateur", "differs"]] as const) {
+      const row = rowsOf(id, "pitch")[0];
+      const [s60, s72] = row.scenes;
+      const verdict = await row.judge([toneFrom(s60.seconds, rate, nf, c4 * sharp), toneFrom(s72.seconds, rate, nf, 2 * c4 * sharp)], rate);
+      expect(verdict.status, id).toBe(expected);
+    }
+  });
+
+  it("judges the perc's pitch on f0 at 120 Hz", async () => {
+    const rate = 48000;
+    const row = rowsOf("drum-perc", "pitch")[0];
+    const nf = noteFrame(NOTE_PULSE, 120, rate);
+    const [s60, s72] = row.scenes;
+    const verdict = await row.judge([toneFrom(s60.seconds, rate, nf, 120), toneFrom(s72.seconds, rate, nf, 240)], rate);
+    expect(verdict.status).toBe("as-claimed");
+    expect(verdict.values.reader).toBe("f0");
+  });
+
+  it("cites the channel strip's unity law for the Composite identity row", () => {
+    const row = CONTRACT_ROWS.find((r) => r.id === "composite-identity")!;
+    expect(row.authority.kind).toBe("source");
+    expect(row.authority.where).toMatch(/channel_strip\.rs:118-124/);
+    expect(row.authority.where).toMatch(/math\/src\/lib\.rs:130-132/);
   });
 
   it("renders determinism's second scene past the cache, the first through it", () => {

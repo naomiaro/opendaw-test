@@ -45,6 +45,11 @@ export interface InstrumentProfile {
   pitch: PitchSpec;
   /** Where the pitch, tune and tuning rows read, in ms from the note-on */
   pitchWindowMs: [number, number];
+  /**
+   * The pitch and tune rows' tolerance in cents where the instrument's own model sits further from equal temperament
+   * than the reader's tolerance allows (derived from cited constants, never fitted); absent: the reader's tolerance
+   */
+  pitchToleranceCents?: { cents: number; authority: Authority };
   tuneControl: { path: string; value: number; expectedSemitones: number; authority: Authority } | null;
   projectTuning: { kind: "follows" | "ignores" | "reported"; authority: Authority };
   velocity: VelocitySpec;

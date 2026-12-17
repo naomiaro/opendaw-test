@@ -4,6 +4,7 @@
  * (its pattern empty) and Surgeon (its pattern selector Off). Source paths are in the openDAW checkout pinned to the
  * installed release (`crates/stock-devices/…`); manual paths under `packages/app/manual/public/devices/instruments/`.
  */
+import { PITCH_TOLERANCE_CENTS } from "../instrumentContractReaders";
 import type { Override } from "../instrumentContractTypes";
 import {
   C4_HZ, ONSET_ONE_FRAME, ONSET_ONE_FRAME_REASON, RISES_MARGIN_DB, manual, source, type InstrumentProfile,
@@ -295,6 +296,30 @@ const GUITAR_PITCH_OVERRIDES: readonly Override[] = [
   },
 ];
 
+/** The guitar string's model constants (crates/stock-devices/device-guitar/src/string.rs) */
+const GUITAR_DETUNE = 1.0007; // string.rs:9, the horizontal polarisation's frequency factor
+const GUITAR_STIFFNESS_LOW_E = 2.3e-5; // string.rs:14
+const GUITAR_STIFFNESS_SLOPE = 0.63; // string.rs:15
+/** The highest partial whose stretch the tolerance allows for */
+const GUITAR_STRETCH_PARTIAL = 4;
+/** Stiffness B at `hz` with the bare string (Body Off: stiffness factor 1.0, body.rs:30), string.rs:373 */
+const guitarStiffness = (hz: number): number => GUITAR_STIFFNESS_LOW_E * (hz / 82.4) ** GUITAR_STIFFNESS_SLOPE;
+/** A stiff string's partial n sits at n x f x sqrt(1 + B n^2): its stretch in cents */
+const stretchCents = (hz: number, n: number): number => 600 * Math.log2(1 + guitarStiffness(hz) * n * n);
+
+/**
+ * Guitar's pitch tolerance: the reader's 2 cents, plus DETUNE 1.0007 (+1.21 cents: the string sums its vertical
+ * polarisation at f and its horizontal one at f x DETUNE, string.rs:376-377, HORIZONTAL_MIX 0.35 at string.rs:11,492, so
+ * the period read lies between the two), plus the stretch of partial 4 at key 72 (+1.02 cents: the loop is tuned at
+ * the fundamental, tuned_delay subtracts the dispersion's delay there, string.rs:238-241, but stiffness stretches the
+ * partials above it, string.rs:165-187,373, and NSDF reads a period that leans toward the partials' power). 4.23
+ * cents. Partial 4 is an assumption, not read off the crate: the reading leans toward partials 5 and up only as far as
+ * they carry the window's power (partial 5 at key 72 would add 0.57 more). DETUNE cancels in the octave; the stretch
+ * grows with the key (key 60's partial 4: 0.66 cents).
+ */
+export const GUITAR_PITCH_TOLERANCE_CENTS =
+  PITCH_TOLERANCE_CENTS + 1200 * Math.log2(GUITAR_DETUNE) + stretchCents(2 * C4_HZ, GUITAR_STRETCH_PARTIAL);
+
 export const guitar: InstrumentProfile = {
   id: "guitar",
   label: "Guitar (Keys mode)",
@@ -312,6 +337,14 @@ export const guitar: InstrumentProfile = {
   // guitar.md:207: "A hard pick starts a little sharp and settles on its pitch" (the twang falls over TWANG_TIME 0.04 s,
   // string.rs:12): read from 150 ms, before the note-off at 500 ms
   pitchWindowMs: [150, 450],
+  pitchToleranceCents: {
+    cents: GUITAR_PITCH_TOLERANCE_CENTS,
+    authority: source(
+      "crates/stock-devices/device-guitar/src/string.rs:9,11,14-15,373,376-377,492: the reader's 2 cents, plus DETUNE " +
+        "1.0007 (+1.21 cents, the horizontal polarisation mixed with the vertical), plus a stiff string's stretch of " +
+        "partial 4 at key 72 (+1.02 cents, B = 2.3e-5 x (f / 82.4)^0.63, Body Off): 4.23 cents",
+    ),
+  },
   tuneControl: null,
   projectTuning: {
     kind: "follows",

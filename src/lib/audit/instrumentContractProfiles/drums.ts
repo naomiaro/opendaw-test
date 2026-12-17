@@ -206,6 +206,17 @@ const HAT_PITCH_OVERRIDES: readonly Override[] = [
       "\"Decay: how long the fade takes\" (opendrum-hat.md:48): 0.5 s instead of 0.13 s gives the partials reader a " +
       "window long enough to resolve six squares' harmonics; the partials' frequencies do not depend on it",
   },
+  {
+    path: "color",
+    value: 2000,
+    reason:
+      "\"Color: where the high-pass cuts in, from full to thin and bright\" (opendrum-hat.md:32): the default 6300 Hz " +
+      "leaves only the squares' upper harmonics, a dense comb in a fixed band (hat.rs:17-20,116-118) where even a " +
+      "5-cent match aligns the wrong shift (an additive model of the six squares through this band read an octave as " +
+      "5.20 semitones with 5 peaks matched); 2000 Hz lets the lower harmonics through " +
+      "(the model read the octave, Tune x1.5 and 11 semitones exactly at 200, 1000 and 2000 Hz). The high-pass is in Hz, " +
+      "so no partial's frequency depends on it",
+  },
 ];
 
 export const drumHat: InstrumentProfile = {
@@ -339,9 +350,12 @@ export const drumPerc: InstrumentProfile = {
   overrides: { pitch: PERC_PITCH_OVERRIDES, tune: PERC_PITCH_OVERRIDES, tuning: PERC_PITCH_OVERRIDES },
   pitch: {
     kind: "tracked",
-    // FM: a carrier at Tune and its sidebands at Tune ± n x Ratio x Tune, every one scaling with the key
-    reader: "partials",
-    hzAtKey60: null,
+    // a sine carrier at Tune phase modulated by a sine at Tune x Ratio (perc.rs:100-105). Ratio's box default 1 is
+    // whole ("Whole numbers sound tonal", opendrum-perc.md:32): the carrier and its sidebands are harmonics of Tune,
+    // and the Index falls by 60 dB over Bite 0.03 s (box default; perc.rs:90,103-104) to a lone sine at Tune, so the
+    // window is periodic at Tune throughout: f0 reads it. Expected: the box default Tune, 120 Hz, at key 60
+    reader: "f0",
+    hzAtKey60: 120,
     authority: manual("opendrum-perc.md:17", KEY_AT_TUNE),
   },
   pitchWindowMs: [10, 250],
@@ -378,11 +392,13 @@ const RIM_PITCH_OVERRIDES: readonly Override[] = [
       "0.17 s) long enough for the partials reader to resolve them; their frequencies do not depend on it",
   },
   {
-    path: "drive",
-    value: 0,
+    path: "ringHigh",
+    value: 0.17,
     reason:
-      "\"Drive: drives the tones together, up to 36 dB\" (opendrum-rim.md:51): 0 leaves the tones and their " +
-      "harmonics without intermodulation products",
+      "\"Ring: how long the second tone rings, the third rings half as long\" (opendrum-rim.md:40): 0.17 s, the first " +
+      "tone's Ring, instead of 0.035 s (rim.rs:96-97) keeps the second tone in the window, so the Drive's products of " +
+      "the two (each m x first ± n x second, scaling with the key) stand out: an additive model of the two tones " +
+      "through the Drive matched 4 peaks at 0.035 s and 12 at 0.17 s; the tones' frequencies do not depend on it",
   },
   {
     path: "click",
@@ -401,9 +417,11 @@ export const drumRim: InstrumentProfile = {
   overrides: { pitch: RIM_PITCH_OVERRIDES, tune: RIM_PITCH_OVERRIDES, tuning: RIM_PITCH_OVERRIDES },
   pitch: {
     kind: "tracked",
-    // tones at Tune x key and Tune x key x Ratio 3.6 (rim.rs:110-112): fixed ratios that scale with the key; the click
-    // does not (its band is Tune x High Ratio without the key, rim.rs:161; the pitch overrides set it to 0); Cut is a
-    // high-pass in Hz that does not move
+    // tones at Tune x key and Tune x key x Ratio 3.6 (rim.rs:110-116; High 0 leaves the third silent): two sines, too
+    // few peaks alone. Drive (box default 12 dB) saturates their sum without memory (common.rs:91-98), so its
+    // products m x first ± n x second all scale with the key and give the reader its peaks. The click does not (its
+    // band is Tune x High Ratio without the key, rim.rs:161; the pitch overrides set it to 0); Cut is a high-pass in
+    // Hz that does not move
     reader: "partials",
     hzAtKey60: null,
     authority: manual("opendrum-rim.md:17", KEY_AT_TUNE),
@@ -494,6 +512,23 @@ const SNARE_PITCH_OVERRIDES: readonly Override[] = [
       "\"Level: how loud the noise is\" (opendrum-snare.md:53); −48 dB is LEVEL_OFF, the wires off (opendrum/src/" +
       "snare.rs:41-42): their noise would bury the bodies' peaks",
   },
+  {
+    path: "decay",
+    value: 1,
+    reason:
+      "\"Decay: how long the bodies ring\" (opendrum-snare.md:36): 1 s instead of 0.209 s. The upper body rings " +
+      "Decay x (1.42 / Ratio)^4.4 = 0.25 x Decay (snare.rs:57-58,144-145) and the skins Decay / 3 to Decay / 6 " +
+      "(snare.rs:289-291): at the default they are 60 dB down within 35 to 70 ms, so a window after the click held " +
+      "the lower body alone. The partials' frequencies do not depend on it",
+  },
+  {
+    path: "skin",
+    value: 1,
+    reason:
+      "\"Skin: the overtones of a drum skin that ring shortly after the hit\" (opendrum-snare.md:46): 1 instead of " +
+      "0.1612 strikes the four skins (Tune x 1.59, 2.14, 2.30, 2.65, snare.rs:18,219-221, all scaling with the key) " +
+      "at 0.35 (snare.rs:19,183) instead of 0.056, so they stand clear of the bodies in the window",
+  },
 ];
 
 export const drumSnare: InstrumentProfile = {
@@ -503,13 +538,16 @@ export const drumSnare: InstrumentProfile = {
   overrides: { pitch: SNARE_PITCH_OVERRIDES, tune: SNARE_PITCH_OVERRIDES, tuning: SNARE_PITCH_OVERRIDES },
   pitch: {
     kind: "tracked",
-    // two bodies at Tune and Tune x Ratio 1.943, skin overtones at fixed ratios: every partial scales with the key
+    // two bodies at Tune and Tune x Ratio 1.943, skin overtones at fixed ratios: every partial scales with the key.
+    // An additive model of these six (the pitch overrides' Decay 1 s, Skin 1, wires off) read all six matched at
+    // both rates for the octave, Tune x1.5, the tuning and 11 semitones; the default Decay and Skin matched 1 to 3
     reader: "partials",
     hzAtKey60: null,
     authority: manual("opendrum-snare.md:17", KEY_AT_TUNE),
   },
-  // after the click (CLICK_LENGTH 0.03 s), inside Decay 0.209 s
-  pitchWindowMs: [40, 200],
+  // after the click (CLICK_LENGTH 0.03 s, common.rs:9, added only while under it, snare.rs:213-215), inside the
+  // overrides' Decay 1 s
+  pitchWindowMs: [35, 300],
   tuneControl: {
     path: "tune",
     value: 256.74,
