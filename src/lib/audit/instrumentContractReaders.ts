@@ -11,7 +11,8 @@ import type { StereoRender } from "./instrumentContractTypes";
  * Pitch agreement allowed between a read fundamental and the expected one. readF0's measured error on 1 s tones at both
  * rates: 0.002 cents on the C4 and C5 sines, 0.32 at the worst sine (C8, 4186 Hz: few frames a period), 0.30 at the
  * worst band-limited sawtooth (55..220 Hz). 2 cents is six times the worst, and under what a wrong tuning formula moves
- * (an A4 1 Hz off is 3.9 cents).
+ * (an A4 1 Hz off is 3.9 cents). On a decaying hit NSDF reads slightly sharp (about 0.6 cents on the kick, 0.7 on the
+ * tom: the window's energy normalisation weighs the louder early periods), still inside 2.
  */
 export const PITCH_TOLERANCE_CENTS = 2;
 
@@ -39,8 +40,16 @@ const PARTIAL_FLOOR_DB = -60;
  */
 const MIN_PROMINENCE_DB = 20;
 const PROMINENCE_SPAN = 32;
-/** A match lies within this many cents of the shift */
-const MATCH_CENTS = 50;
+/**
+ * A match lies within this many cents of the shift. It must exceed the shift tolerance (PITCH_TOLERANCE_CENTS), so a
+ * shift that is off by more than the tolerance still matches and reads as off instead of refusing; and it must stay
+ * narrow, because a dense comb of partials in a fixed band (six squares' odd harmonics through a high-pass, the hat
+ * and cymbal) lets a wide match accept nearly any shift: at 50 cents six squares through the cymbal's band read an
+ * octave as 5.20 semitones with 10 of 12 peaks matched (an additive model of opendrum/src/cymbal.rs:15-25). The
+ * readers' own peak error is a fraction of a cent on steady and decaying partials (the tests below 0.05 semitones;
+ * simulated snare bodies and skins within 0.4 cents).
+ */
+export const MATCH_CENTS = 5;
 /** Band reader: 1/6-octave bands from this frequency, bands this far under the strongest band left out */
 const BAND_START_HZ = 40;
 const BANDS_PER_OCTAVE = 6;
@@ -318,20 +327,22 @@ function median(values: readonly number[]): number {
 /**
  * Pitch shift of b against a in semitones, read off spectral peaks over frames [from, to): a's PARTIAL_COUNT strongest
  * peaks against twice as many of b's. Every a-peak / b-peak ratio is a candidate shift; the candidate under which the
- * most a peaks find a b peak within 50 cents (ties: the louder matched peaks) wins, then its matched pairs' median
- * shift is the reading. `matched` counts a peaks within 50 cents of that median. For inharmonic tones whose partials
- * scale with the key. Only peaks MIN_PROMINENCE_DB over their local median count, so noise yields none: NaN and 0
- * matched when either window has no tonal peaks.
+ * most a peaks find a b peak within MATCH_CENTS (ties: the louder matched peaks) wins, then its matched pairs' median
+ * shift is the reading. `matched` counts a peaks within MATCH_CENTS of that median. For inharmonic tones whose
+ * partials scale with the key. Only peaks MIN_PROMINENCE_DB over their local median count, so noise yields none: NaN
+ * and 0 matched when either window has no tonal peaks. `peaksA` / `peaksB` are the peaks each side was read from, in
+ * falling level (dB of the windowed power spectrum, for comparing peaks within one reading only).
  */
 export function readPartialShiftSemitones(
   a: StereoRender,
   b: StereoRender,
   from: number,
   to: number,
-): { semitones: number; matched: number } {
+): { semitones: number; matched: number; peaksA: SpectralPeak[]; peaksB: SpectralPeak[] } {
   const pa = spectralPeaks(powerSpectrum(a, from, to), PARTIAL_COUNT);
   const pb = spectralPeaks(powerSpectrum(b, from, to), 2 * PARTIAL_COUNT);
-  if (pa.length === 0 || pb.length === 0) return { semitones: NaN, matched: 0 };
+  const peaksA = pa.map(({ hz, db }) => ({ hz, db })), peaksB = pb.map(({ hz, db }) => ({ hz, db }));
+  if (pa.length === 0 || pb.length === 0) return { semitones: NaN, matched: 0, peaksA, peaksB };
   let bestShift = NaN, bestCount = 0, bestWeight = -Infinity;
   for (const pi of pa) {
     for (const pj of pb) {
@@ -348,9 +359,20 @@ export function readPartialShiftSemitones(
       }
     }
   }
-  if (bestCount === 0) return { semitones: NaN, matched: 0 };
+  if (bestCount === 0) return { semitones: NaN, matched: 0, peaksA, peaksB };
   const centre = median(matchesAt(pa, pb, bestShift));
-  return { semitones: centre / 100, matched: matchesAt(pa, pb, centre).length };
+  return { semitones: centre / 100, matched: matchesAt(pa, pb, centre).length, peaksA, peaksB };
+}
+
+/** A spectral peak as the partials reader reports it */
+export interface SpectralPeak {
+  hz: number;
+  db: number;
+}
+
+/** Peaks as one line, `hz@dB` in falling level, e.g. "440.0@-12.3, 880.1@-20.4" */
+export function peaksText(peaks: readonly SpectralPeak[]): string {
+  return peaks.length === 0 ? "none" : peaks.map(({ hz, db }) => `${hz.toFixed(1)}@${db.toFixed(1)}`).join(", ");
 }
 
 /** Log2-frequency centroid of the 1/6-octave band powers (mean power per band) within BAND_FLOOR_DB of the strongest band */

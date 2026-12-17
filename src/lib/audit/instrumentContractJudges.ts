@@ -15,6 +15,7 @@ import {
   firstNonZeroFrame,
   lastAboveDbFrame,
   lastNonZeroFrame,
+  peaksText,
   PITCH_TOLERANCE_CENTS,
   readBandCentroids,
   readF0WithClarity,
@@ -55,6 +56,24 @@ export const SHIFT_TOLERANCE_CENTS: Record<PitchReader, number> = {
   "partials": PITCH_TOLERANCE_CENTS,
   "band-shift": BAND_SHIFT_TOLERANCE_CENTS,
 };
+
+/**
+ * `judgeDiffers` reads two renders as different only when their difference peaks within this many dB of the louder
+ * render's peak over the window: one differing bit is not a different note. 40 dB is 1 % of the note's amplitude, a
+ * difference a listener could hear as another hit; float residue and filter state carried from one hit to the next sit
+ * a hundred dB and more under it (REPEAT_FLOOR_DB).
+ */
+export const DIFFERS_WITHIN_DB = 40;
+
+/**
+ * `judgeRepeats` reads two notes as the same when their difference stays under this level. Filter state that the next
+ * hit does not reset (openDrum Rim: the Drive's DC blocker, opendrum/src/common.rs:100-105, at DRIVE_DC_BLOCK 30 Hz,
+ * rim.rs:25, and the Cut high-pass, rim.rs:135,176, box default 300 Hz, belong to the device, not the voice, whose
+ * start, rim.rs:79-103, resets neither) leaves a residue decaying at those corners over the second or more between the
+ * hits, so the two notes need not be bit-identical.
+ * −140 dBFS lies under one least significant bit of a 24-bit export (2^-23, −138.5 dBFS): nothing a file can carry.
+ */
+export const REPEAT_FLOOR_DB = -140;
 
 /** The first frame above this amplitude is reported beside the first non-zero frame */
 const ONSET_REPORT_AMPLITUDE = 1e-6;
@@ -143,8 +162,9 @@ function readShift(a: StereoRender, b: StereoRender, window: Window, reader: Pit
       const fb = readF0WithClarity(b, from, to);
       if (Number.isNaN(fa.hz) || Number.isNaN(fb.hz)) {
         throw new ReaderRefusedError(
-          `f0 refused over frames ${span(window)}: clarity ${fa.clarity.toFixed(3)} (a), ${fb.clarity.toFixed(3)} (b), ` +
-            `under the reader's floor`,
+          `f0 refused over frames ${span(window)}: clarity ${fa.clarity.toFixed(3)} (a, peak ` +
+            `${fmt(windowPeakDb(a, from, to))} dBFS), ${fb.clarity.toFixed(3)} (b, peak ${fmt(windowPeakDb(b, from, to))} ` +
+            `dBFS), under the reader's floor`,
         );
       }
       return {
@@ -153,14 +173,15 @@ function readShift(a: StereoRender, b: StereoRender, window: Window, reader: Pit
       };
     }
     case "partials": {
-      const { semitones, matched } = readPartialShiftSemitones(a, b, from, to);
+      const { semitones, matched, peaksA, peaksB } = readPartialShiftSemitones(a, b, from, to);
+      const peaks = { peaksA: peaksText(peaksA), peaksB: peaksText(peaksB) };
       if (Number.isNaN(semitones) || matched < MIN_MATCHED_PARTIALS) {
         throw new ReaderRefusedError(
           `partials refused over frames ${span(window)}: matched ${matched} peaks (shift ${fmt(semitones)} st), ` +
-            `fewer than ${MIN_MATCHED_PARTIALS}`,
+            `fewer than ${MIN_MATCHED_PARTIALS}; peaks Hz@dB a: ${peaks.peaksA}; b: ${peaks.peaksB}`,
         );
       }
-      return { semitones, values: { matched } };
+      return { semitones, values: { matched, ...peaks } };
     }
     case "band-shift": {
       const { centroidHzA, centroidHzB, semitones } = readBandCentroids(a, b, from, to);
@@ -183,12 +204,13 @@ function shiftVerdict(
   expectedSemitones: number,
   reader: PitchReader,
   extra: { ok: boolean; figure: string; values: Record<string, number | null> } | null,
+  toleranceCents: number | null,
 ): IcVerdict {
   const peakA = requireStereoLevel(a, window, "render a");
   const peakB = requireStereoLevel(b, window, "render b");
   const reading = readShift(a, b, window, reader);
   const errorCents = (reading.semitones - expectedSemitones) * 100;
-  const tolerance = SHIFT_TOLERANCE_CENTS[reader];
+  const tolerance = toleranceCents ?? SHIFT_TOLERANCE_CENTS[reader];
   const ok = Math.abs(errorCents) <= tolerance && (extra === null || extra.ok);
   return {
     status: pick(holds, ok),
@@ -213,8 +235,9 @@ function shiftVerdict(
 }
 
 /**
- * Keys 60 (`r60`) and 72 (`r72`) an octave apart; with `expectedHz60`, each also within PITCH_TOLERANCE_CENTS of its
- * absolute frequency (f0 only: the other readers read a shift, no Hz)
+ * Keys 60 (`r60`) and 72 (`r72`) an octave apart; with `expectedHz60`, each also within the tolerance of its absolute
+ * frequency (f0 only: the other readers read a shift, no Hz). The tolerance is the reader's (SHIFT_TOLERANCE_CENTS)
+ * unless `toleranceCents` gives the profile's own, for both the shift and the absolute pitch.
  */
 export function judgePitchRule(
   holds: MrStatus,
@@ -223,6 +246,7 @@ export function judgePitchRule(
   window: Window,
   expectedHz60: number | null,
   reader: PitchReader,
+  toleranceCents: number | null = null,
 ): IcVerdict {
   if (expectedHz60 !== null && reader !== "f0") {
     throw new Error(`an absolute Hz needs the f0 reader, not ${reader}`);
@@ -234,16 +258,17 @@ export function judgePitchRule(
     const reading = readShift(r60, r72, window, "f0");
     const hz60 = reading.values.hzA as number, hz72 = reading.values.hzB as number;
     const off60 = cents(expectedHz60, hz60), off72 = cents(2 * expectedHz60, hz72);
+    const absolute = toleranceCents ?? PITCH_TOLERANCE_CENTS;
     extra = {
-      ok: Math.abs(off60) <= PITCH_TOLERANCE_CENTS && Math.abs(off72) <= PITCH_TOLERANCE_CENTS,
+      ok: Math.abs(off60) <= absolute && Math.abs(off72) <= absolute,
       figure: `key 60 ${hz60.toFixed(3)} Hz (${off60.toFixed(2)} c), key 72 ${hz72.toFixed(3)} Hz (${off72.toFixed(2)} c) against ${expectedHz60.toFixed(3)} / ${(2 * expectedHz60).toFixed(3)} Hz`,
       values: { expectedHz60, centsOff60: num(off60), centsOff72: num(off72) },
     };
   }
-  return shiftVerdict(holds, r60, r72, window, 12, reader, extra);
+  return shiftVerdict(holds, r60, r72, window, 12, reader, extra, toleranceCents);
 }
 
-/** b shifted against a by `expectedSemitones` (tune and tuning rows) */
+/** b shifted against a by `expectedSemitones` (tune and tuning rows); `toleranceCents` as judgePitchRule's */
 export function judgeShift(
   holds: MrStatus,
   a: StereoRender,
@@ -251,8 +276,9 @@ export function judgeShift(
   window: Window,
   expectedSemitones: number,
   reader: PitchReader,
+  toleranceCents: number | null = null,
 ): IcVerdict {
-  return shiftVerdict(holds, a, b, window, expectedSemitones, reader, null);
+  return shiftVerdict(holds, a, b, window, expectedSemitones, reader, null, toleranceCents);
 }
 
 function firstDifferingFrame(a: StereoRender, b: StereoRender): number | null {
@@ -263,25 +289,77 @@ function firstDifferingFrame(a: StereoRender, b: StereoRender): number | null {
   return a.left.length === b.left.length ? null : length;
 }
 
+/**
+ * Peak |a − b| over both channels in dBFS (−Infinity when every frame is equal) and the count of frames where either
+ * channel differs, over the frames both renders hold (frames only one holds count as differing)
+ */
+function difference(a: StereoRender, b: StereoRender): { diffPeakDb: number; differingFrames: number } {
+  const length = Math.min(a.left.length, b.left.length);
+  let peak = 0, frames = Math.max(a.left.length, b.left.length) - length;
+  for (let i = 0; i < length; i++) {
+    const dl = Math.abs(a.left[i] - b.left[i]), dr = Math.abs(a.right[i] - b.right[i]);
+    if (!Object.is(a.left[i], b.left[i]) || !Object.is(a.right[i], b.right[i])) frames++;
+    peak = Math.max(peak, dl, dr);
+  }
+  return { diffPeakDb: 20 * Math.log10(peak), differingFrames: frames };
+}
+
+const differenceText = (d: { diffPeakDb: number; differingFrames: number }): string =>
+  `peak |a − b| ${fmt(d.diffPeakDb)} dBFS on ${d.differingFrames} differing frames`;
+
 async function hashes(a: StereoRender, b: StereoRender) {
   const [shaA, shaB] = await Promise.all([renderSha256(a), renderSha256(b)]);
   return { shaA, shaB, equal: shaA === shaB };
 }
 
-/** Byte-identical renders, and `a` clears the level floor */
+/** Byte-identical renders (the SHA-256 decides), and `a` clears the level floor; the difference is reported beside */
 export async function judgeIdentical(holds: MrStatus, a: StereoRender, b: StereoRender): Promise<IcVerdict> {
   const peakA = requireStereoLevel(a, [0, a.left.length], "render a");
   const { shaA, shaB, equal } = await hashes(a, b);
   const differing = firstDifferingFrame(a, b);
+  const d = difference(a, b);
   return {
     status: pick(holds, equal),
     figure: equal
       ? `identical (SHA-256 ${shaA.slice(0, SHA_PREFIX)})`
-      : `differ from frame ${differing} (SHA-256 ${shaA.slice(0, SHA_PREFIX)} against ${shaB.slice(0, SHA_PREFIX)})`,
+      : `differ from frame ${differing}, ${differenceText(d)} (SHA-256 ${shaA.slice(0, SHA_PREFIX)} against ` +
+        `${shaB.slice(0, SHA_PREFIX)})`,
     values: {
       shaA: shaA.slice(0, SHA_PREFIX),
       shaB: shaB.slice(0, SHA_PREFIX),
       firstDifferingFrame: differing,
+      diffPeakDb: num(d.diffPeakDb),
+      differingFrames: d.differingFrames,
+      peakDbA: num(peakA),
+    },
+  };
+}
+
+/**
+ * The same note twice: the difference peaks under `floorDb` (REPEAT_FLOOR_DB) over the renders, and `a` clears the
+ * level floor. Whether the two are also bit-identical is reported beside, not judged.
+ */
+export async function judgeRepeats(
+  holds: MrStatus,
+  a: StereoRender,
+  b: StereoRender,
+  floorDb: number = REPEAT_FLOOR_DB,
+): Promise<IcVerdict> {
+  const peakA = requireStereoLevel(a, [0, a.left.length], "render a");
+  const { shaA, shaB, equal } = await hashes(a, b);
+  const d = difference(a, b);
+  return {
+    status: pick(holds, d.diffPeakDb < floorDb),
+    figure:
+      `${differenceText(d)}, judged under ${fmt(floorDb)} dBFS; ` +
+      (equal ? `bit-identical (SHA-256 ${shaA.slice(0, SHA_PREFIX)})` : `not bit-identical (SHA-256 ${shaA.slice(0, SHA_PREFIX)} against ${shaB.slice(0, SHA_PREFIX)})`),
+    values: {
+      diffPeakDb: num(d.diffPeakDb),
+      differingFrames: d.differingFrames,
+      floorDb,
+      bitIdentical: equal ? "yes" : "no",
+      shaA: shaA.slice(0, SHA_PREFIX),
+      shaB: shaB.slice(0, SHA_PREFIX),
       peakDbA: num(peakA),
     },
   };
@@ -292,7 +370,10 @@ function slice(r: StereoRender, [from, to]: Window): StereoRender {
   return { left: r.left.subarray(from, to), right: r.right.subarray(from, to), rate: r.rate };
 }
 
-/** Renders that differ within `window` (hashed over the window only), both clearing the level floor there */
+/**
+ * Renders that differ audibly within `window`, both clearing the level floor there: the difference peaks within
+ * DIFFERS_WITHIN_DB of the louder render's peak over the window. The window's SHA-256 is reported beside.
+ */
 export async function judgeDiffers(holds: MrStatus, a: StereoRender, b: StereoRender, window: Window): Promise<IcVerdict> {
   const peakA = requireStereoLevel(a, window, "render a");
   const peakB = requireStereoLevel(b, window, "render b");
@@ -300,17 +381,21 @@ export async function judgeDiffers(holds: MrStatus, a: StereoRender, b: StereoRe
   const { shaA, shaB, equal } = await hashes(wa, wb);
   const offset = firstDifferingFrame(wa, wb);
   const differing = offset === null ? null : window[0] + offset;
+  const d = difference(wa, wb);
+  const thresholdDb = Math.max(peakA, peakB) - DIFFERS_WITHIN_DB;
   return {
-    status: pick(holds, !equal),
+    status: pick(holds, d.diffPeakDb >= thresholdDb),
     figure:
-      (equal
-        ? `identical over frames ${span(window)}`
-        : `differ from frame ${differing}`) +
+      (equal ? `identical over frames ${span(window)}` : `differ from frame ${differing}, ${differenceText(d)}`) +
+      `, judged from ${fmt(thresholdDb)} dBFS (${DIFFERS_WITHIN_DB} dB under the louder peak)` +
       ` (window SHA-256 ${shaA.slice(0, SHA_PREFIX)}${equal ? "" : ` against ${shaB.slice(0, SHA_PREFIX)}`})`,
     values: {
       shaA: shaA.slice(0, SHA_PREFIX),
       shaB: shaB.slice(0, SHA_PREFIX),
       firstDifferingFrame: differing,
+      diffPeakDb: num(d.diffPeakDb),
+      differingFrames: d.differingFrames,
+      thresholdDb: num(thresholdDb),
       windowFrom: window[0],
       windowTo: window[1],
       peakDbA: num(peakA),
@@ -368,6 +453,10 @@ export function judgeRelease(
   const silent = tailDb < SILENCE_DB;
   const last = lastAboveDbFrame(r, SILENCE_DB);
   const belowFrom = last === null ? 0 : last + 1;
+  const afterOn = (belowFrom - noteFrame) / r.rate;
+  const afterOff = soundUntilFrame === null ? null : (belowFrom - soundUntilFrame) / r.rate;
+  const belowWhen =
+    `${afterOn.toFixed(3)} s after the note-on` + (afterOff === null ? "" : `, ${afterOff.toFixed(3)} s after the note-off`);
   return {
     status: pick(holds, sounding && silent),
     figure:
@@ -375,7 +464,7 @@ export function judgeRelease(
         ? ""
         : `last 10 ms before the note-off peaks at ${fmt(beforeOffDb)} dBFS against the ${LEVEL_FLOOR_DB} dBFS floor; `) +
       `tail from frame ${silentFromFrame} peaks at ${fmt(tailDb)} dBFS against ${fmt(SILENCE_DB)}; ` +
-      `below ${fmt(SILENCE_DB)} from frame ${belowFrom}`,
+      `below ${fmt(SILENCE_DB)} from frame ${belowFrom} (${belowWhen})`,
     values: {
       noteFrame,
       notePeakDb: num(notePeakDb),
@@ -384,6 +473,8 @@ export function judgeRelease(
       silentFromFrame,
       tailPeakDb: num(tailDb),
       belowSilenceFromFrame: belowFrom,
+      belowSilenceSecondsAfterNoteOn: afterOn,
+      belowSilenceSecondsAfterNoteOff: afterOff,
     },
   };
 }

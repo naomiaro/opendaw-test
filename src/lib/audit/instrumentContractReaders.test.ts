@@ -5,6 +5,8 @@ import {
   firstNonZeroFrame,
   lastAboveDbFrame,
   lastNonZeroFrame,
+  MATCH_CENTS,
+  peaksText,
   PITCH_TOLERANCE_CENTS,
   readBandShiftSemitones,
   readF0,
@@ -243,6 +245,93 @@ describe("readPartialShiftSemitones", () => {
       expect(Math.abs(readPartialShiftSemitones(a, b, 0, rate).semitones + 7)).toBeLessThan(0.05);
     });
   }
+});
+
+/**
+ * Six band-limited squares at the openDrum hat's and cymbal's frequencies (opendrum/src/hat.rs:16, cymbal.rs:15) times
+ * `scale`, each odd harmonic weighted by `band` (a magnitude response), decaying by 60 dB over `t60` seconds; fixed
+ * start phases. An additive model of the metal, not the crate: the band stays put while the partials move.
+ */
+function sixSquares(rate: number, scale: number, band: (hz: number) => number, t60: number, seconds = 0.6): StereoRender {
+  const squares = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
+  const phases = [0.13, 0.71, 0.42, 0.88, 0.27, 0.55];
+  const out = new Float32Array(Math.round(seconds * rate));
+  squares.forEach((base, k) => {
+    const f0 = base * scale;
+    for (let h = 1; h * f0 < rate / 2; h += 2) {
+      const amplitude = (4 / Math.PI / h / 6) * band(h * f0);
+      if (amplitude < 1e-7) continue;
+      const w = (2 * Math.PI * h * f0) / rate, p = 2 * Math.PI * h * phases[k];
+      for (let i = 0; i < out.length; i++) out[i] += amplitude * Math.sin(w * i + p);
+    }
+  });
+  const k = Math.log(0.001) / (t60 * rate);
+  for (let i = 0; i < out.length; i++) out[i] *= Math.exp(k * i);
+  return stereo(out, rate);
+}
+
+/** Magnitude of an n-th order Butterworth high-pass and low-pass */
+const highPass = (order: number, cut: number) => (hz: number) => {
+  const x = (hz / cut) ** (2 * order);
+  return Math.sqrt(x / (1 + x));
+};
+const lowPass = (order: number, cut: number) => (hz: number) => 1 / Math.sqrt(1 + (hz / cut) ** (2 * order));
+/** The cymbal's bands (cymbal.rs:16-25): the body, fourth-order high-pass 2600 Hz and a low-pass 4500 Hz at 0.2, and
+ *  the top, fourth-order high-pass 6000 Hz */
+const cymbalBand = (hz: number) => highPass(4, 2600)(hz) * lowPass(2, 4500)(hz) * 0.2 + highPass(4, 6000)(hz);
+/** The hat's band (hat.rs:17-20): a fourth-order high-pass at Color, the fixed low-pass at 14 kHz */
+const hatBand = (color: number) => (hz: number) => highPass(4, color)(hz) * lowPass(2, 14000)(hz);
+
+describe("readPartialShiftSemitones on six squares through a fixed band", () => {
+  const window = (rate: number, fromMs: number, toMs: number): [number, number] =>
+    [Math.round((fromMs * rate) / 1000), Math.round((toMs * rate) / 1000)];
+  const shifts = { "an octave": 2, "Tune x1.5": 1.5, "11 semitones": 2 ** (11 / 12) } as const;
+
+  for (const rate of RATES) {
+    for (const [label, scale] of Object.entries(shifts)) {
+      it(`reads the cymbal's band moved by ${label} at ${rate} (a 50-cent match misread it)`, () => {
+        const [from, to] = window(rate, 50, 500);
+        const read = readPartialShiftSemitones(sixSquares(rate, 1, cymbalBand, 0.715), sixSquares(rate, scale, cymbalBand, 0.715), from, to);
+        expect(Math.abs(read.semitones - 12 * Math.log2(scale))).toBeLessThan(0.05);
+        expect(read.matched).toBeGreaterThanOrEqual(3);
+      });
+
+      it(`reads the hat's band at Color 2000 moved by ${label} at ${rate}`, () => {
+        const [from, to] = window(rate, 5, 300);
+        const read = readPartialShiftSemitones(sixSquares(rate, 1, hatBand(2000), 0.5), sixSquares(rate, scale, hatBand(2000), 0.5), from, to);
+        expect(Math.abs(read.semitones - 12 * Math.log2(scale))).toBeLessThan(0.05);
+        expect(read.matched).toBeGreaterThanOrEqual(3);
+      });
+    }
+
+    it(`reads the hat's default band (Color 6300) moved by Tune x1.5 at ${rate} (a 50-cent match read 0.22)`, () => {
+      const [from, to] = window(rate, 5, 300);
+      const read = readPartialShiftSemitones(sixSquares(rate, 1, hatBand(6300), 0.5), sixSquares(rate, 1.5, hatBand(6300), 0.5), from, to);
+      expect(Math.abs(read.semitones - 12 * Math.log2(1.5))).toBeLessThan(0.05);
+    });
+
+    it(`misreads the hat's default band (Color 6300) moved by an octave even at 5 cents, why the hat's pitch rows set Color at ${rate}`, () => {
+      const [from, to] = window(rate, 5, 300);
+      const read = readPartialShiftSemitones(sixSquares(rate, 1, hatBand(6300), 0.5), sixSquares(rate, 2, hatBand(6300), 0.5), from, to);
+      expect(Math.abs(read.semitones - 12)).toBeGreaterThan(1);
+      expect(read.matched).toBeGreaterThanOrEqual(3);
+    });
+  }
+
+  it("keeps MATCH_CENTS above the shift tolerance and narrow", () => {
+    expect(MATCH_CENTS).toBeGreaterThan(PITCH_TOLERANCE_CENTS);
+    expect(MATCH_CENTS).toBeLessThanOrEqual(5);
+  });
+
+  it("reports the peaks each side was read from, strongest first, as text", () => {
+    const a = stereo(partials(48000, 1, [300, 471, 822, 1290]), 48000);
+    const b = stereo(partials(48000, 1, [600, 942, 1644, 2580]), 48000);
+    const read = readPartialShiftSemitones(a, b, 0, 48000);
+    expect(read.peaksA.map(p => Math.round(p.hz))).toEqual([300, 471, 822, 1290]);
+    expect(read.peaksB.map(p => Math.round(p.hz))).toEqual([600, 942, 1644, 2580]);
+    expect(peaksText(read.peaksA)).toMatch(/^300\.0@-?\d+\.\d, 471\.0@/);
+    expect(peaksText([])).toBe("none");
+  });
 });
 
 /**

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LevelFloorError } from "./audioEffectSemanticsJudges";
 import type { StereoRender } from "./instrumentContractTypes";
 import {
+  DIFFERS_WITHIN_DB,
   judgeDiffers,
   judgeIdentical,
   judgeIdle,
@@ -9,8 +10,10 @@ import {
   judgePitchRule,
   judgeQuieter,
   judgeRelease,
+  judgeRepeats,
   judgeShift,
   ReaderRefusedError,
+  REPEAT_FLOOR_DB,
   reportExactZero,
   reportRatio,
   TUNING_SHIFT_SEMITONES,
@@ -183,6 +186,16 @@ describe("judgePitchRule", () => {
   it("refuses a window past the render's end", () => {
     expect(() => judgePitchRule(HOLDS, r60, r72, [0, 2 * RATE], null, "f0")).toThrow(/outside the render/);
   });
+  it("a profile's own tolerance replaces the reader's, for the shift and the absolute pitch", () => {
+    const sharp60 = stereo(sine(hz60 * 2 ** (3 / 1200)));
+    const sharp72by3 = stereo(sine(2 * hz60 * 2 ** (3 / 1200)));
+    expect(judgePitchRule(HOLDS, sharp60, sharp72by3, WINDOW, hz60, "f0").status).toBe("differs");
+    const verdict = judgePitchRule(HOLDS, sharp60, sharp72by3, WINDOW, hz60, "f0", 4);
+    expect(verdict.status).toBe(HOLDS);
+    expect(verdict.values.toleranceCents).toBe(4);
+    expect(judgePitchRule(HOLDS, r60, stereo(sine(2 * hz60 * 2 ** (3 / 1200))), WINDOW, null, "f0").status).toBe("differs");
+    expect(judgePitchRule(HOLDS, r60, stereo(sine(2 * hz60 * 2 ** (3 / 1200))), WINDOW, null, "f0", 4).status).toBe(HOLDS);
+  });
   it("refuses absolute Hz with a reader that reads no Hz", () => {
     expect(() => judgePitchRule(HOLDS, r60, r72, WINDOW, hz60, "partials")).toThrow(/f0/);
   });
@@ -204,22 +217,32 @@ describe("judgeShift (tuning)", () => {
     const b = stereo(sine(466.16 * 2 ** (5 / 1200)));
     expect(judgeShift(HOLDS, a, b, WINDOW, TUNING_SHIFT_SEMITONES, "f0").status).toBe("differs");
   });
+  it("holds a 5-cent error under a profile's 6-cent tolerance", () => {
+    const b = stereo(sine(466.16 * 2 ** (5 / 1200)));
+    expect(judgeShift(HOLDS, a, b, WINDOW, TUNING_SHIFT_SEMITONES, "f0", 6).status).toBe(HOLDS);
+  });
 });
 
 describe("reader refusals throw ReaderRefusedError", () => {
-  it("f0 on noise names the reader, the window and the clarity", () => {
+  it("f0 on noise names the reader, the window, the clarity and the window's level", () => {
     const n = stereo(noise(RATE, 3));
     expect(() => judgePitchRule(HOLDS, n, n, WINDOW, null, "f0")).toThrow(ReaderRefusedError);
-    expect(() => judgeShift(HOLDS, n, n, WINDOW, 0, "f0")).toThrow(/f0.*0\.\.48000.*clarity/);
+    expect(() => judgeShift(HOLDS, n, n, WINDOW, 0, "f0")).toThrow(/f0.*0\.\.48000.*clarity 0\.\d+ \(a, peak -6\.\d\d dBFS\)/);
   });
   it("partials on noise names the matched count", () => {
     const n = stereo(noise(RATE, 3));
     expect(() => judgePitchRule(HOLDS, n, n, WINDOW, null, "partials")).toThrow(ReaderRefusedError);
     expect(() => judgeShift(HOLDS, n, n, WINDOW, 12, "partials")).toThrow(/partials.*0\.\.48000.*matched 0/);
   });
-  it("partials with fewer than 3 matched peaks refuses", () => {
+  it("partials with fewer than 3 matched peaks refuses, naming both sides' peaks", () => {
     const a = stereo(sine(500)), b = stereo(sine(1000));
     expect(() => judgeShift(HOLDS, a, b, WINDOW, 12, "partials")).toThrow(/matched 1/);
+    expect(() => judgeShift(HOLDS, a, b, WINDOW, 12, "partials")).toThrow(/peaks Hz@dB a: 500\.0@[-\d.]+; b: 1000\.0@/);
+  });
+  it("a partials verdict carries both peak lists", () => {
+    const verdict = judgePitchRule(HOLDS, stereo(partials(BELL)), stereo(partials(BELL.map(hz => hz * 2))), WINDOW, null, "partials");
+    expect(verdict.values.peaksA).toMatch(/^300\.0@[-\d.]+, 471\.0@/);
+    expect(verdict.values.peaksB).toMatch(/^600\.0@[-\d.]+, 942\.0@/);
   });
   it("band-shift on an antiphase pair (mono mix empty, each channel loud) refuses", () => {
     const s = sine(440);
@@ -238,10 +261,60 @@ describe("judgeIdentical", () => {
     const verdict = await judgeIdentical(HOLDS, a, b);
     expect(verdict.status).toBe("differs");
     expect(verdict.values.firstDifferingFrame).toBe(777);
+    expect(verdict.values.differingFrames).toBe(1);
+    expect(verdict.values.diffPeakDb as number).toBeCloseTo(-120, 0);
+    expect(verdict.figure).toMatch(/peak \|a − b\| -1\d\d\.\d\d dBFS on 1 differing frames/);
+  });
+});
+
+describe("judgeRepeats", () => {
+  it("holds on equal renders and says they are bit-identical", async () => {
+    const verdict = await judgeRepeats(HOLDS, stereo(sine(440)), stereo(sine(440)));
+    expect(verdict.status).toBe(HOLDS);
+    expect(verdict.values.bitIdentical).toBe("yes");
+    expect(verdict.values.diffPeakDb).toBeNull();
+  });
+  it("holds on a residue under the floor (filter state carried between hits), not bit-identical", async () => {
+    const a = stereo(sine(440)), b = stereo(sine(440));
+    for (let i = 0; i < 2000; i++) b.right[i] = Math.fround(b.right[i] + 1e-8 * Math.exp(-i / 300));
+    const verdict = await judgeRepeats(HOLDS, a, b);
+    expect(verdict.status).toBe(HOLDS);
+    expect(verdict.values.bitIdentical).toBe("no");
+    expect(verdict.values.diffPeakDb as number).toBeLessThan(REPEAT_FLOOR_DB);
+    expect(verdict.values.differingFrames as number).toBeGreaterThan(0);
+  });
+  it("differs on a difference over the floor", async () => {
+    const a = stereo(sine(440)), b = stereo(sine(440));
+    b.left[5000] = Math.fround(b.left[5000] + 1e-6);
+    const verdict = await judgeRepeats(HOLDS, a, b);
+    expect(verdict.status).toBe("differs");
+    expect(verdict.values.diffPeakDb as number).toBeGreaterThan(REPEAT_FLOOR_DB);
   });
 });
 
 describe("judgeDiffers", () => {
+  it("one differing bit is not a different note: differs (it held on a hash)", async () => {
+    const a = stereo(sine(440)), b = stereo(sine(440));
+    const bits = new Uint32Array(b.left.buffer);
+    bits[1234] += 1;
+    const verdict = await judgeDiffers(HOLDS, a, b, WINDOW);
+    expect(verdict.status).toBe("differs");
+    expect(verdict.values.differingFrames).toBe(1);
+    expect(verdict.values.shaA).not.toBe(verdict.values.shaB);
+  });
+  it("holds on a difference just inside DIFFERS_WITHIN_DB of the peak, differs just outside", async () => {
+    const a = stereo(sine(440, 1, 0.5));
+    const peakDb = 20 * Math.log10(0.5);
+    const at = (db: number) => {
+      const b = stereo(sine(440, 1, 0.5));
+      b.left[RATE / 2] += 10 ** ((peakDb - DIFFERS_WITHIN_DB + db) / 20);
+      return b;
+    };
+    expect((await judgeDiffers(HOLDS, a, at(1), WINDOW)).status).toBe(HOLDS);
+    const outside = await judgeDiffers(HOLDS, a, at(-1), WINDOW);
+    expect(outside.status).toBe("differs");
+    expect(outside.values.thresholdDb as number).toBeCloseTo(peakDb - DIFFERS_WITHIN_DB, 3);
+  });
   it("holds on two different renders, differs on two equal ones", async () => {
     const a = stereo(sine(440));
     expect((await judgeDiffers(HOLDS, a, stereo(sine(441)), WINDOW)).status).toBe(HOLDS);
@@ -277,6 +350,15 @@ describe("judgeRelease", () => {
     const verdict = judgeRelease(HOLDS, r, 0, noteOff, silentFrom);
     expect(verdict.status).toBe("differs");
     expect(verdict.values.belowSilenceFromFrame).toBe(silentFrom + 1001);
+  });
+  it("reports where the output falls below the line in seconds from the note-on and the note-off", () => {
+    const r = held();
+    r.left[silentFrom + 1000] = 10 ** (-110 / 20);
+    const verdict = judgeRelease(HOLDS, r, 1200, noteOff, silentFrom);
+    expect(verdict.values.belowSilenceSecondsAfterNoteOn).toBeCloseTo((silentFrom + 1001 - 1200) / RATE, 9);
+    expect(verdict.values.belowSilenceSecondsAfterNoteOff).toBeCloseTo((silentFrom + 1001 - noteOff) / RATE, 9);
+    expect(verdict.figure).toMatch(/\(0\.996 s after the note-on, 0\.521 s after the note-off\)/);
+    expect(judgeRelease(HOLDS, noteAt(0, frames, 0.1), 0, null, silentFrom).values.belowSilenceSecondsAfterNoteOff).toBeNull();
   });
   it("a hit (soundUntilFrame null) skips the before-note-off window", () => {
     expect(judgeRelease(HOLDS, noteAt(0, frames, 0.1), 0, null, silentFrom).status).toBe(HOLDS);
@@ -337,6 +419,7 @@ describe("all-zero renders never hold", () => {
     ["judgePitchRule band-shift", () => judgePitchRule(HOLDS, z, z, WINDOW, null, "band-shift")],
     ["judgeShift", () => judgeShift(HOLDS, z, z, WINDOW, 0, "f0")],
     ["judgeIdentical", () => judgeIdentical(HOLDS, z, z)],
+    ["judgeRepeats", () => judgeRepeats(HOLDS, z, z)],
     ["judgeDiffers", () => judgeDiffers(HOLDS, z, silence(2 * RATE), WINDOW)],
     ["judgeQuieter", () => judgeQuieter(HOLDS, z, z, WINDOW, 0)],
     ["judgeRelease (sustain)", () => judgeRelease(HOLDS, z, 0, 24000, 48000)],
