@@ -17,7 +17,7 @@ import {
   lastNonZeroFrame,
   peaksText,
   PITCH_TOLERANCE_CENTS,
-  readBandCentroids,
+  readBandCentroidsOver,
   readF0WithClarity,
   readPartialShiftSemitones,
   renderSha256,
@@ -34,6 +34,14 @@ export interface IcVerdict {
 
 export type PitchReader = "f0" | "partials" | "band-shift";
 export type Window = readonly [number, number];
+/**
+ * One window, or one per note of a multi-note scene (a profile's `pitchHits`): the band-shift reader sums the bands
+ * over every window; the other readers read one window
+ */
+export type Windows = Window | readonly Window[];
+
+const isWindowList = (windows: Windows): windows is readonly Window[] => Array.isArray(windows[0]);
+const windowList = (windows: Windows): readonly Window[] => (isWindowList(windows) ? windows : [windows as Window]);
 
 /** The project tuning row's shift: A4 moved from 440 to 466.16 Hz (not 2^(1/12): 466.16 is not exactly a semitone) */
 export const TUNING_SHIFT_SEMITONES = 12 * Math.log2(466.16 / 440);
@@ -206,10 +214,21 @@ interface ShiftReading {
   values: Record<string, number | string | null>;
 }
 
-/** The shift of b against a in semitones by `reader`; throws ReaderRefusedError when the reader refuses */
-function readShift(a: StereoRender, b: StereoRender, window: Window, reader: PitchReader): ShiftReading {
-  requireInside(a, window, "render a");
-  requireInside(b, window, "render b");
+/**
+ * The shift of b against a in semitones by `reader`; throws ReaderRefusedError when the reader refuses. Several
+ * windows only for band-shift (the bands summed over them, each of the same length).
+ */
+function readShift(a: StereoRender, b: StereoRender, windows: Windows, reader: PitchReader): ShiftReading {
+  const list = windowList(windows);
+  if (list.length === 0) throw new Error("no window to read");
+  for (const w of list) {
+    requireInside(a, w, "render a");
+    requireInside(b, w, "render b");
+  }
+  if (reader !== "band-shift" && list.length > 1) {
+    throw new Error(`the ${reader} reader reads one window, given ${list.length}`);
+  }
+  const window = list[0];
   const [from, to] = window;
   switch (reader) {
     case "f0": {
@@ -239,10 +258,10 @@ function readShift(a: StereoRender, b: StereoRender, window: Window, reader: Pit
       return { semitones, values: { matched, ...peaks } };
     }
     case "band-shift": {
-      const { centroidHzA, centroidHzB, semitones } = readBandCentroids(a, b, from, to);
+      const { centroidHzA, centroidHzB, semitones } = readBandCentroidsOver(a, b, list);
       if (!Number.isFinite(semitones)) {
         throw new ReaderRefusedError(
-          `band-shift refused over frames ${span(window)}: no band energy in the mono mix ` +
+          `band-shift refused over frames ${list.map(span).join(", ")}: no band energy in the mono mix ` +
             `(centroids ${fmt(centroidHzA)} / ${fmt(centroidHzB)} Hz)`,
         );
       }
@@ -255,15 +274,18 @@ function shiftVerdict(
   holds: MrStatus,
   a: StereoRender,
   b: StereoRender,
-  window: Window,
+  windows: Windows,
   expectedSemitones: number,
   reader: PitchReader,
   extra: { ok: boolean; figure: string; values: Record<string, number | null> } | null,
   toleranceCents: number | null,
 ): IcVerdict {
-  const peakA = requireStereoLevel(a, window, "render a");
-  const peakB = requireStereoLevel(b, window, "render b");
-  const reading = readShift(a, b, window, reader);
+  const list = windowList(windows);
+  // every window must sound: the quietest window's peak is the one reported
+  const peakA = Math.min(...list.map((w) => requireStereoLevel(a, w, "render a")));
+  const peakB = Math.min(...list.map((w) => requireStereoLevel(b, w, "render b")));
+  const window = list[0];
+  const reading = readShift(a, b, list, reader);
   const errorCents = (reading.semitones - expectedSemitones) * 100;
   const tolerance = toleranceCents ?? SHIFT_TOLERANCE_CENTS[reader];
   const ok = Math.abs(errorCents) <= tolerance && (extra === null || extra.ok);
@@ -277,6 +299,7 @@ function shiftVerdict(
       reader,
       windowFrom: window[0],
       windowTo: window[1],
+      windows: list.length,
       semitones: num(reading.semitones),
       expectedSemitones,
       errorCents: num(errorCents),
@@ -298,7 +321,7 @@ export function judgePitchRule(
   holds: MrStatus,
   r60: StereoRender,
   r72: StereoRender,
-  window: Window,
+  windows: Windows,
   expectedHz60: number | null,
   reader: PitchReader,
   toleranceCents: number | null = null,
@@ -308,9 +331,10 @@ export function judgePitchRule(
   }
   let extra: Parameters<typeof shiftVerdict>[6] = null;
   if (expectedHz60 !== null) {
+    const window = windowList(windows)[0];
     requireStereoLevel(r60, window, "key 60");
     requireStereoLevel(r72, window, "key 72");
-    const reading = readShift(r60, r72, window, "f0");
+    const reading = readShift(r60, r72, windows, "f0");
     const hz60 = reading.values.hzA as number, hz72 = reading.values.hzB as number;
     const off60 = cents(expectedHz60, hz60), off72 = cents(2 * expectedHz60, hz72);
     const absolute = toleranceCents ?? PITCH_TOLERANCE_CENTS;
@@ -320,7 +344,7 @@ export function judgePitchRule(
       values: { expectedHz60, centsOff60: num(off60), centsOff72: num(off72) },
     };
   }
-  return shiftVerdict(holds, r60, r72, window, 12, reader, extra, toleranceCents);
+  return shiftVerdict(holds, r60, r72, windows, 12, reader, extra, toleranceCents);
 }
 
 /** b shifted against a by `expectedSemitones` (tune and tuning rows); `toleranceCents` as judgePitchRule's */
@@ -328,12 +352,12 @@ export function judgeShift(
   holds: MrStatus,
   a: StereoRender,
   b: StereoRender,
-  window: Window,
+  windows: Windows,
   expectedSemitones: number,
   reader: PitchReader,
   toleranceCents: number | null = null,
 ): IcVerdict {
-  return shiftVerdict(holds, a, b, window, expectedSemitones, reader, null, toleranceCents);
+  return shiftVerdict(holds, a, b, windows, expectedSemitones, reader, null, toleranceCents);
 }
 
 function firstDifferingFrame(a: StereoRender, b: StereoRender): number | null {
@@ -558,10 +582,12 @@ export function reportExactZero(r: StereoRender, afterFrame: number): IcVerdict 
 }
 
 /** The shift of b against a, read by `reader` (no judgement, no level floor; levels reported) */
-export function reportRatio(a: StereoRender, b: StereoRender, window: Window, reader: PitchReader): IcVerdict {
-  const [from, to] = window;
-  const peakA = windowPeakDb(a, from, to), peakB = windowPeakDb(b, from, to);
-  const reading = readShift(a, b, window, reader);
+export function reportRatio(a: StereoRender, b: StereoRender, windows: Windows, reader: PitchReader): IcVerdict {
+  const list = windowList(windows);
+  const [from, to] = list[0];
+  const peakA = Math.min(...list.map(([f, t]) => windowPeakDb(a, f, t)));
+  const peakB = Math.min(...list.map(([f, t]) => windowPeakDb(b, f, t)));
+  const reading = readShift(a, b, list, reader);
   return {
     status: "reported",
     figure: `${reader}: ${reading.semitones.toFixed(4)} st (ratio ${(2 ** (reading.semitones / 12)).toFixed(6)}), peaks ${fmt(peakA)} / ${fmt(peakB)} dBFS`,
@@ -569,6 +595,7 @@ export function reportRatio(a: StereoRender, b: StereoRender, window: Window, re
       reader,
       windowFrom: from,
       windowTo: to,
+      windows: list.length,
       semitones: num(reading.semitones),
       ratio: num(2 ** (reading.semitones / 12)),
       peakDbA: num(peakA),

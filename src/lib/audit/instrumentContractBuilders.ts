@@ -36,8 +36,8 @@ import { awaitSampleLoader } from "@/lib/audit/midiEffectRunSupport";
 import { sineSample } from "@/lib/audit/midiEffectSemanticsReader";
 import { INSTRUMENT_IDS, type InstrumentId, type Override, type Scene } from "./instrumentContractTypes";
 
-/** 4/4 bars 1–4 in pulses (960 a quarter) */
-export const CONTRACT_REGION_PULSES = 4 * 4 * 960;
+/** 4/4 bars 1–16 in pulses (960 a quarter): room for the clap's eight spaced hits (its profile's `pitchHits`) */
+export const CONTRACT_REGION_PULSES = 16 * 4 * 960;
 /** The samplers' sample: one second of a 440 Hz sine, unit amplitude, played at root key 60 */
 export const CONTRACT_SAMPLE = { seconds: 1, hz: 440, rootKey: 60 } as const;
 /** The key Playfield's one pad sits on */

@@ -36,6 +36,7 @@ import {
   type IcVerdict,
   type PitchReader,
   type Window,
+  type Windows,
 } from "./instrumentContractJudges";
 import { PROFILES, type Authority, type InstrumentProfile } from "./instrumentContractProfiles";
 import { C4_HZ, source } from "./instrumentContractProfiles/types";
@@ -85,7 +86,7 @@ export const OFFGRID_PULSE = 3847;
 export const TAIL_SECONDS = 0.25;
 /** The rig's note region (`CONTRACT_REGION_PULSES` in `instrumentContractBuilders.ts`, which imports the SDK; the
  *  rows' test asserts the two agree) */
-export const REGION_PULSES = 4 * 4 * 960;
+export const REGION_PULSES = 16 * 4 * 960;
 /** One render quantum, the onset control's shift */
 const QUANTUM_FRAMES = 128;
 const PULSES_PER_BEAT = 960;
@@ -169,6 +170,40 @@ const defaultNoteOffFrame = (rate: number): number => noteFrame(NOTE_PULSE + NOT
 function pitchWindow(profile: InstrumentProfile, rate: number): Window {
   const nf = defaultNoteFrame(rate);
   return [nf + msFrames(profile.pitchWindowMs[0], rate), nf + msFrames(profile.pitchWindowMs[1], rate)];
+}
+
+/** The pulses between two of a profile's pitch hits: its `pitchHits.releaseSeconds` rounded up to whole beats */
+export function pitchHitSpacingPulses(profile: InstrumentProfile): number {
+  const hits = profile.pitchHits;
+  if (hits === undefined) throw new Error(`${profile.id} plays one pitch note, not hits`);
+  return Math.ceil(hits.releaseSeconds / beatSeconds(BPM)) * PULSES_PER_BEAT;
+}
+
+const pitchHitPulse = (profile: InstrumentProfile, k: number): number => NOTE_PULSE + k * pitchHitSpacingPulses(profile);
+
+/** A pitch, tune or tuning scene: the one default note, or the profile's `pitchHits`, the scene lasting to the last
+ *  hit's pitch window (or note) and TAIL_SECONDS */
+function pitchSceneOf(profile: InstrumentProfile, options: SceneOptions): Scene {
+  const hits = profile.pitchHits;
+  if (hits === undefined) return sceneOf(profile, options);
+  const notes = Array.from({ length: hits.count }, (_, k): SceneNote => ({
+    positionPpqn: pitchHitPulse(profile, k), durationPpqn: NOTE_PULSES, key: options.key ?? 60, velocity: options.velocity ?? 1,
+  }));
+  const last = notes[notes.length - 1].positionPpqn;
+  if (last + NOTE_PULSES > REGION_PULSES) throw new Error(`${profile.id}: its last pitch hit (pulse ${last}) is past the region`);
+  const afterLast = Math.max(pulseSeconds(NOTE_PULSES, BPM), profile.pitchWindowMs[1] / 1000);
+  return sceneOf(profile, { ...options, notes, seconds: ceilMs(pulseSeconds(last, BPM) + afterLast + TAIL_SECONDS) });
+}
+
+/** The pitch reader's window, or one per pitch hit (each from its own note frame, all of one length) */
+function pitchWindows(profile: InstrumentProfile, rate: number): Windows {
+  const hits = profile.pitchHits;
+  if (hits === undefined) return pitchWindow(profile, rate);
+  const [fromMs, toMs] = profile.pitchWindowMs;
+  return Array.from({ length: hits.count }, (_, k): Window => {
+    const nf = noteFrame(pitchHitPulse(profile, k), BPM, rate);
+    return [nf + msFrames(fromMs, rate), nf + msFrames(toMs, rate)];
+  });
 }
 
 /** From the note frame to the render's end */
@@ -387,12 +422,12 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
           (pitch.hzAtKey60 === null ? "" : `, key 60 at ${pitch.hzAtKey60.toFixed(3)} Hz`) +
           (tolerance === null ? "" : `, within the profile's ${tolerance.toFixed(2)} cents`),
         scenes: [
-          sceneOf(profile, { overrides, velocity: pitchVelocity }),
-          sceneOf(profile, { key: 72, overrides, velocity: pitchVelocity }),
+          pitchSceneOf(profile, { overrides, velocity: pitchVelocity }),
+          pitchSceneOf(profile, { key: 72, overrides, velocity: pitchVelocity }),
         ],
         judge: (renders, rate) => {
           const [r60, r72] = two(renders, `pitch-${id}`);
-          return judgePitchRule(holds, r60, r72, pitchWindow(profile, rate), pitch.hzAtKey60, pitch.reader, tolerance);
+          return judgePitchRule(holds, r60, r72, pitchWindows(profile, rate), pitch.hzAtKey60, pitch.reader, tolerance);
         },
       });
     }
@@ -410,15 +445,15 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
       // an override on the tune path itself is dropped from the second scene: the engine reads each write back, and
       // a path written twice fails the first read-back
       scenes: [
-        sceneOf(profile, { overrides, velocity: pitchVelocity }),
-        sceneOf(profile, {
+        pitchSceneOf(profile, { overrides, velocity: pitchVelocity }),
+        pitchSceneOf(profile, {
           overrides: [...overrides.filter((override) => override.path !== tune.path), write],
           velocity: pitchVelocity,
         }),
       ],
       judge: (renders, rate) => {
         const [a, b] = two(renders, `tune-${id}`);
-        return judgeShift(holds, a, b, pitchWindow(profile, rate), tune.expectedSemitones, reader, tolerance);
+        return judgeShift(holds, a, b, pitchWindows(profile, rate), tune.expectedSemitones, reader, tolerance);
       },
     });
   }
@@ -427,8 +462,8 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
     const tuning = profile.projectTuning;
     const overrides = profile.overrides.tuning ?? [];
     const scenes = [
-      sceneOf(profile, { overrides, velocity: pitchVelocity }),
-      sceneOf(profile, { overrides, baseFrequency: TUNED_A4_HZ, velocity: pitchVelocity }),
+      pitchSceneOf(profile, { overrides, velocity: pitchVelocity }),
+      pitchSceneOf(profile, { overrides, baseFrequency: TUNED_A4_HZ, velocity: pitchVelocity }),
     ];
     const rowId = `tuning-${id}`;
     if (tuning.kind === "ignores") {
@@ -447,7 +482,7 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
           claim: `follows the project's A4: ${A4_HZ} → ${TUNED_A4_HZ} Hz moves the pitch by ${TUNING_SHIFT_SEMITONES.toFixed(4)} semitones (${reader})`,
           judge: (renders, rate) => {
             const [a, b] = two(renders, rowId);
-            return judgeShift(holds, a, b, pitchWindow(profile, rate), TUNING_SHIFT_SEMITONES, reader);
+            return judgeShift(holds, a, b, pitchWindows(profile, rate), TUNING_SHIFT_SEMITONES, reader);
           },
         });
       } else {
@@ -456,7 +491,7 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
           claim: `no claim on the project's A4: the shift read with A4 ${A4_HZ} → ${TUNED_A4_HZ} Hz (${reader})`,
           judge: (renders, rate) => {
             const [a, b] = two(renders, rowId);
-            return reportRatio(a, b, pitchWindow(profile, rate), reader);
+            return reportRatio(a, b, pitchWindows(profile, rate), reader);
           },
         });
       }
@@ -633,8 +668,9 @@ function controlRows(): ContractRow[] {
       [sceneOf(bell, { overrides: bellPitch }), sceneOf(bell, { key: 71, overrides: bellPitch })],
       (renders, rate) => judgePitchRule(HOLDS, ...two(renders, "control-pitch-partials-key-71"), pitchWindow(bell, rate), null, "partials")),
     control("pitch-band-shift-key-71", "drum-clap", "the clap's band-shift reader fed keys 60 and 71 must not read an octave",
-      [sceneOf(clap, { overrides: clapPitch }), sceneOf(clap, { key: 71, overrides: clapPitch })],
-      (renders, rate) => judgePitchRule(HOLDS, ...two(renders, "control-pitch-band-shift-key-71"), pitchWindow(clap, rate), null, "band-shift")),
+      [pitchSceneOf(clap, { overrides: clapPitch }), pitchSceneOf(clap, { key: 71, overrides: clapPitch })],
+      (renders, rate) =>
+        judgePitchRule(HOLDS, ...two(renders, "control-pitch-band-shift-key-71"), pitchWindows(clap, rate), null, "band-shift")),
     control("onset-quantum-late", "vaporisateur", "Vaporisateur's onset judged against the note frame plus one quantum (128 frames)",
       [base],
       (renders, rate) => judgeOnset(HOLDS, one(renders, "control-onset-quantum-late"), late(NOTE_PULSE, BPM, rate), vap.onsetLimitFrames)),

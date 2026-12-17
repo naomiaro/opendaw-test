@@ -92,10 +92,18 @@ describe("CONTRACT_ROWS", () => {
     expect(checks.slice(firstControl).every((check) => check === "control")).toBe(true);
   });
 
-  it("puts one note alone in every A/B scene; two identical notes only in varies; none in idle", () => {
+  it("puts one note alone in every A/B scene; two identical notes only in varies; none in idle; a profile's hits in its pitch scenes", () => {
+    const hitsOf = (row: ContractRow): number | undefined => {
+      const profile = PROFILES.find((p) => p.id === row.instrument);
+      const pitchScene = ["pitch", "tune", "tuning"].includes(row.check) || row.id === "control-pitch-band-shift-key-71";
+      return pitchScene ? profile?.pitchHits?.count : undefined;
+    };
     for (const row of CONTRACT_ROWS) {
       for (const scene of row.scenes) {
-        const expected = row.check === "idle" || row.id === "control-level-floor" ? 0 : row.check === "varies" || row.id === "control-varies-rim" ? 2 : 1;
+        const expected =
+          row.check === "idle" || row.id === "control-level-floor" ? 0
+          : row.check === "varies" || row.id === "control-varies-rim" ? 2
+          : hitsOf(row) ?? 1;
         expect(scene.notes.length, row.id).toBe(expected);
         for (const note of scene.notes) {
           expect(note.positionPpqn + note.durationPpqn, row.id).toBeLessThanOrEqual(REGION_PULSES);
@@ -107,6 +115,54 @@ describe("CONTRACT_ROWS", () => {
       expect({ ...a, positionPpqn: 0 }).toEqual({ ...b, positionPpqn: 0 });
       expect(b.positionPpqn).toBeGreaterThan(a.positionPpqn);
     }
+  });
+
+  it("plays the clap's pitch, tune and tuning scenes as eight identical hits, each starting after the last one's release", () => {
+    const clap = PROFILES.find((p) => p.id === "drum-clap")!;
+    expect(clap.pitchHits?.count).toBe(8);
+    const rows = [...(["pitch", "tune", "tuning"] as const).flatMap((check) => rowsOf("drum-clap", check)),
+      CONTRACT_ROWS.find((r) => r.id === "control-pitch-band-shift-key-71")!];
+    expect(rows).toHaveLength(4);
+    for (const row of rows) {
+      for (const scene of row.scenes) {
+        expect(scene.notes, row.id).toHaveLength(8);
+        const beat = 60 / scene.bpm;
+        for (let k = 1; k < scene.notes.length; k++) {
+          const { positionPpqn, ...rest } = scene.notes[k];
+          const { positionPpqn: previous, ...first } = scene.notes[k - 1];
+          expect(rest, row.id).toEqual(first);
+          expect(((positionPpqn - previous) / 960) * beat, row.id).toBeGreaterThanOrEqual(clap.pitchHits!.releaseSeconds);
+        }
+        const last = scene.notes.at(-1)!;
+        expect(scene.seconds, row.id).toBeGreaterThan((last.positionPpqn / 960) * beat + clap.pitchWindowMs[1] / 1000);
+      }
+    }
+  });
+
+  it("reads the clap's octave on all eight hits' windows summed", async () => {
+    const rate = 48000;
+    const row = rowsOf("drum-clap", "pitch")[0];
+    const [s60, s72] = row.scenes;
+    // the same noise through a band at 500 Hz and an octave up, in each hit's window; silence between the hits
+    const render = (scene: Scene, hz: number): StereoRender => {
+      const r = zeros(scene.seconds, rate);
+      scene.notes.forEach((note, k) => {
+        const from = noteFrame(note.positionPpqn, scene.bpm, rate);
+        let state = 99 + k, y1 = 0, y2 = 0, x1 = 0, x2 = 0;
+        const w = (2 * Math.PI * hz) / rate, alpha = Math.sin(w) / 4, a0 = 1 + alpha;
+        for (let i = 0; i < 1.2 * rate; i++) {
+          state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+          const x = state / 4294967296 - 0.5;
+          const y = (alpha / a0) * x - (alpha / a0) * x2 + ((2 * Math.cos(w)) / a0) * y1 - ((1 - alpha) / a0) * y2;
+          x2 = x1; x1 = x; y2 = y1; y1 = y;
+          r.left[from + i] = r.right[from + i] = 0.8 * y;
+        }
+      });
+      return r;
+    };
+    const verdict = await row.judge([render(s60, 500), render(s72, 1000)], rate);
+    expect(verdict.values.windows).toBe(8);
+    expect(verdict.status).toBe("as-claimed");
   });
 
   it("spaces the varies notes so the first is over before the second starts", () => {

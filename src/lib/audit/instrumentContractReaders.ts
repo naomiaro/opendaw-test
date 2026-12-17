@@ -379,10 +379,15 @@ export function peaksText(peaks: readonly SpectralPeak[]): string {
   return peaks.length === 0 ? "none" : peaks.map(({ hz, db }) => `${hz.toFixed(1)}@${db.toFixed(1)}`).join(", ");
 }
 
-/** Log2-frequency centroid of the 1/6-octave band powers (mean power per band) within BAND_FLOOR_DB of the strongest band */
-function bandCentroidOctaves(spectrum: Spectrum, nyquist: number): number {
+interface Band {
+  octave: number;
+  power: number;
+}
+
+/** Mean power per 1/6-octave band from BAND_START_HZ up to `nyquist` */
+function bandPowers(spectrum: Spectrum, nyquist: number): Band[] {
   const { power, binHz } = spectrum;
-  const bands: { octave: number; power: number }[] = [];
+  const bands: Band[] = [];
   for (let k = 0; ; k++) {
     const low = BAND_START_HZ * 2 ** (k / BANDS_PER_OCTAVE);
     const high = BAND_START_HZ * 2 ** ((k + 1) / BANDS_PER_OCTAVE);
@@ -393,6 +398,11 @@ function bandCentroidOctaves(spectrum: Spectrum, nyquist: number): number {
     for (let i = first; i <= last; i++) sum += power[i];
     bands.push({ octave: Math.log2(Math.sqrt(low * high)), power: sum / (last - first + 1) });
   }
+  return bands;
+}
+
+/** Log2-frequency centroid of the bands within BAND_FLOOR_DB of the strongest; NaN when every band is silent */
+function bandCentroidOctaves(bands: readonly Band[]): number {
   const strongest = bands.reduce((max, band) => Math.max(max, band.power), 0);
   if (!(strongest > 0)) return NaN;
   const floor = strongest * 10 ** (BAND_FLOOR_DB / 10);
@@ -403,6 +413,23 @@ function bandCentroidOctaves(spectrum: Spectrum, nyquist: number): number {
     total += band.power;
   }
   return weighted / total;
+}
+
+/**
+ * The bands' powers summed over several windows of one render (each window's own spectrum; the band grid is in Hz,
+ * so it is the same for every window of equal length). Windows of unequal length are refused: their per-bin powers
+ * are not on one scale.
+ */
+function summedBands(r: StereoRender, windows: readonly (readonly [number, number])[]): Band[] {
+  if (windows.length === 0) throw new Error("the band reader needs at least one window");
+  const length = windows[0][1] - windows[0][0];
+  let sum: Band[] | null = null;
+  for (const [from, to] of windows) {
+    if (to - from !== length) throw new Error(`the band reader's windows differ in length (${length}, ${to - from} frames)`);
+    const bands = bandPowers(powerSpectrum(r, from, to), r.rate / 2);
+    sum = sum === null ? bands : sum.map((band, i) => ({ octave: band.octave, power: band.power + bands[i].power }));
+  }
+  return sum as Band[];
 }
 
 /**
@@ -426,7 +453,20 @@ export function readBandCentroids(
   from: number,
   to: number,
 ): { centroidHzA: number; centroidHzB: number; semitones: number } {
-  const ca = bandCentroidOctaves(powerSpectrum(a, from, to), a.rate / 2);
-  const cb = bandCentroidOctaves(powerSpectrum(b, from, to), b.rate / 2);
+  return readBandCentroidsOver(a, b, [[from, to]]);
+}
+
+/**
+ * readBandCentroids over several equal windows of each render (one per hit of a noise instrument): the band powers
+ * are summed over the windows before the centroid is taken, so the centroid of N hits' noise varies about 1/sqrt(N)
+ * as much as one hit's
+ */
+export function readBandCentroidsOver(
+  a: StereoRender,
+  b: StereoRender,
+  windows: readonly (readonly [number, number])[],
+): { centroidHzA: number; centroidHzB: number; semitones: number } {
+  const ca = bandCentroidOctaves(summedBands(a, windows));
+  const cb = bandCentroidOctaves(summedBands(b, windows));
   return { centroidHzA: 2 ** ca, centroidHzB: 2 ** cb, semitones: 12 * (cb - ca) };
 }

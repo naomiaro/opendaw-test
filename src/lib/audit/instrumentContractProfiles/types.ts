@@ -51,6 +51,15 @@ export interface InstrumentProfile {
    * than the reader's tolerance allows (derived from cited constants, never fitted); absent: the reader's tolerance
    */
   pitchToleranceCents?: { cents: number; authority: Authority };
+  /**
+   * The pitch, tune and tuning scenes (and the band-shift control) hold `count` identical notes instead of one, each
+   * note-on `releaseSeconds` or more (whole beats) after the previous one's, so each starts on an idle voice; the reader
+   * sums its bands over every note's window (`pitchWindowMs` from each note-on). For a noise instrument whose read
+   * varies with the noise: the summed read varies about 1/sqrt(count) as much. Band-shift only. An exception to one
+   * note alone per A/B render, which holds only where each hit's noise is seeded from the hit counter, so both renders
+   * hear the same seed sequence.
+   */
+  pitchHits?: { count: number; releaseSeconds: number; authority: Authority };
   /** The velocity the pitch, tune and tuning rows play, where velocity 1 changes the sound under the read (Cubed's
    *  accent); absent: 1 */
   pitchVelocity?: { velocity: number; authority: Authority };

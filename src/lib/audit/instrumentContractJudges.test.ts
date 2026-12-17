@@ -232,6 +232,29 @@ describe("judgePitchRule", () => {
     const b = stereo(bandPass(source, 1000 * 2 ** (11 / 12)));
     expect(judgePitchRule(HOLDS, a, b, WINDOW, null, "band-shift").status).toBe("differs");
   });
+  it("band-shift over several windows sums each window's bands: hits in separate windows read as one", () => {
+    // four 0.25 s bursts of different noise, each in its own window, and the same through a filter an octave up
+    const hits = 4, hitFrames = RATE / 4;
+    const a = new Float32Array(hits * hitFrames), b = new Float32Array(hits * hitFrames);
+    for (let k = 0; k < hits; k++) {
+      const source = noise(hitFrames, 11 + k);
+      a.set(bandPass(source, 1000), k * hitFrames);
+      b.set(bandPass(source, 2000), k * hitFrames);
+    }
+    const windows = Array.from({ length: hits }, (_, k) => [k * hitFrames, (k + 1) * hitFrames] as const);
+    const verdict = judgePitchRule(HOLDS, stereo(a), stereo(b), windows, null, "band-shift");
+    expect(verdict.status).toBe(HOLDS);
+    expect(verdict.values.windows).toBe(hits);
+    expect(judgeShift(HOLDS, stereo(a), stereo(b), windows, 11, "band-shift").status).toBe("differs");
+  });
+  it("refuses several windows for a reader that reads one (f0, partials), and windows of unequal length", () => {
+    const two = [[0, RATE / 2], [RATE / 2, RATE]] as const;
+    expect(() => judgePitchRule(HOLDS, r60, r72, two, null, "f0")).toThrow(/one window/);
+    expect(() => judgePitchRule(HOLDS, r60, r72, two, null, "partials")).toThrow(/one window/);
+    const source = noise(RATE, 7);
+    const a = stereo(bandPass(source, 1000)), b = stereo(bandPass(source, 2000));
+    expect(() => judgePitchRule(HOLDS, a, b, [[0, 1000], [2000, 2500]], null, "band-shift")).toThrow(/differ in length/);
+  });
   it("band-shift reports both centroids", () => {
     const source = noise(RATE, 7);
     const verdict = judgePitchRule(HOLDS, stereo(bandPass(source, 1000)), stereo(bandPass(source, 2000)), WINDOW, null, "band-shift");

@@ -82,6 +82,27 @@ export const drumBell: InstrumentProfile = {
 
 const CLAP_PITCH_OVERRIDES: readonly Override[] = [
   {
+    path: "hands",
+    value: 8,
+    reason:
+      "\"Hands: how many hands clap, 1 to 8.\" (opendrum-clap.md:31): the most noise per hit, so the band read over it " +
+      "varies the least",
+  },
+  {
+    path: "gap",
+    value: 0.04,
+    reason:
+      "\"Gap: the time between two hands, up to 40 ms.\" (opendrum-clap.md:32): the widest gap, which also stretches " +
+      "each hand's fade by (Gap / 0.0116)^2 (opendrum/src/clap.rs:21,159-161)",
+  },
+  {
+    path: "decay",
+    value: 0.2,
+    reason:
+      "\"Decay: how long each hand lasts.\" (opendrum-clap.md:41): the longest, 0.2 s, stretched x 11.9 by the gap to " +
+      "2.38 s to −60 dB: the noise rings through the 1.2 s window",
+  },
+  {
     path: "tone",
     value: 500,
     reason:
@@ -122,8 +143,25 @@ export const drumClap: InstrumentProfile = {
       "On a track, key 60 plays at Tone, every key above or below moves Tone by a semitone.",
     ),
   },
-  // four hands 11.5 ms apart (Gap), each decaying over 19 ms (Decay): the hands lie in the first 60 ms
-  pitchWindowMs: [0, 80],
+  // eight hands 40 ms apart, each fading over 2.38 s: the first 1.2 s of every hit
+  pitchWindowMs: [0, 1200],
+  pitchHits: {
+    count: 8,
+    releaseSeconds: 3.5,
+    authority: source(
+      "one hit's band read varies with its noise: a model of the burst path (Hands 8, Gap 0.04 s, Decay 0.2 s, Snap 0, " +
+        "room off) reads the octave with a standard deviation of 35 cents over 40 noise seeds at 48 kHz; eight hits " +
+        "summed, 14 cents over 30 (3 x 14 = 43, under the reader's 50; +1 semitone 6, the tune 13; 10, 6 and 11 at " +
+        "44.1 kHz), and an 11-semitone pair reads 98 cents off on average, never under 68. " +
+        "Eight hits are not one note alone, and that holds here only because each hit's noise is reseeded from the " +
+        "device's hit counter (opendrum/src/clap.rs:139-141,257,264): the two renders of a row hear the same seed " +
+        "sequence. Each hit starts on an idle voice (clap.rs:133,163) once the last one is over: its last hand starts " +
+        "6 x Gap + Last 0.71 x Gap = 0.268 s after the note-on (clap.rs:142-157, Spread 0), its burst falls 60 dB per " +
+        "Decay 0.2 x (0.04 / 0.0116)^2 = 2.38 s (clap.rs:159-161) and the voice ends under SILENT 1e-4, −80 dB " +
+        "(clap.rs:52,231,234-235): 0.268 + 4/3 x 2.38 = 3.44 s, the room off adding nothing (clap.rs:204,269); " +
+        "rounded up to 3.5 s",
+    ),
+  },
   tuneControl: {
     path: "tone",
     value: 750,
