@@ -53,6 +53,15 @@ describe("modulationJudges", () => {
         expect(bitwise.values.worstIndex).toBe(0);
         expect(judgeIdentical("as-source", a, a.slice(), {bitwise: true}).status).toBe("as-source");
     });
+    it("judgeIdentical refuses an empty series, allowStill included", () => {
+        const empty = new Float32Array(0);
+        expect(() => judgeIdentical("as-source", empty, empty.slice(), {allowStill: true})).toThrow(/empty series/);
+        expect(() => judgeIdentical("as-source", empty, Float32Array.from(ramp(8)), {allowStill: true, bitwise: true})).toThrow(/empty series/);
+    });
+    it("judgeDiffers refuses series of different lengths", () => {
+        const a = Float32Array.from(ramp(8));
+        expect(() => judgeDiffers("as-claimed", a, Float32Array.from(ramp(9)).map(x => 1 - x))).toThrow(/8 and 9 values/);
+    });
     it("judgeDiffers", () => {
         const a = Float32Array.from(ramp(8));
         const b = a.map(x => 1 - x);

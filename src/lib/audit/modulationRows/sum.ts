@@ -105,13 +105,20 @@ export const NOTHING_RENDERS: readonly ModRender[] = [
   render("S, sine 1/4 assigned at depth 0.25, enabled", S_SCENE([{ from: "lfo", to: { probe: "S" }, depth: 0.25 }]), ["S"]),
 ];
 
+/** S's unmodulated render must peak above this (the 0.1 source through the StereoTool at unit 0.7 read 0.209 on the page) */
+export const S_LEVEL_FLOOR = 1e-3;
+
 const nothingJudge = (holds: MrStatus) => (renders: readonly TransportRender[]): MrVerdict => {
   requireRenders("nothing-contributes-bit-identical", renders, 3);
   const [none, disabled, enabled] = renders.map((r, i) => stemOf(r, NOTHING_RENDERS[i].probes, "S"));
+  // an absolute floor: two silent renders are bit-identical too, and prove nothing
+  if (none.length === 0) throw new Error("S with no modulator rendered no frames");
+  const peak = none.reduce((most, sample) => Math.max(most, Math.abs(sample)), 0);
+  if (!(peak > S_LEVEL_FLOOR)) throw new Error(`S with no modulator peaks at ${peak}, at or below the floor ${S_LEVEL_FLOOR}: the source did not reach S`);
   // the enabled render proves the modulation reaches S's audio, so the identity below is not vacuous
   requireMotion(Array.from(enabled), "S with the assignment enabled");
   const verdict = judgeIdentical(holds, none, disabled, { allowStill: true, bitwise: true });
-  return { ...verdict, figure: `disabled against no assignment, every frame: ${verdict.figure}` };
+  return { ...verdict, figure: `disabled against no assignment, every frame (no assignment peaks at ${peak.toExponential(2)}): ${verdict.figure}` };
 };
 
 const POLARITY_BASE = 0.5;

@@ -99,7 +99,7 @@ export const RATE_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "render-start-anchors", family: "rate", label: "A render from bar 3 equals bar 3 of a render from bar 1",
-    claim: "source: crates/engine/src/modulation.rs:359 — a transport start anchors the turn to the song position (crates/engine/src/lib.rs:2770); a 4-bar sine, so bar 3 is half a turn in; at 187.5 bpm bar 3 is a whole number of quanta at both rates, so within 2 float ulp",
+    claim: "source: crates/engine/src/modulation.rs:359 — a transport start anchors the turn to the song position (crates/engine/src/lib.rs:2770); a 4-bar sine, so bar 3 is half a turn in; at 187.5 bpm bar 3 is a whole number of quanta at both rates, so within 2.4e-7 (2 ulp at 1.0)",
     authority: "source", renders: ANCHOR_RENDERS, judge: anchorJudge,
   }),
 ];

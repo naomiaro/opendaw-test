@@ -5,7 +5,7 @@
  * A control is OK when it reads `differs`: the reader can fail on an engine render. Each figure names what it broke.
  */
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
-import { F32_ULP_TOL, judgeConstant, judgeIdentical, requireMotion } from "../modulationJudges";
+import { judgeIdentical, requireMotion } from "../modulationJudges";
 import type { ModScene, ModulatorSpec } from "../modulationScene";
 import type { TransportRender } from "../modulationTransport";
 import { fitProbe, lfoSpec, requireRenders } from "./fit";
@@ -15,6 +15,7 @@ import { stemOf, ticksOf } from "./read";
 import { fitSteps, stepsSpec } from "./steps";
 import { STEP_DIRECTION } from "./stepModel";
 import { invertsJudgeOf, NOTHING_RENDERS } from "./sum";
+import { heldAfterStopJudge, MACRO, macroHeldValue } from "./transport";
 import { renderRow, type ModAnyRow, type ModContext, type ModRender } from "./types";
 
 const BPM = 240;
@@ -92,15 +93,18 @@ const seedJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx
   return { ...verdict, figure: `seeds ${SEED} and ${SEED + 1} judged as one seed, tick by tick: ${verdict.figure}` };
 };
 
-// control-still-probe-moving: the stillness reader of macro-holds-while-stopped on an LFO-moved probe
-const MOVING = onA("sine 1/4 on A", lfoSpec("lfo"));
-const stillJudge = (holds: MrStatus) => (renders: readonly TransportRender[]): MrVerdict => {
-  requireRenders(MOVING.label, renders, 1);
-  const stem = Array.from(stemOf(renders[0], MOVING.probes, "A"));
-  requireMotion(stem, "probe A");
-  const verdict = judgeConstant(holds, stem, F32_ULP_TOL);
-  return { ...verdict, figure: `an LFO-moved A judged still, every frame: ${verdict.figure}` };
+// control-still-probe-moving: macro-holds-while-stopped's own reader on its own script, with an LFO added on A that
+// keeps running while stopped, so A moves after the stop
+const MOVING: ModRender = {
+  ...MACRO,
+  label: "the macro-holds-while-stopped script with a 1/4 sine at depth 0.1 also on A (it runs while stopped)",
+  scene: {
+    ...MACRO.scene,
+    modulators: [...MACRO.scene.modulators, lfoSpec("lfo")],
+    assignments: [...MACRO.scene.assignments, { from: "lfo", to: { probe: "A" }, depth: 0.1 }],
+  },
 };
+const stillJudge = heldAfterStopJudge(MOVING, macroHeldValue(), "A, moved by an LFO that runs while stopped, judged still");
 
 // control-depth-zero-enabled: S with an enabled assignment at depth 0 (sum 0.0, not NaN), read by the bit-identity
 // reader of nothing-contributes-bit-identical against the moving depth-0.25 render; the depth-0 render against no
@@ -164,8 +168,8 @@ export const CONTROL_ROWS: readonly ModAnyRow[] = [
     authority: "manual", renders: [SEEDS], judge: seedJudge,
   }),
   controlRow({
-    id: "control-still-probe-moving", label: "Control: an LFO-moved probe judged still",
-    claim: "control: the macro-holds-while-stopped stillness reader (span within 2 ulp) on a probe a 1/4 sine moves must read differs",
+    id: "control-still-probe-moving", label: "Control: an LFO-moved probe judged still after the stop",
+    claim: "control: the macro-holds-while-stopped reader (still within 2.4e-7 and at the stopped position's value) on its own script with a 1/4 sine also on A, which keeps moving A after the stop, must read differs",
     authority: "manual", renders: [MOVING], judge: stillJudge,
   }),
   controlRow({

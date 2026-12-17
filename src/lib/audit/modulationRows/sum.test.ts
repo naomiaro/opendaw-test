@@ -53,16 +53,18 @@ describe("negative-depth-inverts", () => {
 
 describe("offset-in-unit-space", () => {
   const row = renderRowOf(SUM_ROWS, "offset-in-unit-space");
-  it("differs when the offset is linear in the parameter's value instead (10..1000 Hz)", () => {
-    const spec = row.renders[0];
-    const unitStem = synthStem(spec, "EXP", 48000);
-    // the same modulation applied linearly in Hz: value = min + unit × (max − min)
-    const linear = unitStem.map((value) => {
-      const unit = Math.log(value / EXP_RANGE.min) / Math.log(EXP_RANGE.max / EXP_RANGE.min);
-      return EXP_RANGE.min + unit * (EXP_RANGE.max - EXP_RANGE.min);
+  for (const rate of RATES) {
+    it(`differs when the offset is linear in the parameter's value instead (10..1000 Hz) at ${rate} Hz`, () => {
+      const spec = row.renders[0];
+      const unitStem = synthStem(spec, "EXP", rate);
+      // the same modulation applied linearly in Hz: value = min + unit × (max − min)
+      const linear = unitStem.map((value) => {
+        const unit = Math.log(value / EXP_RANGE.min) / Math.log(EXP_RANGE.max / EXP_RANGE.min);
+        return EXP_RANGE.min + unit * (EXP_RANGE.max - EXP_RANGE.min);
+      });
+      expect(row.judge([synthRender(spec, rate, { EXP: linear })], { rate }).status).toBe("differs");
     });
-    expect(row.judge([synthRender(spec, 48000, { EXP: linear })], { rate: 48000 }).status).toBe("differs");
-  });
+  }
 });
 
 describe("nothing-contributes-bit-identical", () => {
@@ -97,6 +99,16 @@ describe("nothing-contributes-bit-identical", () => {
       zeros[0].channels[1][5] = 0;
       zeros[1].channels[1][5] = -0;
       expect(row.judge(zeros, { rate }).status).toBe("differs");
+    });
+  }
+
+  for (const rate of RATES) {
+    it(`errors when no assignment and the disabled one are both silent at ${rate} Hz (the floor)`, () => {
+      const frames = framesOf(row.renders[0], rate);
+      const silent = new Float32Array(frames);
+      const on = Float32Array.from({ length: frames }, (_, i) => 0.05 * Math.sin(i / 500));
+      const rendered = [silent, silent.slice(), on].map((stem, i) => synthRender(row.renders[i], rate, { S: stem }));
+      expect(() => row.judge(rendered, { rate })).toThrow(/at or below the floor/);
     });
   }
 

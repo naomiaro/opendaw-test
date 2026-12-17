@@ -231,43 +231,49 @@ describe("random-levels-zero-continuous compares bit for bit", () => {
   const row = renderRowOf(RANDOM_ROWS, "random-levels-zero-continuous");
   const spec = row.renders[0];
   const base = (index: number) => fakeDraw(4242, index);
-  it("holds when two steps draw 1.6e-6 apart (seed 4242's steps 18 and 45 in the engine's mirror)", () => {
-    const verdict = row.judge([synthDraws(spec, 48000, (i) => (i === 45 ? base(18) + 1.6e-6 : base(i)))], { rate: 48000 });
-    expect(verdict.status, verdict.figure).toBe("as-claimed");
-    expect(verdict.figure).toContain("no value shared");
-    expect(verdict.figure).toMatch(/nearest distinct values: steps (18 and 45|45 and 18)/);
-  });
-  it("differs on one value drawn twice, naming the steps and the value", () => {
-    const verdict = row.judge([synthDraws(spec, 48000, (i) => (i === 45 ? base(18) : base(i)))], { rate: 48000 });
-    expect(verdict.status, verdict.figure).toBe("differs");
-    expect(verdict.figure).toContain("47 distinct values");
-    expect(verdict.figure).toContain("shared: steps 18, 45 at");
-  });
+  for (const rate of RATES) {
+    it(`holds when two steps draw 1.6e-6 apart (seed 4242's steps 18 and 45 in the engine's mirror) at ${rate} Hz`, () => {
+      const verdict = row.judge([synthDraws(spec, rate, (i) => (i === 45 ? base(18) + 1.6e-6 : base(i)))], { rate });
+      expect(verdict.status, verdict.figure).toBe("as-claimed");
+      expect(verdict.figure).toContain("no value shared");
+      expect(verdict.figure).toMatch(/nearest distinct values: steps (18 and 45|45 and 18)/);
+    });
+    it(`differs on one value drawn twice, naming the steps and the value at ${rate} Hz`, () => {
+      const verdict = row.judge([synthDraws(spec, rate, (i) => (i === 45 ? base(18) : base(i)))], { rate });
+      expect(verdict.status, verdict.figure).toBe("differs");
+      expect(verdict.figure).toContain("47 distinct values");
+      expect(verdict.figure).toContain("shared: steps 18, 45 at");
+    });
+  }
 });
 
 describe("random-levels-one connectivity", () => {
-  it("differs when A is disconnected (its base throughout), though that is one value", () => {
-    const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
-    const spec = row.renders[0];
-    const b = synthNoise(spec, 48000, noiseOf(spec));
-    const frames = b.channels[2].length;
-    const render = renderOfStems([new Float32Array(frames).fill(0.5), b.channels[2]]);
-    const verdict = row.judge([render], { rate: 48000 });
-    expect(verdict.status, verdict.figure).toBe("differs");
-    expect(verdict.figure).toContain("one value holds");
-    expect(verdict.figure).toContain("sit at its unmodulated base");
-  });
+  for (const rate of RATES) {
+    it(`differs when A is disconnected (its base throughout), though that is one value at ${rate} Hz`, () => {
+      const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
+      const spec = row.renders[0];
+      const b = synthNoise(spec, rate, noiseOf(spec));
+      const frames = b.channels[2].length;
+      const render = renderOfStems([new Float32Array(frames).fill(0.5), b.channels[2]]);
+      const verdict = row.judge([render], { rate });
+      expect(verdict.status, verdict.figure).toBe("differs");
+      expect(verdict.figure).toContain("one value holds");
+      expect(verdict.figure).toContain("sit at its unmodulated base");
+    });
+  }
 });
 
 describe("random-levels-one figure", () => {
-  it("counts the distinct values bit for bit", () => {
-    const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
-    const spec = row.renders[0];
-    const render = synthNoise(spec, 48000, noiseOf(spec, (p, n) => (p === "A" ? { ...n, levels: 0 } : n)));
-    const verdict = row.judge([render], { rate: 48000 });
-    expect(verdict.status).toBe("differs");
-    expect(verdict.figure).toMatch(/Levels 1 on A: 48 distinct values \(bit for bit\) in 48 steps, one expected/);
-  });
+  for (const rate of RATES) {
+    it(`counts the distinct values bit for bit at ${rate} Hz`, () => {
+      const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
+      const spec = row.renders[0];
+      const render = synthNoise(spec, rate, noiseOf(spec, (p, n) => (p === "A" ? { ...n, levels: 0 } : n)));
+      const verdict = row.judge([render], { rate });
+      expect(verdict.status).toBe("differs");
+      expect(verdict.figure).toMatch(/Levels 1 on A: 48 distinct values \(bit for bit\) in 48 steps, one expected/);
+    });
+  }
 });
 
 describe("random-phase figure", () => {

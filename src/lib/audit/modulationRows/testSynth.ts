@@ -112,3 +112,13 @@ export function synthFromTicks(spec: Pick<ModRender, "probes" | "seconds" | "sta
     return out;
   }));
 }
+
+/** A script's marks: the frame each op lands on */
+export function marksOf(spec: ModRender): TransportRender["marks"] {
+  let frame = 0;
+  return spec.script!.map((step) => {
+    const mark = { op: step.op, frame };
+    if (step.op === "step") frame += step.frames;
+    return mark;
+  });
+}

@@ -619,6 +619,21 @@ function indexedPoints(points: LaneSpec["points"]): { pulse: number; index: numb
   });
 }
 
+/** Each event's position and value read back against the points written (sorted by position, then index) */
+function assertEventsRead(events: readonly { position: number; index: number; value: number }[],
+  points: readonly { pulse: number; index: number; value: number }[], what: string): void {
+  if (events.length !== points.length) throw new Error(`${what} holds ${events.length} events, the scene wrote ${points.length}`);
+  const order = <T extends { index: number }>(list: readonly T[], at: (item: T) => number) =>
+    [...list].sort((a, b) => at(a) - at(b) || a.index - b.index);
+  const read = order(events, (event) => event.position);
+  order(points, (point) => point.pulse).forEach((point, i) => {
+    const event = read[i];
+    if (event.position !== point.pulse || !Object.is(event.value, Math.fround(point.value))) {
+      throw new Error(`${what}: point ${i} wrote (${point.pulse}, ${point.value}), the event reads (${event.position}, ${event.value})`);
+    }
+  });
+}
+
 function applyLane(
   copy: Project, rig: ModRig, lane: LaneSpec, sourcePulses: number,
   resolve: {
@@ -640,8 +655,8 @@ function applyLane(
         collection.createEvent({ position: pulse, index, value, interpolation: interpolationOf(interpolation) });
       }
     });
-    const read = timelineBoxAdapter.tempoTrackEvents.unwrap("the tempo collection is gone").events.asArray();
-    if (read.length !== points.length) throw new Error(`the tempo lane holds ${read.length} events, the scene wrote ${points.length}`);
+    if (!timelineBox.tempoTrack.enabled.getValue()) throw new Error("the tempo track reads disabled after the scene enabled it");
+    assertEventsRead(timelineBoxAdapter.tempoTrackEvents.unwrap("the tempo collection is gone").events.asArray(), points, "the tempo lane");
     return;
   }
 
@@ -688,8 +703,7 @@ function applyLane(
       collection.createEvent({ position: pulse, index, value, interpolation: interpolationOf(interpolation) });
     }
   });
-  const events = boxAdapters.adapterFor(region, ValueRegionBoxAdapter).optCollection.unwrap(`${what}'s region has no events`).events.asArray();
-  if (events.length !== points.length) throw new Error(`${what} holds ${events.length} events, the scene wrote ${points.length}`);
+  assertEventsRead(boxAdapters.adapterFor(region, ValueRegionBoxAdapter).optCollection.unwrap(`${what}'s region has no events`).events.asArray(), points, what);
   if (track.regions.pointerHub.incoming().length !== 1) throw new Error(`${what} holds ${track.regions.pointerHub.incoming().length} regions`);
 }
 

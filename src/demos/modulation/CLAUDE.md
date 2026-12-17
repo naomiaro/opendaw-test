@@ -38,7 +38,7 @@ stems on the 10-pulse update grid, plus seven `control-*` rows that must read `d
 - Expectations come from the manual's words, constants the SDK publishes, or public adapter functions
   (`StepsModulatorBoxAdapter.emitted`, `RandomModulatorBoxAdapter.draw`) labelled as cross-checks; no engine code is
   ported (Random's hash included: Random is judged by properties).
-- Every comparison row also asserts its probe moved (`MOTION_FLOOR`); a test synthesises each row's renders from its
+- Every comparison row also asserts its probe, or a twin when the claim is stillness, moved (`MOTION_FLOOR`); a test synthesises each row's renders from its
   model and checks it reads its `expected`, and `differs` with one setting perturbed.
 - The offline renderer has no pause (stop rewinds), so pause/resume is measured as stop, run stopped, play.
 

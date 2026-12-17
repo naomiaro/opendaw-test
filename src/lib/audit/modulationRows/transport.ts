@@ -9,8 +9,9 @@
  *
  * The loop and marker rows compare each pass with the first, tick for tick. At 187.5 bpm a bar is 1.28 s, 480 quanta
  * at 48 kHz and 441 at 44.1 kHz, so every pass starts on a quantum. At 48 kHz the wrap lands exactly on it; at 44.1 kHz
- * a bar is not a whole number of pulses' worth of frames in float, so the wrap may land one quantum late and that
- * quantum keep its pre-wrap value: there the first quantum of every pass is left out.
+ * the transport adds a quantum's pulses (8.7075…, not exact in float) 441 times a pass, and the accumulated error can
+ * reach the loop end one quantum late, that quantum keeping its pre-wrap value: there the first quantum of every pass
+ * is left out.
  */
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
 import { readTicks, QUANTUM_FRAMES, modelTimeOfTick, UPDATE_PULSES, PPQN_QUARTER, type TickReading } from "../modulationGrid";
@@ -18,7 +19,7 @@ import { F32_ULP_TOL, judgeConstant, judgeDiffers, judgeSeries, MOTION_FLOOR, re
 import type { ModScene } from "../modulationScene";
 import type { TransportRender, TransportStep } from "../modulationTransport";
 import { allOf, condition, fitProbe, lfoSpec, requireRenders, type ModelProbe } from "./fit";
-import { lfoRaw, LFO_SHAPE, MODEL_TOL, RATE } from "./model";
+import { laneValueAt, lfoRaw, LFO_SHAPE, MODEL_TOL, RATE } from "./model";
 import { markFrame, sliceRender, stemOf } from "./read";
 import { renderRow, type ModAnyRow, type ModContext, type ModRender } from "./types";
 
@@ -107,17 +108,36 @@ export const MACRO = scripted("Macro, its value automated 0 → 1 over a bar: pl
   },
   ["A"]);
 
-const macroJudge = (holds: MrStatus) => (renders: readonly TransportRender[]): MrVerdict => {
-  requireRenders("macro-holds-while-stopped", renders, 1);
-  const [render] = renders;
-  const stop = markFrame(render, "stop");
-  const stem = stemOf(render, MACRO.probes, "A");
-  requireMotion(Array.from(stem.subarray(0, stop)), "probe A while playing");
-  const held = stem.subarray(stop + MACRO_SETTLE_QUANTA * QUANTUM_FRAMES);
-  if (held.length === 0) throw new Error("macro-holds-while-stopped rendered nothing after the stop");
-  const verdict = judgeConstant(holds, Array.from(held), F32_ULP_TOL);
-  return { ...verdict, figure: `stopped, from the ${MACRO_SETTLE_QUANTA + 1}. quantum on: ${verdict.figure}` };
-};
+/** The Macro's output on A while stopped: its lane at the stopped position (pulse 0: the offline stop rewinds) */
+export const macroHeldValue = (): number =>
+  BASE + Math.fround(DEPTH) * (2 * laneValueAt(MACRO.scene.lanes![0].points, 0) - 1);
+
+/**
+ * `spec`'s probe A must move while playing, then, from the (settle + 1). quantum after the stop, hold still within
+ * 2.4e-7 (2 ulp at 1.0) AND sit at `heldValue` within MODEL_TOL (a probe gone silent on the stop is still, too)
+ */
+export const heldAfterStopJudge = (spec: ModRender, heldValue: number, what: string) =>
+  (holds: MrStatus) => (renders: readonly TransportRender[]): MrVerdict => {
+    requireRenders(spec.label, renders, 1);
+    const [render] = renders;
+    const stop = markFrame(render, "stop");
+    const stem = stemOf(render, spec.probes, "A");
+    requireMotion(Array.from(stem.subarray(0, stop)), "probe A while playing");
+    const held = Array.from(stem.subarray(stop + MACRO_SETTLE_QUANTA * QUANTUM_FRAMES));
+    if (held.length === 0) throw new Error(`${spec.label} rendered nothing after the stop`);
+    const still = judgeConstant(holds, held, F32_ULP_TOL);
+    const off = held.reduce((most, value) => Math.max(most, Math.abs(value - heldValue)), 0);
+    return allOf(holds, [
+      { label: "still", verdict: { ...still, figure: `${what}, from the ${MACRO_SETTLE_QUANTA + 1}. quantum after the stop: ${still.figure}` } },
+      {
+        label: "at the stopped position's value", verdict: condition(holds, off <= MODEL_TOL,
+          `held ${held[0].toFixed(6)}, expected ${heldValue.toFixed(6)} (the lane at pulse 0, where the stop rewinds); worst ${off.toExponential(2)}`,
+          { held: held[0], expected: heldValue, worstError: off }),
+      },
+    ]);
+  };
+
+const macroJudge = heldAfterStopJudge(MACRO, macroHeldValue(), "A");
 
 /** Fits every probe after the `nth` mark of `op` to the model from `startPulse` */
 const fitAfter = (spec: ModRender, op: TransportStep["op"], nth: number, startPulse: number, what: string) =>
@@ -180,7 +200,7 @@ export function passTicks(render: TransportRender, spec: ModRender, probe: Model
 
 const valuesOf = (ticks: readonly TickReading[]) => ticks.map((tick) => tick.value);
 
-/** Every later pass equals the first, tick for tick (within 2 float ulp), for each probe */
+/** Every later pass equals the first, tick for tick (within 2.4e-7, 2 ulp at 1.0), for each probe */
 const passesRepeat = (spec: ModRender) => (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
   requireRenders(spec.label, renders, 1);
   return allOf(holds, (spec.probes as ModelProbe[]).flatMap((probe) => {

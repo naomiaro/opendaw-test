@@ -4,7 +4,7 @@ import { MotionFloorError } from "../modulationJudges";
 import type { TransportRender } from "../modulationTransport";
 import type { ModelProbe } from "./fit";
 import { laneValueAt, LFO_RATE_PULSES, lfoRaw, LFO_SHAPE } from "./model";
-import { RATES, renderOfStems, renderRowOf, synthFromPulse, synthStem } from "./testSynth";
+import { marksOf, RATES, renderOfStems, renderRowOf, synthFromPulse, synthStem } from "./testSynth";
 import {
   describeOff, LOCATE_PULSE, LOOP, MACRO, MACRO_SETTLE_QUANTA, MARKER_REPEAT, measuredTickSpacing, PASSES, passFrames, RUNS, STOP_PLAY,
   TEMPO, tempoFrameOf, tempoModel, tempoPulseOf, tempoTicks, TRANSPORT_ROWS,
@@ -55,16 +55,6 @@ function synthScript(spec: ModRender, rate: number, mode: "anchors" | "never"): 
     return out;
   });
   return renderOfStems(stems, marks);
-}
-
-/** A script's marks: the frame each op lands on */
-function marksOf(spec: ModRender): TransportRender["marks"] {
-  let frame = 0;
-  return spec.script!.map((step) => {
-    const mark = { op: step.op, frame };
-    if (step.op === "step") frame += step.frames;
-    return mark;
-  });
 }
 
 describe("TRANSPORT_ROWS", () => {
@@ -166,6 +156,22 @@ describe("macro-holds-while-stopped", () => {
     it(`differs when the Macro keeps following its lane on a running clock, at ${rate} Hz`, () => {
       const verdict = target.judge([render(rate, true)], { rate });
       expect(verdict.status, verdict.figure).toBe("differs");
+    });
+  }
+  for (const rate of RATES) {
+    it(`differs when A goes silent on the stop (still, but not at the stopped position's value), at ${rate} Hz`, () => {
+      const rendered = render(rate, false);
+      const stop = rendered.marks.find((mark) => mark.op === "stop")!.frame;
+      for (const channel of rendered.channels) channel.fill(0, stop + QUANTUM_FRAMES);
+      const verdict = target.judge([rendered], { rate });
+      expect(verdict.status, verdict.figure).toBe("differs");
+      expect(verdict.figure).toMatch(/at the stopped position's value differs/);
+    });
+    it(`differs when A holds the value it had at the stop instead of the stopped position's, at ${rate} Hz`, () => {
+      const rendered = render(rate, false);
+      const stop = rendered.marks.find((mark) => mark.op === "stop")!.frame;
+      for (const channel of rendered.channels) channel.fill(channel[stop - 1], stop + QUANTUM_FRAMES);
+      expect(target.judge([rendered], { rate }).status).toBe("differs");
     });
   }
   it("leaves out fewer quanta than it judges", () => {

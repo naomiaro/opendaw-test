@@ -14,7 +14,7 @@
  * (`value_lagged` with `quanta_back` from the playhead record holding the frame `lag` back, crates/engine/src/
  * playhead_history.rs:82-104), with its update ticks moved to where that audio arrives (`lead`, :108-125). After the
  * trim, a tick of A sits at the frame its audio was rendered at and reads that frame's quantum: the model's value.
- * Measured: exact fit 6.33e-8 at 44.1 kHz (the one-quantum bracket the first build allowed is gone).
+ * Measured: worst 5.52e-8 at 48 kHz and 6.33e-8 at 44.1 kHz (debug/2026-12-17-modulation/note.md).
  */
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
 import { latencyFrames } from "../modulationProbeScripts";

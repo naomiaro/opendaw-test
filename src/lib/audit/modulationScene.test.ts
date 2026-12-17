@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { asInstanceOf, Option, UUID, type Class } from "@opendaw/lib-std";
 import { EffectDeviceSchemaBox, type Box } from "@opendaw/lib-box";
 import {
-  AudioRegionBox, AudioUnitBox, LfoModulatorBox, MarkerBox, ModulationBox, StepsModulatorBox, TrackBox, ValueEventBox,
+  AudioRegionBox, AudioUnitBox, LfoModulatorBox, MarkerBox, ModulationBox, RandomModulatorBox, StepsModulatorBox, TrackBox, ValueEventBox,
   ValueRegionBox, WerkstattDeviceBox, WerkstattParameterBox,
 } from "@opendaw/studio-boxes";
 import { PluginAudioEffectAdapter, SchemaParameters } from "@opendaw/studio-adapters";
@@ -185,6 +185,34 @@ describe("applyModScene", () => {
     expect(steps.count.getValue()).toBe(4);
     expect(steps.direction.getValue()).toBe(2);
     expect([0, 1, 2, 3].map((i) => steps.steps.getField(i).getValue())).toEqual([0, 0.25, 0.5, 1]);
+  });
+
+  // a wrong entry in the name → field table writes the value into another field: read each back by its schema name
+  const byName = (box: Box, name: string): number => (box as unknown as Record<string, { getValue(): number }>)[name].getValue();
+  it("writes each Random setting to the field of its own name", () => {
+    const { project, rig } = rigFixture();
+    const settings = { seed: 4242, levels: 5, loop: 8, smooth: 0.375, phase: 0.25 };
+    const applied = applyModScene(project, rig, { ...BASE, modulators: [{ key: "r", kind: "random", settings }] });
+    const box = find(project, applied.modulators.get("r")!, RandomModulatorBox);
+    for (const [name, value] of Object.entries(settings)) expect([name, byName(box, name)]).toEqual([name, value]);
+  });
+  it("writes each LFO setting to the field of its own name", () => {
+    const { project, rig } = rigFixture();
+    const settings = { phase: 0.25, exponent: -0.5, rateAbsolute: 0.375 };
+    const applied = applyModScene(project, rig, { ...BASE, modulators: [{ key: "l", kind: "lfo", settings }] });
+    const box = find(project, applied.modulators.get("l")!, LfoModulatorBox);
+    for (const [name, value] of Object.entries(settings)) expect([name, byName(box, name)]).toEqual([name, value]);
+  });
+
+  it("throws when a lane point does not read back as written (a pulse past what the int32 position holds)", () => {
+    const { project, rig } = rigFixture();
+    expect(() => applyModScene(project, rig, {
+      ...BASE, lanes: [{ target: { probe: "A" }, points: [{ pulse: 2 ** 31, value: 0.25 }] }],
+    })).toThrow(/the lane on probe A: point 0 wrote \(2147483648, 0\.25\), the event reads/);
+    const second = rigFixture();
+    expect(() => applyModScene(second.project, second.rig, {
+      ...BASE, lanes: [{ target: { tempo: true }, points: [{ pulse: 2 ** 31, value: 120 }] }],
+    })).toThrow(/the tempo lane: point 0/);
   });
 
   it("writes unit base values through each probe's mapping, and the StereoTool volume", () => {

@@ -101,6 +101,7 @@ export function judgeIdentical(
 ): MrVerdict {
     requireFinite(a, "series a");
     requireFinite(b, "series b");
+    if (a.length === 0 || b.length === 0) {throw new Error(`judgeIdentical got an empty series (${a.length} and ${b.length} values): nothing to compare`);}
     if (opts?.allowStill !== true) {requireMotion(Array.from(a), "series a");}
     const n = Math.min(a.length, b.length);
     const same = opts?.bitwise === true ? Object.is : (x: number, y: number) => x === y;
@@ -123,7 +124,8 @@ export function judgeDiffers(holds: MrStatus, a: Float32Array, b: Float32Array):
     requireFinite(b, "series b");
     requireMotion(Array.from(a), "series a");
     requireMotion(Array.from(b), "series b");
-    const n = Math.min(a.length, b.length);
+    if (a.length !== b.length) {throw new Error(`judgeDiffers got series of ${a.length} and ${b.length} values: they must align`);}
+    const n = a.length;
     const w = worst(Array.from({length: n}, (_, i) => Math.abs(a[i] - b[i])));
     const ok = w.error > F32_ULP_TOL;
     return {

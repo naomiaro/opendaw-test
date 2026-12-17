@@ -5,7 +5,8 @@ import type { TransportRender } from "../modulationTransport";
 import { CONTROL_ROWS } from "./control";
 import { LFO_SHAPE, RATE } from "./model";
 import { STEP_DIRECTION, stepsModel } from "./stepModel";
-import { framesOf, lfoOf, RATES, renderRowOf, synthFromTicks, synthRender, withScene } from "./testSynth";
+import { framesOf, lfoOf, marksOf, RATES, renderOfStems, renderRowOf, synthFromTicks, synthRender, withScene } from "./testSynth";
+import { MACRO, macroHeldValue } from "./transport";
 import type { ModRender } from "./types";
 
 const IDS = [
@@ -81,14 +82,32 @@ describe("control-different-seed-identical", () => {
 
 describe("control-still-probe-moving", () => {
   const row = renderRowOf(CONTROL_ROWS, "control-still-probe-moving");
+  const spec = row.renders[0];
+  /** A moving before the stop; after it, `after(frame)` (a script render's frames are the same at either rate) */
+  const render = (after: (frame: number) => number): TransportRender => {
+    const marks = marksOf(spec);
+    const stop = marks.find((mark) => mark.op === "stop")!.frame;
+    const frames = spec.script!.reduce((sum, step) => sum + (step.op === "step" ? step.frames : 0), 0);
+    const stem = Float32Array.from({ length: frames }, (_, i) => (i < stop ? 0.3 + 0.2 * Math.sin(i / 300) : after(i)));
+    return renderOfStems([stem], marks);
+  };
+  it("is macro-holds-while-stopped's script with an LFO added on A", () => {
+    expect(spec.script).toEqual(MACRO.script);
+    expect(spec.scene.modulators.map((m) => m.kind)).toEqual(["macro", "lfo"]);
+  });
   for (const rate of RATES) {
-    it(`reads differs on an LFO-moved probe at ${rate} Hz`, () => {
-      const verdict = row.judge(row.renders.map((spec) => synthRender(spec, rate)), { rate });
+    it(`reads differs when A moves after the stop at ${rate} Hz`, () => {
+      const verdict = row.judge([render((i) => macroHeldValue() + 0.1 * Math.sin(i / 300))], { rate });
       expect(verdict.status, verdict.figure).toBe("differs");
-      expect(verdict.figure).toMatch(/an LFO-moved A judged still/);
+      expect(verdict.figure).toMatch(/moved by an LFO that runs while stopped, judged still/);
     });
-    it(`refuses a probe that did not move at ${rate} Hz`, () => {
-      const still = synthRender(withScene(row.renders[0], (scene) => { scene.assignments[0].depth = 0; }), rate);
+    it(`reads the claim's status when A holds the stopped position's value after the stop at ${rate} Hz`, () => {
+      const verdict = row.judge([render(() => Math.fround(macroHeldValue()))], { rate });
+      expect(verdict.status, verdict.figure).toBe(holdsOf(row.authority));
+    });
+    it(`refuses a probe that did not move before the stop at ${rate} Hz`, () => {
+      const still = render(() => 0.3);
+      still.channels.forEach((channel) => channel.fill(0.3));
       expect(() => row.judge([still], { rate })).toThrow(MotionFloorError);
     });
   }

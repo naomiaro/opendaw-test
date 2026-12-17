@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { QUANTUM_FRAMES } from "../modulationGrid";
 import { LFO_RATE_PULSES, RATE } from "./model";
 import { RATE_ROWS } from "./rate";
-import { describeModelRows, RATES, renderRowOf, synthRender, synthStem } from "./testSynth";
+import { describeModelRows, RATES, renderRowOf, synthRender, synthStem, withScene } from "./testSynth";
 
 const RATE_IDS = ["sync-rate-period", "sync-off-stops", "free-rate-hz", "sync-and-free-add", "phase-offsets-start", "render-start-anchors"];
 
@@ -52,6 +52,23 @@ describe("RATE_ROWS", () => {
       expect(verdict.status, verdict.figure).toBe("differs");
     }
   });
+
+  // pins the row's 2-ulp tolerance: bar 3's modulator one frame of phase ahead is at most ~1e-5 off (a tolerance of 1e-3
+  // would pass it), one quantum ahead ~1.3e-3
+  for (const rate of RATES) {
+    for (const [what, frames] of [["one quantum", QUANTUM_FRAMES], ["one frame", 1]] as const) {
+      it(`differs when bar 3's modulator runs ${what} of phase ahead at ${rate} Hz`, () => {
+        const row = renderRowOf(RATE_ROWS, "render-start-anchors");
+        const [whole, late] = row.renders;
+        const cycle = LFO_RATE_PULSES[late.scene.modulators[0].settings.rateSync as number];
+        const turns = frames * ((late.scene.bpm / 60) * 960 / rate) / cycle;
+        const ahead = withScene(late, (scene) => { scene.modulators[0].settings.phase = turns; });
+        const verdict = row.judge([synthRender(whole, rate), synthRender(late, rate, { A: synthStem(ahead, "A", rate) })], { rate });
+        expect(verdict.status, verdict.figure).toBe("differs");
+        expect(verdict.values.worstError as number).toBeLessThan(frames === 1 ? 1e-4 : 1e-2);
+      });
+    }
+  }
 });
 
 describeModelRows(RATE_ROWS, {

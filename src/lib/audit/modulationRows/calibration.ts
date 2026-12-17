@@ -124,7 +124,7 @@ export const CALIBRATION_ROWS: readonly ModAnyRow[] = [
     id: "probe-reference",
     family: "calibration",
     label: "Unmodulated probes read back their stored values",
-    claim: "source: the harness — probes A and B, unmodulated at stored 0.2, 0.5 and 0.8, read those values back at every update tick through the unit strip, within 2 float ulp",
+    claim: "source: the harness — probes A and B, unmodulated at stored 0.2, 0.5 and 0.8, read those values back at every update tick through the unit strip, within 2.4e-7 (2 ulp at 1.0)",
     authority: "source",
     gate: true,
     renders: REFERENCE_RENDERS,

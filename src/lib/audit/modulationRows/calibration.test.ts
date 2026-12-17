@@ -6,6 +6,7 @@ import { LfoModulatorBoxAdapter, LfoShape } from "@opendaw/studio-adapters";
 import { PPQN } from "@opendaw/lib-dsp";
 import { CALIBRATION_ROWS, EDGE_SAW, LFO_RATE_ONE_BAR, LFO_SAW_UP, PROBE_REFERENCE_VALUES } from "./calibration";
 import { stemOf } from "./read";
+import { RATES } from "./testSynth";
 import type { ModRow } from "./types";
 
 const rowOf = (id: string): ModRow => {
@@ -22,7 +23,7 @@ const constantStems = (values: readonly number[], frames: number): TransportRend
 
 describe("probe-reference", () => {
   const row = rowOf("probe-reference");
-  const frames = (seconds: number) => Math.ceil(seconds * 48000);
+  const frames = (seconds: number, rate: number) => Math.ceil(seconds * rate);
 
   it("is a gate row of the calibration family, renders A and B at each stored value", () => {
     expect([row.family, row.authority, row.expected, row.gate]).toEqual(["calibration", "source", "as-source", true]);
@@ -34,22 +35,24 @@ describe("probe-reference", () => {
     }
   });
 
-  it("holds on stems that hold the stored values", () => {
-    const renders = row.renders.map((render) =>
-      constantStems(render.probes.map((key) => Math.fround(render.scene.probeBase[key] ?? NaN)), frames(render.seconds ?? 1)));
-    expect(row.judge(renders, { rate: 48000 }).status).toBe("as-source");
-  });
+  for (const rate of RATES) {
+    it(`holds on stems that hold the stored values at ${rate} Hz`, () => {
+      const renders = row.renders.map((render) =>
+        constantStems(render.probes.map((key) => Math.fround(render.scene.probeBase[key] ?? NaN)), frames(render.seconds ?? 1, rate)));
+      expect(row.judge(renders, { rate }).status).toBe("as-source");
+    });
 
-  it("differs when A and B come back swapped", () => {
-    const renders = row.renders.map((render) =>
-      constantStems([...render.probes].reverse().map((key) => render.scene.probeBase[key] ?? NaN), frames(render.seconds ?? 1)));
-    expect(row.judge(renders, { rate: 48000 }).status).toBe("differs");
-  });
+    it(`differs when A and B come back swapped at ${rate} Hz`, () => {
+      const renders = row.renders.map((render) =>
+        constantStems([...render.probes].reverse().map((key) => render.scene.probeBase[key] ?? NaN), frames(render.seconds ?? 1, rate)));
+      expect(row.judge(renders, { rate }).status).toBe("differs");
+    });
 
-  it("throws MotionFloorError on zeros (a probe that never ran)", () => {
-    const renders = row.renders.map((render) => constantStems([0, 0], frames(render.seconds ?? 1)));
-    expect(() => row.judge(renders, { rate: 48000 })).toThrow(MotionFloorError);
-  });
+    it(`throws MotionFloorError on zeros (a probe that never ran) at ${rate} Hz`, () => {
+      const renders = row.renders.map((render) => constantStems([0, 0], frames(render.seconds ?? 1, rate)));
+      expect(() => row.judge(renders, { rate })).toThrow(MotionFloorError);
+    });
+  }
 });
 
 describe("edge-saw", () => {
