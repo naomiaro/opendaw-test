@@ -72,7 +72,14 @@ next tick.
   the not-modulatable and pattern rows try each edit on a fresh copy, a refusal being the schema's "does not satisfy any
   of the allowed types" (any other throw errors the row). Replace also renders its copy afterwards through it.
 - `modulator-param-automated` automates Sync (an index, stepped 1/4 → 1/8), not Free: the period then halves exactly,
-  where Free's `powerByCenter` mapping would put the expectation on a mapping the manual does not state.
+  where Free's `powerByCenter` mapping would put the expectation on a mapping the manual does not state. It is judged
+  tick by tick on the phase integrated one quantum at a time, each quantum at the cycle its own start reads (the rate
+  integrates, crates/engine/src/modulation.rs:338); the step sits at pulse 3850, inside a quantum at both rates, so
+  integrating the step mid-quantum or one quantum early reads `differs`. `depth-automated` is judged tick by tick too:
+  the depth's lane read at the tick, the sine at the quantum's start; its figure also gives the worst error with the
+  depth read at the quantum's start.
+- `sync-under-tempo-automation` first measures each bar's tick spacing in the stem (ticks are 10 pulses apart) and
+  errors unless both bars ran at the tempo the lane wrote, so a `differs` there is the modulator, not the reader.
 - The textbook model reads Free at the song position (song seconds × Hz) instead of refusing a render that starts past
   pulse 0, so the locate rows fit the Free probe from where they land.
 

@@ -6,8 +6,8 @@ import type { ModelProbe } from "./fit";
 import { laneValueAt, LFO_RATE_PULSES, lfoRaw, LFO_SHAPE } from "./model";
 import { RATES, renderOfStems, renderRowOf, synthFromPulse, synthStem } from "./testSynth";
 import {
-  LOCATE_PULSE, LOOP, MACRO, MACRO_SETTLE_QUANTA, MARKER_REPEAT, PASSES, passFrames, RUNS, STOP_PLAY, TEMPO, tempoFrameOf, tempoModel,
-  tempoPulseOf, tempoTicks, TRANSPORT_ROWS,
+  describeOff, LOCATE_PULSE, LOOP, MACRO, MACRO_SETTLE_QUANTA, MARKER_REPEAT, measuredTickSpacing, PASSES, passFrames, RUNS, STOP_PLAY,
+  TEMPO, tempoFrameOf, tempoModel, tempoPulseOf, tempoTicks, TRANSPORT_ROWS,
 } from "./transport";
 import type { ModRender } from "./types";
 
@@ -17,6 +17,7 @@ const IDS = [
 ];
 
 const row = (id: string) => renderRowOf(TRANSPORT_ROWS, id);
+const TEMPO_FROM_TEST = 187.5;
 
 /**
  * A script render from the textbook model. "anchors": every play, stop and locate lands the phase on the position
@@ -229,6 +230,41 @@ describe("loop and marker rows", () => {
   });
 });
 
+describe("realign-on-stop-play's figure", () => {
+  const target = row("realign-on-stop-play");
+  const secondPlay = (render: TransportRender) => render.marks.filter((mark) => mark.op === "play")[1].frame;
+  /** The textbook render with B's first `quanta` quanta after the second play replaced by a wrong value */
+  const staleB = (rate: number, quanta: number): TransportRender => {
+    const render = synthScript(target.renders[0], rate, "anchors");
+    const from = secondPlay(render);
+    for (const channel of [2, 3]) render.channels[channel].fill(0.5 + 0.4 * 0.75, from, from + quanta * QUANTUM_FRAMES);
+    return render;
+  };
+  for (const rate of RATES) {
+    it(`counts the off ticks and names the first quantum after play for a one-quantum stale B, at ${rate} Hz`, () => {
+      const verdict = target.judge([staleB(rate, 1)], { rate });
+      expect(verdict.status).toBe("differs");
+      const ticksInQuantum = Math.ceil(QUANTUM_FRAMES / (10 * 60 * rate / (240 * PPQN_QUARTER)));
+      const count = Number(/(\d+) of \d+ ticks off/.exec(verdict.figure)![1]);
+      expect(count).toBeGreaterThan(0);
+      expect(count).toBeLessThanOrEqual(ticksInQuantum);
+      expect(verdict.figure).toContain("quantum 0)");
+      expect(verdict.figure).not.toMatch(/quantum [1-9]/);
+    });
+    it(`counts many off ticks for a lasting phase error, at ${rate} Hz`, () => {
+      const verdict = target.judge([synthScript(target.renders[0], rate, "never")], { rate });
+      expect(Number(/B: [^;]*; (\d+) of \d+ ticks off/.exec(verdict.figure)?.[1] ?? /(\d+) of \d+ ticks off/.exec(verdict.figure)![1])).toBeGreaterThan(20);
+    });
+  }
+  it("leaves the figure alone when it holds", () => {
+    const verdict = target.judge([synthScript(target.renders[0], 48000, "anchors")], { rate: 48000 });
+    expect(verdict.figure).not.toContain("ticks off");
+  });
+  it("describes no off ticks plainly", () => {
+    expect(describeOff([], 10)).toBe("0 of 10 ticks off");
+  });
+});
+
 describe("sync-under-tempo-automation", () => {
   const target = row("sync-under-tempo-automation");
   const frames = (rate: number) => Math.round(tempoFrameOf(2 * 3840, rate));
@@ -258,6 +294,24 @@ describe("sync-under-tempo-automation", () => {
       expect(verdict.status, verdict.figure).toBe("differs");
     });
   }
+  for (const rate of RATES) {
+    it(`errors when the render ran at the first tempo throughout (the lane not played), at ${rate} Hz`, () => {
+      const stem = synthFromPulse(rate, TEMPO_FROM_TEST, frames(rate), (pulse) => 0.5 + 0.4 * lfoRaw(LFO_SHAPE.sine, pulse / 960));
+      expect(() => target.judge([renderOfStems([stem])], { rate })).toThrow(/did not play as written/);
+    });
+    it(`measures each bar's tick spacing from the stem, at ${rate} Hz`, () => {
+      const render = synth(rate, (frame) => tempoPulseOf(frame, rate) / 960);
+      const barFrames = tempoFrameOf(3840, rate);
+      expect(Math.abs(measuredTickSpacing(render.channels[0], 0, barFrames) - 10 * 60 * rate / (187.5 * 960))).toBeLessThanOrEqual(1);
+      expect(Math.abs(measuredTickSpacing(render.channels[0], barFrames + 128, render.channels[0].length) - 10 * 60 * rate / (240 * 960))).toBeLessThanOrEqual(1);
+    });
+  }
+  it("names the off ticks when it differs", () => {
+    const rate = 48000;
+    const verdict = target.judge([synth(rate, (frame) => frame / (60 * rate / (TEMPO.scene.bpm * 960)) / 960)], { rate });
+    expect(verdict.figure).toMatch(/\d+ of \d+ ticks off, first tick \d+/);
+    expect(verdict.figure).toContain("frames per tick at 240 bpm");
+  });
   it("uses the model the synthesis uses (a sanity pin)", () => {
     const rate = 48000;
     const tick = { pulse: 3850, frame: tempoFrameOf(3850, rate), value: 0 };

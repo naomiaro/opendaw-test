@@ -3,8 +3,9 @@ import { MotionFloorError } from "../modulationJudges";
 import { modGraphIO } from "../modulationGraphIO";
 import { rigFixture, standInCopy } from "../modulationSceneFixture";
 import type { TransportRender } from "../modulationTransport";
-import { DEPTH_ROWS } from "./depth";
-import { laneValueAt, lfoRaw, LFO_SHAPE } from "./model";
+import { cycleAt, DEPTH_ROWS, depthModel, depthOfLane, quantumPulseOf, RATE_SECONDS, RATE_STEP, rateModel } from "./depth";
+import { lfoRaw, LFO_SHAPE } from "./model";
+import type { TickReading } from "../modulationGrid";
 import { RATES, renderOfStems, renderRowOf, synthFromPulse } from "./testSynth";
 import type { ModGraphIO, ModGraphRow } from "./types";
 
@@ -49,24 +50,26 @@ describe("DEPTH_ROWS", () => {
 
 describe("depth-automated", () => {
   const row = renderRowOf(DEPTH_ROWS, "depth-automated");
-  const lane = row.renders[0].scene.lanes![0].points;
-  const depthAt = (pulse: number) => 2 * laneValueAt(lane, pulse) - 1;
-  const synth = (rate: number, depth: (pulse: number) => number): TransportRender =>
-    renderOfStems([synthFromPulse(rate, 240, frames(1, rate), (pulse) => 0.5 + depth(pulse) * sine(pulse / 960))]);
+  const synth = (rate: number, value: (tick: TickReading) => number): TransportRender =>
+    renderOfStems([synthFromPulse(rate, 240, frames(1, rate), (pulse, frame) => value({ pulse, frame, value: 0 }))]);
   for (const rate of RATES) {
-    it(`reads as-claimed when the reach follows the lane, at ${rate} Hz`, () => {
-      const verdict = row.judge([synth(rate, depthAt)], { rate });
+    it(`reads as-claimed on its model (depth at the tick, sine at the quantum's start), at ${rate} Hz`, () => {
+      const verdict = row.judge([synth(rate, (tick) => depthModel(tick, rate))], { rate });
       expect(verdict.status, verdict.figure).toBe("as-claimed");
     });
-    it(`differs when the lane is ignored (the stored depth), and when A holds still, at ${rate} Hz`, () => {
-      expect(row.judge([synth(rate, () => 0.4)], { rate }).status).toBe("differs");
-      expect(row.judge([synth(rate, () => 0)], { rate }).status).toBe("differs");
+    it(`differs with the depth read at the quantum's start, with the lane ignored, at ${rate} Hz`, () => {
+      const atQuantum = row.judge([synth(rate, (tick) => depthModel(tick, rate, (t) => depthOfLane(quantumPulseOf(t, rate))))], { rate });
+      expect(atQuantum.status, atQuantum.figure).toBe("differs");
+      expect(row.judge([synth(rate, (tick) => depthModel(tick, rate, () => 0.4))], { rate }).status).toBe("differs");
     });
   }
+  it("throws MotionFloorError when A holds still", () => {
+    expect(() => row.judge([synth(48000, () => 0.5)], { rate: 48000 })).toThrow(MotionFloorError);
+  });
   it("ramps the depth up from zero, the stored depth elsewhere", () => {
-    expect(depthAt(0)).toBe(0);
-    expect(depthAt(3840)).toBeCloseTo(0.4, 6);
-    expect(row.renders[0].scene.assignments[0].depth).not.toBeCloseTo(depthAt(0), 3);
+    expect(depthOfLane(0)).toBe(0);
+    expect(depthOfLane(3840)).toBeCloseTo(0.4, 6);
+    expect(row.renders[0].scene.assignments[0].depth).not.toBeCloseTo(depthOfLane(0), 3);
   });
 });
 
@@ -96,20 +99,39 @@ describe("depth-modulated", () => {
 
 describe("modulator-param-automated", () => {
   const row = renderRowOf(DEPTH_ROWS, "modulator-param-automated");
-  const synth = (rate: number, turn: (pulse: number) => number) =>
-    renderOfStems([synthFromPulse(rate, 240, frames(2, rate), (pulse) => 0.5 + 0.4 * sine(turn(pulse)))]);
+  const synth = (rate: number, value: (tick: TickReading) => number) =>
+    renderOfStems([synthFromPulse(rate, 240, frames(RATE_SECONDS, rate), (pulse, frame) => value({ pulse, frame, value: 0 }))]);
+  const atQuantumStart = (tick: TickReading, rate: number) => Math.floor(tick.frame / 128) * 128 * 240 * 960 / (60 * rate);
   for (const rate of RATES) {
-    it(`reads as-claimed when the period halves at the lane's step, at ${rate} Hz`, () => {
-      const verdict = row.judge([synth(rate, (p) => (p < 3840 ? p / 960 : 4 + (p - 3840) / 480))], { rate });
+    it(`reads as-claimed on the phase integrated per quantum, at ${rate} Hz`, () => {
+      const verdict = row.judge([synth(rate, (tick) => rateModel(tick, rate))], { rate });
       expect(verdict.status, verdict.figure).toBe("as-claimed");
     });
-    it(`differs when the automation is ignored, at ${rate} Hz`, () => {
-      expect(row.judge([synth(rate, (p) => p / 960)], { rate }).status).toBe("differs");
+    it(`differs on the continuous integral (the step taken mid-quantum), and with the lane ignored, at ${rate} Hz`, () => {
+      const continuous = (tick: TickReading) => {
+        const p = atQuantumStart(tick, rate);
+        return 0.5 + 0.4 * sine(p <= RATE_STEP ? p / 960 : RATE_STEP / 960 + (p - RATE_STEP) / 480);
+      };
+      const verdict = row.judge([synth(rate, continuous)], { rate });
+      expect(verdict.status, verdict.figure).toBe("differs");
+      expect(row.judge([synth(rate, (tick) => 0.5 + 0.4 * sine(atQuantumStart(tick, rate) / 960))], { rate }).status).toBe("differs");
     });
   }
-  it("steps the lane from 1/4 (index 6) to 1/8 (index 8) as rateSync's linearInteger(0, 12) unit values", () => {
-    const points = row.renders[0].scene.lanes![0].points;
-    expect(points.map((p) => Math.round(Math.fround(p.value) * 12))).toEqual([6, 8]);
+  for (const rate of RATES) {
+    it(`differs when the quantum holding the step advances at the new rate already, at ${rate} Hz`, () => {
+      const quantumPulses = 128 * 240 * 960 / (60 * rate);
+      const early = (tick: TickReading) => {
+        let turn = 0;
+        for (let k = 0; k < Math.floor(tick.frame / 128); k++) turn += quantumPulses / cycleAt((k + 1) * quantumPulses);
+        return 0.5 + 0.4 * sine(turn);
+      };
+      expect(row.judge([synth(rate, early)], { rate }).status).toBe("differs");
+    });
+  }
+  it("puts the step inside a quantum at both rates and steps the lane 6 → 8 as linearInteger(0, 12)", () => {
+    for (const rate of RATES) expect((RATE_STEP * 60 * rate / (240 * 960)) % 128).not.toBe(0);
+    expect(row.renders[0].scene.lanes![0].points.map((p) => Math.round(Math.fround(p.value) * 12))).toEqual([6, 8]);
+    expect([cycleAt(0), cycleAt(RATE_STEP)]).toEqual([960, 480]);
   });
 });
 

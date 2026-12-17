@@ -49,9 +49,32 @@ const spanOf = (values: ArrayLike<number>): number => {
 function fitFrom(holds: MrStatus, render: TransportRender, spec: ModRender, from: number, startPulse: number, ctx: ModContext): MrVerdict {
   const segment = sliceRender(render, from);
   const asSlice: ModRender = { label: spec.label, scene: spec.scene, probes: spec.probes, startPulse };
-  return allOf(holds, (spec.probes as ModelProbe[]).map((probe) => ({
-    label: probe, verdict: fitProbe(holds, segment, asSlice, probe, ctx).verdict,
-  })));
+  return allOf(holds, (spec.probes as ModelProbe[]).map((probe) => {
+    const fit = fitProbe(holds, segment, asSlice, probe, ctx);
+    if (fit.verdict.status === holds) return { label: probe, verdict: fit.verdict };
+    const off = offTicks(fit);
+    return {
+      label: probe,
+      verdict: { ...fit.verdict, figure: `${fit.verdict.figure}; ${describeOff(off, fit.got.length)}`, values: { ...fit.verdict.values, offTicks: off.length } },
+    };
+  }));
+}
+
+export interface OffTick { index: number; frame: number; quantum: number; got: number; expected: number }
+
+/** The judged ticks off the model past its tolerance, with the segment frame and quantum each sits in */
+export function offTicks(fit: Pick<ReturnType<typeof fitProbe>, "ticks" | "model" | "got" | "expected">): OffTick[] {
+  const judged = fit.ticks.filter((_, i) => !fit.model[i].ambiguous);
+  return judged.flatMap((tick, i) => Math.abs(fit.got[i] - fit.expected[i]) > MODEL_TOL
+    ? [{ index: i, frame: tick.frame, quantum: Math.floor(tick.frame / QUANTUM_FRAMES), got: fit.got[i], expected: fit.expected[i] }]
+    : []);
+}
+
+/** "n of m ticks off" and the first few, so a stale first quantum reads apart from a lasting phase error */
+export function describeOff(off: readonly OffTick[], judged: number, shown = 4): string {
+  const first = off.slice(0, shown).map((tick) =>
+    `tick ${tick.index} (frame ${tick.frame.toFixed(1)}, quantum ${tick.quantum}): got ${tick.got.toFixed(6)}, expected ${tick.expected.toFixed(6)}`);
+  return `${off.length} of ${judged} ticks off${first.length > 0 ? `, first ${first.join("; ")}` : ""}`;
 }
 
 // runs-while-stopped: 64 quanta playing, then 256 stopped; the second half of the stopped part must still move
@@ -222,16 +245,52 @@ export function tempoTicks(stem: Float32Array, rate: number): TickReading[] {
 export const tempoModel = (tick: TickReading, rate: number): number =>
   BASE + DEPTH * lfoRaw(LFO_SHAPE.sine, tempoPulseOf(modelTimeOfTick(tick.frame), rate) / PPQN_QUARTER);
 
+/**
+ * The frames between update ticks the stem itself shows between `from` and `to`: the median spacing of the frames where
+ * its value changes. Ticks arrive every 10 pulses, so this is the transport's own tempo, read without the scene's word.
+ */
+export function measuredTickSpacing(stem: Float32Array, from: number, to: number): number {
+  const changes: number[] = [];
+  for (let i = Math.max(1, Math.floor(from)); i < Math.min(stem.length, to); i++) if (stem[i] !== stem[i - 1]) changes.push(i);
+  if (changes.length < 3) throw new Error(`sync-under-tempo-automation saw ${changes.length} value changes in frames ${from}..${to}`);
+  const gaps = changes.slice(1).map((at, i) => at - changes[i]).sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
+
+/** The tempo the scene wrote must be the one the render ran at: each bar's tick spacing within a frame of the curve's */
+export function requireTempoApplied(stem: Float32Array, rate: number): string {
+  const barFrames = tempoFrameOf(BAR, rate);
+  const bars = [
+    { bpm: TEMPO_FROM, spacing: measuredTickSpacing(stem, 0, barFrames) },
+    { bpm: TEMPO_TO, spacing: measuredTickSpacing(stem, barFrames + QUANTUM_FRAMES, stem.length) },
+  ];
+  for (const { bpm, spacing } of bars) {
+    const expected = UPDATE_PULSES * framesPerPulse(bpm, rate);
+    if (Math.abs(spacing - expected) > 1) {
+      throw new Error(`the render's ticks are ${spacing} frames apart where ${bpm} bpm puts them ${expected.toFixed(2)} apart: the tempo lane did not play as written`);
+    }
+  }
+  return bars.map(({ bpm, spacing }) => `${spacing} frames per tick at ${bpm} bpm`).join(", ");
+}
+
 const tempoJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
   requireRenders("sync-under-tempo-automation", renders, 1);
-  const ticks = tempoTicks(stemOf(renders[0], TEMPO.probes, "A"), ctx.rate);
+  const stem = stemOf(renders[0], TEMPO.probes, "A");
+  const applied = requireTempoApplied(stem, ctx.rate);
+  const ticks = tempoTicks(stem, ctx.rate);
   if (ticks.length === 0 || ticks[ticks.length - 1].pulse < 2 * BAR - 2 * UPDATE_PULSES) {
     throw new Error(`sync-under-tempo-automation read ${ticks.length} ticks, short of bar 2's end`);
   }
   const got = valuesOf(ticks);
   requireMotion(got, "probe A");
-  const verdict = judgeSeries(holds, got, ticks.map((tick) => tempoModel(tick, ctx.rate)), MODEL_TOL);
-  return { ...verdict, figure: `every tick against one turn per 960 pulses: ${verdict.figure}` };
+  const expected = ticks.map((tick) => tempoModel(tick, ctx.rate));
+  const verdict = judgeSeries(holds, got, expected, MODEL_TOL);
+  const figure = `every tick against one turn per 960 pulses (${applied}): ${verdict.figure}`;
+  if (verdict.status === holds) return { ...verdict, figure };
+  const off = ticks.flatMap((tick, index) => Math.abs(got[index] - expected[index]) > MODEL_TOL
+    ? [{ index, frame: tick.frame, quantum: Math.floor(tick.frame / QUANTUM_FRAMES), got: got[index], expected: expected[index] }]
+    : []);
+  return { ...verdict, figure: `${figure}; ${describeOff(off, ticks.length)} (pulse ${ticks[off[0].index].pulse} first)`, values: { ...verdict.values, offTicks: off.length } };
 };
 
 const RESUME = "manual §5: \"both re-align to the song position when you pause, resume, locate or hit a loop jump.\"";

@@ -1,20 +1,21 @@
 // Plain Node must load this file: no SDK value imports.
 /**
  * Depth and modulator parameters (manual §3, §10). A depth is a parameter: a lane on it sets the reach, and a second
- * modulator on it opens and closes the movement. Both are judged by property, not by a summed model: the depth folds
- * through its own bipolar mapping in unit space (`ValueMapping.bipolar()`,
- * packages/studio/adapters/src/modulation/ModulationBoxAdapter.ts:24, so a lane unit u is the depth 2u − 1), and when
- * the engine reads a depth's automation is not stated. A modulator's own controls take a lane but not a modulator, and the
+ * modulator on it opens and closes the movement. A lane on a depth and a lane on Sync are judged tick by tick against
+ * the model with the automated value (the depth folds through its bipolar mapping,
+ * packages/studio/adapters/src/modulation/ModulationBoxAdapter.ts:24, so a lane unit u is the depth 2u − 1). A
+ * modulated depth is judged by property: in which order the engine computes the driver and the driven modulator within
+ * a quantum is not stated, so its exact value may be a quantum stale. A modulator's own controls take a lane but not a modulator, and the
  * pattern controls take neither: those two are graph rows, each edit tried on its own throwaway copy, a refusal being
  * the schema's ("does not satisfy any of the allowed types"); any other throw errors the row.
  */
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
-import { judgePeriod, requireFinite, requireMotion } from "../modulationJudges";
-import type { TickReading } from "../modulationGrid";
+import { judgeSeries, requireFinite, requireMotion } from "../modulationJudges";
+import { modelTimeOfTick, PPQN_QUARTER, QUANTUM_FRAMES, type TickReading } from "../modulationGrid";
 import type { ModScene, ModulatorKind } from "../modulationScene";
 import type { TransportRender } from "../modulationTransport";
 import { allOf, condition, lfoSpec, requireRenders } from "./fit";
-import { laneValueAt, MODEL_TOL, RATE } from "./model";
+import { laneValueAt, LFO_RATE_PULSES, lfoRaw, LFO_SHAPE, MODEL_TOL, pulseOfFrame, RATE } from "./model";
 import { ticksOf } from "./read";
 import { graphRow, renderRow, type ModAnyRow, type ModContext, type ModGraphIO, type ModRender } from "./types";
 
@@ -24,11 +25,11 @@ const CYCLE = 960;
 const BAR = 3840;
 
 // depth-automated: a sine at 1/4 on A, its depth stored at 0.4 and automated from 0 (unit 0.5) to 0.4 (unit 0.7)
-// over the second; each cycle's reach must sit between the depth at its start and at its end
-const DEPTH_LANE = [{ pulse: 0, value: 0.5 }, { pulse: BAR, value: 0.7 }];
-const depthOfLane = (pulse: number): number => 2 * laneValueAt(DEPTH_LANE, pulse) - 1;
-/** How far below the cycle's starting depth a sampled peak may read: the ticks and quanta miss the peak by < 6 pulses */
-const PEAK_SAMPLING = 0.98;
+// over the bar. Judged tick by tick: the depth's lane is read at the tick ("resolved at the SONG position like every
+// other automated parameter", crates/engine/src/modulation.rs:428), the sine at the start of the tick's quantum (the
+// measured modulator edge), lane unit u read as the depth 2u − 1 (the depth's bipolar mapping).
+export const DEPTH_LANE = [{ pulse: 0, value: 0.5 }, { pulse: BAR, value: 0.7 }];
+export const depthOfLane = (pulse: number): number => 2 * laneValueAt(DEPTH_LANE, pulse) - 1;
 
 const DEPTH_AUTOMATED: ModRender = {
   label: "sine 1/4 on A at 0.5, the depth (stored 0.4) automated 0 → 0.4 over a bar",
@@ -40,21 +41,33 @@ const DEPTH_AUTOMATED: ModRender = {
   probes: ["A"],
 };
 
+const within = (ticks: readonly TickReading[], from: number, to: number) => ticks.filter((tick) => tick.pulse >= from && tick.pulse < to);
 const reachOf = (ticks: readonly TickReading[]): number => {
   requireFinite(ticks.map((tick) => tick.value), "probe A");
   return ticks.reduce((reach, tick) => Math.max(reach, Math.abs(tick.value - BASE)), 0);
 };
-const within = (ticks: readonly TickReading[], from: number, to: number) => ticks.filter((tick) => tick.pulse >= from && tick.pulse < to);
+
+/** The pulse at the start of the quantum holding a tick of a render from pulse 0 at `BPM` */
+export const quantumPulseOf = (tick: Pick<TickReading, "frame">, rate: number): number =>
+  pulseOfFrame({ rate, bpm: BPM, startPulse: 0 }, modelTimeOfTick(tick.frame));
+
+/** depth-automated's model: the depth at the tick (`depthAt`, the tick's pulse by default) times the sine at its quantum's start */
+export const depthModel = (tick: TickReading, rate: number, depthAt: (tick: TickReading) => number = (t) => depthOfLane(t.pulse)): number =>
+  BASE + depthAt(tick) * lfoRaw(LFO_SHAPE.sine, quantumPulseOf(tick, rate) / CYCLE);
 
 const automatedJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
   requireRenders("depth-automated", renders, 1);
   const ticks = ticksOf(renders[0], DEPTH_AUTOMATED, "A", ctx);
-  return allOf(holds, [0, 1, 2, 3].map((k) => {
-    const reach = reachOf(within(ticks, k * CYCLE, (k + 1) * CYCLE));
-    const lo = PEAK_SAMPLING * depthOfLane(k * CYCLE);
-    const hi = depthOfLane((k + 1) * CYCLE) + MODEL_TOL;
-    return { label: `cycle ${k + 1}`, verdict: condition(holds, reach >= lo && reach <= hi, `reach ${reach.toFixed(4)} in ${lo.toFixed(4)}..${hi.toFixed(4)}`, { reach, lo, hi }) };
-  }));
+  const got = ticks.map((tick) => tick.value);
+  requireMotion(got, "probe A");
+  const verdict = judgeSeries(holds, got, ticks.map((tick) => depthModel(tick, ctx.rate)), MODEL_TOL);
+  // the other reading, for the figure only: the depth read at the quantum's start like the modulator
+  const atQuantum = judgeSeries(holds, got, ticks.map((tick) => depthModel(tick, ctx.rate, (t) => depthOfLane(quantumPulseOf(t, ctx.rate)))), MODEL_TOL);
+  return {
+    ...verdict,
+    figure: `depth at the tick × sine at the quantum's start: ${verdict.figure} (depth at the quantum's start instead: worst ${atQuantum.values.worstError})`,
+    values: { ...verdict.values, worstIfDepthAtQuantum: atQuantum.values.worstError },
+  };
 };
 
 // depth-modulated: a fast sine (1/16) on A at depth 0 and on B at 0.3; a slow sine (1 bar) on the depth of the A
@@ -101,32 +114,47 @@ const modulatedJudge = (holds: MrStatus) => (renders: readonly TransportRender[]
   ]);
 };
 
-// modulator-param-automated: Sync stepped from 1/4 (index 6, unit 6/12) to 1/8 (index 8, unit 8/12) at bar 2, the
-// field's `ValueMapping.linearInteger(0, 12)`; the period halves from 960 to 480 pulses
-const RATE_LANE = [{ pulse: 0, value: 6 / 12, interpolation: "step" as const }, { pulse: BAR, value: 8 / 12, interpolation: "step" as const }];
+// modulator-param-automated: Sync stepped from 1/4 (index 6, unit 6/12) to 1/8 (index 8, unit 8/12) at pulse 3850, the
+// field's `ValueMapping.linearInteger(0, 12)`; 3850 sits inside a quantum at both rates. Judged tick by tick: the rate
+// integrates ("Both rates integrate rather than reading a clock", crates/engine/src/modulation.rs:338), one quantum at a
+// time with the rate the modulator was refreshed with at the previous quantum's position (it advances, then refreshes:
+// crates/engine/src/lib.rs:2768, :2772), so the phase is the sum over the quanta before the tick's of
+// quantum pulses / the cycle at that quantum's start.
+export const RATE_STEP = BAR + 10;
+export const RATE_LANE = [{ pulse: 0, value: 6 / 12, interpolation: "step" as const }, { pulse: RATE_STEP, value: 8 / 12, interpolation: "step" as const }];
+export const RATE_SECONDS = 2;
 const RATE_AUTOMATED: ModRender = {
-  label: "sine on A at 0.5 depth 0.4, Sync automated 1/4 → 1/8 at bar 2",
+  label: "sine on A at 0.5 depth 0.4, Sync automated 1/4 → 1/8 at pulse 3850",
   scene: {
     bpm: BPM, probeBase: { A: BASE }, modulators: [lfoSpec("lfo")], assignments: [{ from: "lfo", to: { probe: "A" }, depth: 0.4 }],
     lanes: [{ target: { modulator: { key: "lfo", field: "rateSync" } }, points: RATE_LANE }],
   },
-  probes: ["A"], seconds: 2,
+  probes: ["A"], seconds: RATE_SECONDS,
 };
-/** A crossing found between ticks moves by up to a tick and a quantum (10 + 10.24 pulses at 240 bpm) */
-const PERIOD_TOL = 21;
+
+/** The Sync cycle in pulses the lane gives at `pulse` */
+export const cycleAt = (pulse: number): number => LFO_RATE_PULSES[Math.round(Math.fround(laneValueAt(RATE_LANE, pulse)) * 12)];
+
+/** The turn at the start of quantum `n`: each earlier quantum advanced by its pulses over the cycle at its own start */
+export function integratedTurn(n: number, rate: number): number {
+  const quantumPulses = QUANTUM_FRAMES * BPM * PPQN_QUARTER / (60 * rate);
+  let turn = 0;
+  for (let k = 0; k < n; k++) turn += quantumPulses / cycleAt(k * quantumPulses);
+  return turn;
+}
+
+/** modulator-param-automated's model at a tick */
+export const rateModel = (tick: TickReading, rate: number): number =>
+  BASE + 0.4 * lfoRaw(LFO_SHAPE.sine, integratedTurn(Math.floor(tick.frame / QUANTUM_FRAMES), rate));
 
 const rateJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
   requireRenders("modulator-param-automated", renders, 1);
   const ticks = ticksOf(renders[0], RATE_AUTOMATED, "A", ctx);
-  requireMotion(ticks.map((tick) => tick.value), "probe A");
-  const half = (from: number, to: number, expected: number) => {
-    const part = within(ticks, from, to);
-    return judgePeriod(holds, part.map((tick) => tick.value), part.map((tick) => tick.pulse), expected, PERIOD_TOL);
-  };
-  return allOf(holds, [
-    { label: "bar 1 at 1/4", verdict: half(0, BAR, CYCLE) },
-    { label: "bar 2 at 1/8", verdict: half(BAR + 10, 2 * BAR, CYCLE / 2) },
-  ]);
+  const got = ticks.map((tick) => tick.value);
+  requireMotion(got, "probe A");
+  if (!ticks.some((tick) => tick.pulse > RATE_STEP + 2 * CYCLE)) throw new Error("modulator-param-automated read no tick two cycles past the step");
+  const verdict = judgeSeries(holds, got, ticks.map((tick) => rateModel(tick, ctx.rate)), MODEL_TOL);
+  return { ...verdict, figure: `the phase integrating the automated Sync per quantum: ${verdict.figure}` };
 };
 
 /** The schema's refusal of a pointer to a field that does not accept it */
@@ -190,7 +218,7 @@ const depthRow = (spec: Omit<Parameters<typeof renderRow>[0], "family">) => rend
 export const DEPTH_ROWS: readonly ModAnyRow[] = [
   depthRow({
     id: "depth-automated", label: "A lane on a depth drives the reach",
-    claim: "manual §10: \"A modulator's own controls are parameters too, and so is every depth in its target list. Right-click one and choose Create Automation to give it a lane\" (the depth, stored 0.4, automated 0 → 0.4 over a bar: each cycle's reach between the depth at its start and its end)",
+    claim: "manual §10: \"A modulator's own controls are parameters too, and so is every depth in its target list. Right-click one and choose Create Automation to give it a lane\" (the depth, stored 0.4, automated 0 → 0.4 over a bar: every tick on the model with the automated depth)",
     authority: "manual", renders: [DEPTH_AUTOMATED], judge: automatedJudge,
   }),
   depthRow({
@@ -205,7 +233,7 @@ export const DEPTH_ROWS: readonly ModAnyRow[] = [
   }),
   depthRow({
     id: "modulator-param-automated", label: "An automated Sync changes the period",
-    claim: "manual §10: \"A modulator's own controls are parameters too\" (Sync automated 1/4 → 1/8 at bar 2: the period halves from 960 to 480 pulses)",
+    claim: "manual §10: \"A modulator's own controls are parameters too\" (Sync automated 1/4 → 1/8 at pulse 3850: every tick on the phase integrating the automated rate)",
     authority: "manual", renders: [RATE_AUTOMATED], judge: rateJudge,
   }),
   graphRow({

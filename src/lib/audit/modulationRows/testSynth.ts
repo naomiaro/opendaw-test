@@ -80,11 +80,14 @@ export function describeModelRows(rows: readonly ModAnyRow[], perturbations: Rec
   }
 }
 
-/** A stem `frames` long at a constant tempo from pulse 0 holding, from every update tick on, `valueAt(tick pulse)` */
-export function synthFromPulse(rate: number, bpm: number, frames: number, valueAt: (pulse: number) => number): Float32Array {
+/** A stem `frames` long at a constant tempo from pulse 0 holding, from every update tick on, `valueAt(tick pulse, tick frame)` */
+export function synthFromPulse(rate: number, bpm: number, frames: number, valueAt: (pulse: number, frame: number) => number): Float32Array {
   const grid = { rate, bpm, startPulse: 0, frames };
   const out = new Float32Array(frames);
-  for (const pulse of tickPulses(grid)) out.fill(valueAt(pulse), Math.max(0, Math.ceil(pulseToFrame(grid, pulse))));
+  for (const pulse of tickPulses(grid)) {
+    const frame = pulseToFrame(grid, pulse);
+    out.fill(valueAt(pulse, frame), Math.max(0, Math.ceil(frame)));
+  }
   return out;
 }
 
