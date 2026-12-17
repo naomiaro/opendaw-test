@@ -7,10 +7,10 @@
 // (src/lib/audit/modulationScene.ts `buildModulationRig`). Each row is one modulation claim
 // (src/lib/audit/modulationRows.ts): a render row's renders are offline renders of copies of the project, each copy
 // given the render's scene (modulators, assignments, lanes, bpm; the master Maximizer removed) by `applyModScene`, as a
-// slice (`renderOfflineSlice`) or driven op by op (`renderTransportScript`); a graph row checks the box graph of a
-// throwaway copy, terminated afterwards. Nothing a row builds reaches the live project. A row reads OK when its verdict
-// is the status it expects; any throw is an errored row. A gate row (probe-reference, edge-saw) that does not read OK
-// stops the run: every later row is recorded as not run.
+// slice (`renderOfflineSlice`) or driven op by op (`renderTransportScript`); a graph row checks the box graph of
+// throwaway copies (`modGraphIO`), each terminated afterwards, and may render one as it stands. Nothing a row builds
+// reaches the live project. A row reads OK when its verdict is the status it expects; any throw is an errored row. A
+// gate row (probe-reference, edge-saw) that does not read OK stops the run: every later row is recorded as not run.
 // DOM contract: #audit-state carries data-audit-state walking idle → running:<row> → done | done:no-summary (a host
 // without the /__verify sink) | done:upload-failed (the rows finished, the upload failed otherwise) | error:<message>,
 // data-counts "ok,not-ok,errored" and data-elapsed-ms once the rows finished. The summary goes to the dev server's
@@ -29,7 +29,8 @@ import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
 import { registerSource } from "@/lib/audit/exportRegressionProject";
 import { auditStateAfterRun, isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
-import { applyModScene, buildModulationRig, modSourceSamples, stemsConfig, type ModRig } from "@/lib/audit/modulationScene";
+import { applyModScene, buildModulationRig, modSourceSamples, stemsConfig, type ModRig, type ProbeKey } from "@/lib/audit/modulationScene";
+import { modGraphIO } from "@/lib/audit/modulationGraphIO";
 import { renderTransportScript, type TransportRender } from "@/lib/audit/modulationTransport";
 import { MODULATOR_EDGE } from "@/lib/audit/modulationGrid";
 import {
@@ -118,14 +119,19 @@ async function runRenderRow(boot: Boot, row: ModRow): Promise<MrVerdict> {
   return row.judge(renders, { rate: RATE });
 }
 
-/** A graph row checks a throwaway copy (never the live project), the copy terminated afterwards */
-function runGraphRow(boot: Boot, row: ModGraphRow): MrVerdict {
-  const copy = boot.project.copy();
-  try {
-    return row.check(copy, boot.rig);
-  } finally {
-    copy.terminate();
-  }
+/** A graph row's renders: a slice of the project as it stands, from pulse 0, the probes' stems */
+async function renderAsItStands(project: Project, rig: ModRig, probes: readonly ProbeKey[], seconds: number): Promise<TransportRender> {
+  const { channels } = await renderOfflineSlice(project, 0, seconds, RATE, {
+    exportConfig: Option.wrap(stemsConfig(rig, probes)),
+    allChannels: true,
+  });
+  if (channels.length !== probes.length * 2) throw new Error(`a graph row's render returned ${channels.length} channels for ${probes.length} stems`);
+  return { channels, marks: [] };
+}
+
+/** A graph row checks throwaway copies (never the live project), each terminated once the row is done with it */
+function runGraphRow(boot: Boot, row: ModGraphRow): Promise<MrVerdict> {
+  return row.check(modGraphIO(() => ({ copy: boot.project.copy(), rig: boot.rig }), renderAsItStands));
 }
 
 const App: React.FC = () => {
@@ -186,7 +192,7 @@ const App: React.FC = () => {
       const started = performance.now();
       let record: ModRowRecord;
       try {
-        const verdict = row.kind === "render" ? await runRenderRow(b, row) : runGraphRow(b, row);
+        const verdict = row.kind === "render" ? await runRenderRow(b, row) : await runGraphRow(b, row);
         record = {
           ...base, status: verdict.status, ok: verdict.status === row.expected, figure: verdict.figure,
           values: verdict.values, renderMs: Math.round(performance.now() - started),

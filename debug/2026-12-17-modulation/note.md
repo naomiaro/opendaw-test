@@ -57,6 +57,24 @@ next tick.
   441 at 44.1 kHz, so the two renders' quanta coincide at both rates and the row holds them to 2 float ulp. Its LFO
   runs at 4 bars, so bar 3 is half a turn in. A render that restarted the turn at 0 would read the sine inverted and
   fail the row. With a 1-bar cycle, bar 3 sat on a whole turn and that defect would have passed.
+- `realign-on-pause-resume` is `realign-on-stop-play`. The offline renderer has no pause: `OfflineEngineRenderer.stop()`
+  always sends stop with a rewind (`packages/studio/core/src/OfflineEngineRenderer.ts:365`), which sets both the song
+  position and the free-running clock to 0 (`crates/transport/src/transport.rs:150`). The row stops, runs the
+  modulators stopped for 47 quanta, then plays from the rewound 0 and fits both probes from the play against a render
+  from 0. It plays without a locate: a `setPosition` before the play jumps the free-running clock and re-aligns by
+  itself (that is `realign-on-locate-paused`), so it would hide a resume that does not. A pause proper (no rewind, the
+  free-running clock running on from the paused position) is not measurable offline.
+- The loop and marker rows run at 187.5 bpm, not one bar at 120. A bar is then 480 quanta at 48 kHz and 441 at 44.1 kHz,
+  whole at both rates, where 120 bpm gives a whole number at 48 kHz only. At 48 kHz every pass is held to the first
+  within 2 float ulp; at 44.1 kHz the wrap can land a quantum late in float, so the first quantum of each pass is left
+  out there (the spec's one quantum of anchor granularity).
+- Graph rows take a `ModGraphIO` (`modulationGraphIO.ts`) instead of one copy: `applyModScene` runs once per copy, and
+  the not-modulatable and pattern rows try each edit on a fresh copy, a refusal being the schema's "does not satisfy any
+  of the allowed types" (any other throw errors the row). Replace also renders its copy afterwards through it.
+- `modulator-param-automated` automates Sync (an index, stepped 1/4 → 1/8), not Free: the period then halves exactly,
+  where Free's `powerByCenter` mapping would put the expectation on a mapping the manual does not state.
+- The textbook model reads Free at the song position (song seconds × Hz) instead of refusing a render that starts past
+  pulse 0, so the locate rows fit the Free probe from where they land.
 
 ## Runs
 

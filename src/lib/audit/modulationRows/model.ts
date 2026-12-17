@@ -4,8 +4,8 @@
  * constant the SDK publishes (pinned against it in `model.test.ts`) or the textbook shape.
  * - A tick reads the modulator value of the quantum holding it, computed at the quantum's start (`modelTimeOfTick`,
  *   measured by the calibration row `edge-saw`); the parameter's own automation is read at the tick itself.
- * - The modulator's turn at frame t from the render start: sync turns (pulses / the rate's cycle) plus free turns
- *   (seconds × Hz) plus Phase. Shapes start where the textbook does: the sine and the triangle at 0 rising, Saw ↑ at
+ * - The modulator's turn at frame t from the render start: sync turns (song pulses / the rate's cycle) plus free turns
+ *   (song seconds × Hz) plus Phase, both read at the song position (§5 "re-align to the song position"). Shapes start where the textbook does: the sine and the triangle at 0 rising, Saw ↑ at
  *   −1, Saw ↓ at +1, the Square at +1 for the first half turn (the edge-saw calibration fits Saw ↑ so).
  * - Pow bends |raw| to |raw|^(EXPONENT_RANGE^Pow) keeping the sign ("sign preserving", manual §6; the constant is
  *   `LfoModulatorBoxAdapter.ExponentRange`). No row judges a bent shape against it: the fixtures use it, and
@@ -31,7 +31,7 @@ export const LFO_SHAPE = { sine: 0, triangle: 1, sawUp: 2, sawDown: 3, square: 4
 /** `LfoModulatorBoxAdapter.RatePPQNs`: one cycle in pulses per Sync index, 0 = Off (pinned by the test) */
 export const LFO_RATE_PULSES: readonly number[] = [0, 30720, 15360, 7680, 3840, 1920, 960, 640, 480, 320, 240, 160, 120];
 /** Sync indices the rows name */
-export const RATE = { off: 0, fourBars: 2, oneBar: 4, quarter: 6, eighth: 8, sixteenth: 10 } as const;
+export const RATE = { off: 0, fourBars: 2, twoBars: 3, oneBar: 4, quarter: 6, eighth: 8, sixteenth: 10 } as const;
 /** `LfoModulatorBoxAdapter.ExponentRange` (pinned by the test) */
 export const EXPONENT_RANGE = 8;
 
@@ -113,14 +113,20 @@ const required = (spec: ModulatorSpec, name: string): number => {
 const modulatorLane = (scene: ModScene, key: string, field: string): LaneSpec | undefined =>
   (scene.lanes ?? []).find(({ target }) => "modulator" in target && target.modulator.key === key && target.modulator.field === field);
 
-/** The LFO's turn at `frame` from the render start, Phase included */
+/** Seconds from the song's start to `pulse` at the grid's constant tempo */
+export const secondsOfPulse = (grid: ModelGrid, pulse: number): number => pulse * 60 / (grid.bpm * PPQN_QUARTER);
+
+/**
+ * The LFO's turn at `frame` from the render start, Phase included. Both rates read the song position ("re-align to
+ * the song position", manual §5): sync turns are its pulses / the rate's cycle, free turns its seconds × Hz, so a
+ * render from a later start lands where a render from the song's start passes.
+ */
 export function lfoTurn(spec: ModulatorSpec, grid: ModelGrid, frame: number): number {
   const sync = LFO_RATE_PULSES[required(spec, "rateSync")];
   if (sync === undefined) throw new Error(`"${spec.key}" names Sync index ${spec.settings.rateSync}, which does not exist`);
   const hz = Math.fround(required(spec, "rateAbsolute"));
-  if (hz !== 0 && grid.startPulse !== 0) throw new Error(`the model anchors Free rates at pulse 0 only ("${spec.key}")`);
   const pulses = pulseOfFrame(grid, frame);
-  return (sync === 0 ? 0 : pulses / sync) + (frame / grid.rate) * hz + Math.fround(required(spec, "phase"));
+  return (sync === 0 ? 0 : pulses / sync) + secondsOfPulse(grid, pulses) * hz + Math.fround(required(spec, "phase"));
 }
 
 export interface ModulatorReading {

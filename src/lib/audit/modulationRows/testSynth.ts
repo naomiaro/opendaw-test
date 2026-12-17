@@ -15,8 +15,9 @@ export const RATES = [48000, 44100] as const;
 
 export const framesOf = (spec: ModRender, rate: number): number => Math.ceil((spec.seconds ?? 1) * rate);
 
-export function synthStem(spec: ModRender, probe: ModelProbe, rate: number): Float32Array {
-  const grid = { rate, bpm: spec.scene.bpm, startPulse: spec.startPulse ?? 0, frames: framesOf(spec, rate) };
+/** `frames` defaults to the render's own length */
+export function synthStem(spec: ModRender, probe: ModelProbe, rate: number, frames: number = framesOf(spec, rate)): Float32Array {
+  const grid = { rate, bpm: spec.scene.bpm, startPulse: spec.startPulse ?? 0, frames };
   const ticks = tickPulses(grid).map((pulse) => ({ pulse, frame: pulseToFrame(grid, pulse), value: 0 }));
   const model = modelTicks(spec.scene, probe, ticks, grid);
   const out = new Float32Array(grid.frames);
@@ -78,3 +79,15 @@ export function describeModelRows(rows: readonly ModAnyRow[], perturbations: Rec
     });
   }
 }
+
+/** A stem `frames` long at a constant tempo from pulse 0 holding, from every update tick on, `valueAt(tick pulse)` */
+export function synthFromPulse(rate: number, bpm: number, frames: number, valueAt: (pulse: number) => number): Float32Array {
+  const grid = { rate, bpm, startPulse: 0, frames };
+  const out = new Float32Array(frames);
+  for (const pulse of tickPulses(grid)) out.fill(valueAt(pulse), Math.max(0, Math.ceil(pulseToFrame(grid, pulse))));
+  return out;
+}
+
+/** A render whose stems are given in its probes' order (each written to both channels) */
+export const renderOfStems = (stems: readonly Float32Array[], marks: TransportRender["marks"] = []): TransportRender =>
+  ({ channels: stems.flatMap((stem) => [stem, stem.slice()]), marks });

@@ -69,7 +69,8 @@ describe("lanes and turns", () => {
     expect(lfoTurn(lfo({ rateAbsolute: 2 }), grid, 24000)).toBeCloseTo(1, 12);
     expect(lfoTurn(lfo({ rateSync: RATE.oneBar, rateAbsolute: 1, phase: 0.25 }), grid, 48000)).toBeCloseTo(2.25, 12);
     expect(lfoTurn(lfo({ rateSync: RATE.oneBar }), { ...grid, startPulse: 7680 }, 0)).toBe(2);
-    expect(() => lfoTurn(lfo({ rateAbsolute: 1 }), { ...grid, startPulse: 7680 }, 0)).toThrow(/Free/);
+    // Free re-aligns to the song position: 7680 pulses at 240 bpm are 2 s, two turns at 1 Hz, plus 0.5 s more
+    expect(lfoTurn(lfo({ rateAbsolute: 1 }), { ...grid, startPulse: 7680 }, 24000)).toBeCloseTo(2.5, 12);
   });
   it("folds unipolar to raw × 0.5 + 0.5 and scales by amount", () => {
     const scene: ModScene = { bpm: 240, probeBase: {}, modulators: [], assignments: [] };

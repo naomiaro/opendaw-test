@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MOD_FAMILIES, MOD_ROWS, resolveRows } from "./modulationRows";
 
 /** The families whose row modules are registered so far; the all-families assertion arrives with the last of them */
-const REGISTERED = ["calibration", "sum", "rate", "lfo"] as const;
+const REGISTERED = ["calibration", "sum", "rate", "transport", "lfo", "depth", "menu"] as const;
 
 describe("the row table", () => {
   it("has unique ids", () => {

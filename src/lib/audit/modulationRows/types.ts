@@ -1,7 +1,7 @@
 // Plain Node must load this file: no SDK value imports (the project, scene and render types are type-only).
 import type { Project } from "@opendaw/studio-core";
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
-import type { ModRig, ModScene, ProbeKey } from "../modulationScene";
+import type { AppliedModScene, ModRig, ModScene, ProbeKey } from "../modulationScene";
 import type { TransportRender, TransportStep } from "../modulationTransport";
 
 export type ModFamily = "calibration" | "sum" | "rate" | "transport" | "lfo" | "steps" | "random" | "depth" | "pdc" | "menu" | "control";
@@ -53,10 +53,24 @@ export interface ModRow extends ModRowBase {
   judge: ModJudge;
 }
 
-/** A box-graph claim, checked on a throwaway copy of the live project that the page terminates afterwards */
+/**
+ * What a graph row may do (`modulationGraphIO.ts` on the page): build scenes on throwaway copies of the live project
+ * and render a copy as it stands. A graph row never holds the live project.
+ */
+export interface ModGraphIO {
+  /**
+   * A fresh copy of the live project with `scene` applied (`applyModScene`, whose throw propagates), handed to `use`
+   * with the rig and what was applied, and terminated once `use` settles
+   */
+  withScene<T>(scene: ModScene, use: (copy: Project, rig: ModRig, applied: AppliedModScene) => T | Promise<T>): Promise<T>;
+  /** A slice render of `project` as it stands (from pulse 0, the loop off, copied again inside): the probes' stems */
+  render(project: Project, rig: ModRig, probes: readonly ProbeKey[], seconds: number): Promise<TransportRender>;
+}
+
+/** A box-graph claim, checked on throwaway copies through `io` */
 export interface ModGraphRow extends ModRowBase {
   kind: "graph";
-  check(copy: Project, rig: ModRig): MrVerdict;
+  check(io: ModGraphIO): Promise<MrVerdict>;
 }
 
 export type ModAnyRow = ModRow | ModGraphRow;
@@ -70,7 +84,7 @@ const expectedOf = (family: ModFamily, authority: "manual" | "source"): MrStatus
 
 type RenderRowSpec = Omit<ModRow, "kind" | "expected" | "judge"> & { judge: (holds: MrStatus) => ModJudge };
 type GraphRowSpec = Omit<ModGraphRow, "kind" | "expected" | "check"> & {
-  check: (holds: MrStatus) => (copy: Project, rig: ModRig) => MrVerdict;
+  check: (holds: MrStatus) => (io: ModGraphIO) => Promise<MrVerdict>;
 };
 
 /** A render row whose judge takes `holds` from the row's own authority and whose `expected` follows its family */

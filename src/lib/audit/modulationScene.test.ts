@@ -1,87 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
 import { asInstanceOf, Option, UUID, type Class } from "@opendaw/lib-std";
-import { BoxEditing, EffectDeviceSchemaBox, type Box } from "@opendaw/lib-box";
+import { EffectDeviceSchemaBox, type Box } from "@opendaw/lib-box";
 import {
   AudioRegionBox, AudioUnitBox, LfoModulatorBox, MarkerBox, ModulationBox, StepsModulatorBox, TrackBox, ValueEventBox,
-  ValueRegionBox, WerkstattDeviceBox, WerkstattParameterBox,
+  ValueRegionBox, WerkstattParameterBox,
 } from "@opendaw/studio-boxes";
-import {
-  BoxAdapters, ParameterFieldAdapters, PluginAudioEffectAdapter, SchemaParameters, ProjectSkeleton, RootBoxAdapter, TimelineBoxAdapter, VaryingTempoMap, type BoxAdaptersContext,
-} from "@opendaw/studio-adapters";
+import { PluginAudioEffectAdapter, SchemaParameters } from "@opendaw/studio-adapters";
 import type { Project } from "@opendaw/studio-core";
-// by path: the package index reaches for AudioWorkletNode, which Node does not have
-import { ProjectApi } from "../../../node_modules/@opendaw/studio-core/dist/project/ProjectApi.js";
-import { RegionOverlapResolver } from "../../../node_modules/@opendaw/studio-core/dist/ui/timeline/RegionOverlapResolver.js";
 import { floatField } from "@/lib/deviceFields";
-import { probeScript, PROBE_PARAM } from "./modulationProbeScripts";
+import { PROBE_PARAM } from "./modulationProbeScripts";
 import {
-  applyModScene, buildRigUnits, probeParamOf, PROBE_KIND_OF, stemsConfig, WERKSTATT_PROBE_KEYS, type ModRig, type ModScene,
+  applyModScene, buildRigUnits, probeParamOf, PROBE_KIND_OF, stemsConfig, type ModRig, type ModScene,
 } from "./modulationScene";
+import { rigFixture, standInProject } from "./modulationSceneFixture";
 import { PROBE_MAPPING } from "./modulationRows/model";
 
 // The package index reaches for AudioWorkletNode: the module under test gets the factories from their own file
 vi.mock("@opendaw/studio-core", async () => ({
   EffectFactories: (await import("../../../node_modules/@opendaw/studio-core/dist/EffectFactories.js")).EffectFactories,
 }));
-
-type Writable<T> = { -readonly [K in keyof T]: T[K] };
-
-/**
- * A stand-in Project on a real skeleton (master Maximizer included) with the SDK's real adapters, `ProjectApi` and
- * overlap resolver: what `buildRigUnits` and `applyModScene` read. The Tapes get their capture from
- * `api.createInstrument`, so the real `RootBoxAdapter` can adapt them.
- */
-function standInProject(): Project {
-  const skeleton = ProjectSkeleton.empty({ createOutputMaximizer: true, createDefaultUser: false });
-  const { boxGraph, mandatoryBoxes } = skeleton;
-  // the source region's file adapter asks for a loader: one that never loads (nothing here plays)
-  const sampleManager = {
-    getOrCreate: () => ({ subscribe: () => ({ terminate: () => {} }), data: Option.None, peaks: Option.None, state: { type: "idle" } }),
-  };
-  const context = {
-    boxGraph, sampleManager, parameterFieldAdapters: new ParameterFieldAdapters(), isMainThread: false, isAudioContext: false,
-  } as unknown as Writable<BoxAdaptersContext>;
-  context.boxAdapters = new BoxAdapters(context);
-  context.timelineBoxAdapter = context.boxAdapters.adapterFor(mandatoryBoxes.timelineBox, TimelineBoxAdapter);
-  // a Seconds region's adapter reads the tempo map, made as Project makes it
-  context.tempoMap = new VaryingTempoMap(context.timelineBoxAdapter);
-  context.rootBoxAdapter = context.boxAdapters.adapterFor(mandatoryBoxes.rootBox, RootBoxAdapter);
-  const editing = new BoxEditing(boxGraph);
-  const project = Object.assign(context, {
-    editing, skeleton, rootBox: mandatoryBoxes.rootBox, timelineBox: mandatoryBoxes.timelineBox,
-    userEditingManager: { audioUnit: { edit: () => {} } },
-  }) as unknown as Writable<Pick<Project, "api" | "overlapResolver">>;
-  project.api = new ProjectApi(project as unknown as Project);
-  project.overlapResolver = new RegionOverlapResolver(editing, project.api, context.boxAdapters);
-  return project as unknown as Project;
-}
-
-/**
- * The rig as `buildModulationRig` leaves it, with each compile replaced by what a compile writes: the headered code
- * and one `WerkstattParameterBox` labelled `p` holding the declaration's default (the parameter adapter reads its
- * mapping from the code).
- */
-function rigFixture(): { project: Project; rig: ModRig } {
-  const project = standInProject();
-  const units = buildRigUnits(project, UUID.generate());
-  const probeParams = {} as ModRig["probeParams"];
-  for (const key of WERKSTATT_PROBE_KEYS) {
-    const werkstatt = asInstanceOf(project.boxGraph.findBox(units.werkstatts[key]).unwrap(), WerkstattDeviceBox);
-    const initial = { linear: 0.5, int: 0, bool: 0, exp: 100 }[PROBE_KIND_OF[key]];
-    project.editing.modify(() => {
-      werkstatt.code.setValue(`// @werkstatt js 1 0\n${probeScript(PROBE_KIND_OF[key])}`);
-      WerkstattParameterBox.create(project.boxGraph, UUID.generate(), (box) => {
-        box.owner.refer(werkstatt.parameters);
-        box.label.setValue(PROBE_PARAM);
-        box.index.setValue(0);
-        box.value.setValue(initial);
-        box.defaultValue.setValue(initial);
-      });
-    });
-    probeParams[key] = probeParamOf(project.boxGraph, units.werkstatts[key]);
-  }
-  return { project, rig: { units: units.units, probeParams, stockParam: units.stockParam } };
-}
 
 const find = <T>(project: Project, uuid: UUID.Bytes, clazz: Class<T>): T =>
   asInstanceOf(project.boxGraph.findBox(uuid).unwrap(`no box ${UUID.toString(uuid)}`), clazz);

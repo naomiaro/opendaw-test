@@ -29,3 +29,21 @@ export function ticksOf(render: TransportRender, spec: ModRender, key: ProbeKey,
   const stem = stemOf(render, spec.probes, key);
   return readTicks(stem, gridOf(spec, ctx, stem.length));
 }
+
+/** Frames `from`..`to` of every channel of `render` (to its end when `to` is left out), as a render of its own */
+export function sliceRender(render: TransportRender, from: number, to?: number): TransportRender {
+  const length = render.channels[0]?.length ?? 0;
+  const end = to ?? length;
+  if (!Number.isInteger(from) || !Number.isInteger(end) || from < 0 || end > length || end <= from) {
+    throw new Error(`cannot slice frames ${from}..${end} of a render ${length} frames long`);
+  }
+  return { channels: render.channels.map((channel) => channel.subarray(from, end)), marks: [] };
+}
+
+/** The frame of the `nth` (0-based) mark of `op` in a script render */
+export function markFrame(render: TransportRender, op: TransportRender["marks"][number]["op"], nth = 0): number {
+  const marks = render.marks.filter((mark) => mark.op === op);
+  const mark = marks[nth];
+  if (mark === undefined) throw new Error(`the render holds ${marks.length} "${op}" mark(s), not a ${nth + 1}. one`);
+  return mark.frame;
+}
