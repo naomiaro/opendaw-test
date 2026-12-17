@@ -14,7 +14,7 @@ import { modelTimeOfTick, QUANTUM_FRAMES } from "../modulationGrid";
 import type { ModScene, ModulatorSpec } from "../modulationScene";
 import type { TransportRender } from "../modulationTransport";
 import { allOf, condition, fitProbe, lfoSpec, requireRenders, type ModelProbe } from "./fit";
-import { LFO_SHAPE, MODEL_TOL, RATE } from "./model";
+import { bend, LFO_SHAPE, MODEL_TOL, RATE } from "./model";
 import { ticksOf } from "./read";
 import { renderRow, type ModAnyRow, type ModContext, type ModRender } from "./types";
 
@@ -106,35 +106,63 @@ const MIRROR = {
 } satisfies ModRender;
 const MIN_PAIRS = 50;
 
-/** Every pair of ticks in quanta k and K − k of the cycle (k ≠ 0, the wrap): their offsets from the base must cancel */
+/**
+ * The float error of the raw Saw value the engine shapes: its turn is an f64 sum of one increment per quantum, each
+ * add rounding by at most an ulp of the turn (≤ maxTurn · 2^-52), and raw = 2 · turn − 1 doubles it.
+ */
+const rawErrorBound = (quanta: number, maxTurn: number): number => 2 * quanta * maxTurn * 2 ** -52;
+
+/**
+ * Every pair of ticks in quanta k and K − k of the cycle (k ≠ 0, the wrap): their offsets from the base must cancel,
+ * within 2 × MODEL_TOL plus what the raw value's float error becomes through the probe's own bend at that |raw|
+ * (2 · depth · (bend(|x| + ε) − bend(|x|))). That allowance is only a sensitivity bound, never an expectation: Pow
+ * below its centre is steep at 0, so a raw 1e-13 off zero shapes to ~1e-5 (at 48 kHz quantum 240 is the crossing);
+ * Pow above it is flat there and keeps the plain tolerance.
+ */
 const mirrorOf = (holds: MrStatus, render: TransportRender, probe: ModelProbe, ctx: ModContext): MrVerdict => {
   const ticks = ticksOf(render, MIRROR, probe, ctx);
   requireMotion(ticks.map((tick) => tick.value), `probe ${probe}`);
   const cycleQuanta = MIRROR_BAR_SECONDS * ctx.rate / QUANTUM_FRAMES;
   const K = Math.round(cycleQuanta);
   if (Math.abs(cycleQuanta - K) > 1e-9) throw new Error(`a bar is ${cycleQuanta} quanta at ${ctx.rate} Hz: mirrored turns need a whole number`);
+  const assignment = MIRROR.scene.assignments.find(({ to }) => "probe" in to && to.probe === probe);
+  const pow = MIRROR.scene.modulators.find(({ key }) => key === assignment?.from)?.settings.exponent;
+  if (assignment === undefined || typeof pow !== "number") throw new Error(`probe ${probe} has no bent Saw assigned`);
+  const depth = Math.abs(assignment.depth);
   const byPhase = new Map<number, number[]>();
+  let lastQuantum = 0;
   for (const tick of ticks) {
-    const k = Math.round(modelTimeOfTick(tick.frame) / QUANTUM_FRAMES) % K;
+    const quantum = Math.round(modelTimeOfTick(tick.frame) / QUANTUM_FRAMES);
+    lastQuantum = Math.max(lastQuantum, quantum);
+    const k = quantum % K;
     if (k === 0) continue;
     byPhase.set(k, [...(byPhase.get(k) ?? []), tick.value]);
   }
-  let pairs = 0, worst = 0, at = -1;
+  const epsilon = rawErrorBound(lastQuantum + 1, (lastQuantum + 1) / K);
+  const base = 2 * MODEL_TOL;
+  let pairs = 0, widened = 0, worst = 0, at = -1, widest = base, excess = -Infinity, allowedAtWorst = base;
   for (const [k, values] of byPhase) {
     const mirrored = byPhase.get(K - k);
     if (mirrored === undefined || K - k < k) continue;
+    const x = Math.abs(2 * k / K - 1);
+    const allowed = base + 2 * depth * (bend(x + epsilon, pow) - bend(x, pow));
+    widest = Math.max(widest, allowed);
     for (const v of values) {
       for (const w of mirrored) {
         pairs++;
+        if (allowed - base > base / 100) widened++;
         const error = Math.abs((v - BASE) + (w - BASE));
-        if (error > worst || at < 0) { worst = error; at = k; }
+        // the worst pair is the one nearest (or furthest past) its own allowance
+        if (at < 0 || error - allowed > excess) { excess = error - allowed; worst = error; at = k; allowedAtWorst = allowed; }
       }
     }
   }
   if (pairs < MIN_PAIRS) throw new Error(`probe ${probe}: ${pairs} mirrored tick pairs, at least ${MIN_PAIRS} needed`);
-  return condition(holds, worst <= 2 * MODEL_TOL,
-    `${pairs} mirrored pairs over ${K} quanta a cycle, worst |offset + mirrored offset| ${worst.toExponential(2)} at quantum ${at} (allowed ${(2 * MODEL_TOL).toExponential(2)})`,
-    { pairs, worstError: worst, worstIndex: at, cycleQuanta: K });
+  return condition(holds, excess <= 0,
+    `${pairs} mirrored pairs over ${K} quanta a cycle, worst |offset + mirrored offset| ${worst.toExponential(2)} at quantum ${at} ` +
+      `(allowed there ${allowedAtWorst.toExponential(2)}; ${widened} pairs widened by more than 1 % of ${base.toExponential(2)} for a raw error of ` +
+      `${epsilon.toExponential(2)} through Pow ${pow}, widest ${widest.toExponential(2)})`,
+    { pairs, worstError: worst, worstIndex: at, allowed: allowedAtWorst, widened, widest, rawError: epsilon, cycleQuanta: K });
 };
 
 const mirrorJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {

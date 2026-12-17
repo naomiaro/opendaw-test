@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { MotionFloorError } from "../modulationJudges";
-import { LFO_SHAPE } from "./model";
+import { pulseToFrame, QUANTUM_FRAMES, tickPulses } from "../modulationGrid";
+import { bend, LFO_SHAPE } from "./model";
 import { LFO_ROWS } from "./lfo";
-import { describeModelRows, framesOf, renderRowOf, synthRender } from "./testSynth";
+import { describeModelRows, framesOf, renderRowOf, synthRender, synthStem } from "./testSynth";
 
 const LFO_IDS = [
   "lfo-shape-sine", "lfo-shape-triangle", "lfo-shape-saw-up", "lfo-shape-saw-down", "lfo-shape-square",
@@ -51,5 +52,44 @@ describe("pow-sign-preserving", () => {
     const spec = row.renders[0];
     const still = new Float32Array(framesOf(spec, 48000)).fill(0.5);
     expect(() => row.judge([synthRender(spec, 48000, { A: still, B: still })], { rate: 48000 })).toThrow(MotionFloorError);
+  });
+});
+
+describe("pow-sign-preserving at the Saw's zero crossing (48 kHz quantum 240)", () => {
+  const row = renderRowOf(LFO_ROWS, "pow-sign-preserving");
+  const spec = row.renders[0];
+  const rate = 48000;
+  /** The stem with every tick read in a quantum ≡ 240 (mod 480) set to `value` */
+  const atCrossing = (stem: Float32Array, value: number): Float32Array => {
+    const out = stem.slice();
+    const grid = { rate, bpm: spec.scene.bpm, startPulse: 0, frames: out.length };
+    const pulses = tickPulses(grid);
+    pulses.forEach((pulse, i) => {
+      const frame = pulseToFrame(grid, pulse);
+      if (Math.floor(frame / QUANTUM_FRAMES) % 480 !== 240) return;
+      const next = pulseToFrame(grid, pulses[i + 1] ?? pulse + 10);
+      out[Math.floor((frame + next) / 2)] = value;
+    });
+    return out;
+  };
+  // the engine's turn carries ~1.5e-13 of accumulated f64 error there: raw 3e-13 instead of 0
+  const rawError = 3e-13;
+
+  it("holds when B (Pow −0.5) carries the raw value's float error through its steep bend", () => {
+    const b = atCrossing(synthStem(spec, "B", rate), 0.5 + 0.4 * bend(rawError, -0.5));
+    const verdict = row.judge([synthRender(spec, rate, { B: b })], { rate });
+    expect(verdict.status, verdict.figure).toBe("as-claimed");
+    expect(verdict.values["B (Pow −0.5).widened"]).toBeGreaterThan(0);
+    expect(verdict.values["A (Pow +0.5).widened"]).toBe(0);
+  });
+
+  it("does not loosen A (Pow +0.5): 1e-5 off at the crossing differs", () => {
+    const a = atCrossing(synthStem(spec, "A", rate), 0.5 + 1e-5);
+    expect(row.judge([synthRender(spec, rate, { A: a })], { rate }).status).toBe("differs");
+  });
+
+  it("still differs on B when the miss is far past the raw value's float error", () => {
+    const b = atCrossing(synthStem(spec, "B", rate), 0.5 + 1e-3);
+    expect(row.judge([synthRender(spec, rate, { B: b })], { rate }).status).toBe("differs");
   });
 });

@@ -8,7 +8,8 @@
  *   (seconds × Hz) plus Phase. Shapes start where the textbook does: the sine and the triangle at 0 rising, Saw ↑ at
  *   −1, Saw ↓ at +1, the Square at +1 for the first half turn (the edge-saw calibration fits Saw ↑ so).
  * - Pow bends |raw| to |raw|^(EXPONENT_RANGE^Pow) keeping the sign ("sign preserving", manual §6; the constant is
- *   `LfoModulatorBoxAdapter.ExponentRange`). Only the fixtures use it: no row judges a bent shape against it.
+ *   `LfoModulatorBoxAdapter.ExponentRange`). No row judges a bent shape against it: the fixtures use it, and
+ *   `pow-sign-preserving` only to bound how far a raw value's float error moves through the bend.
  * - Each assignment adds depth × folded × amount, folded = raw (bipolar) or raw × 0.5 + 0.5 (unipolar); the sum moves
  *   the parameter's unit value, clamped to 0..1, then through the parameter's own mapping.
  */

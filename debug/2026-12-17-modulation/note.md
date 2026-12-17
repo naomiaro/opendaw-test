@@ -55,4 +55,17 @@ next tick.
 - 2026-12-17, `?family=calibration&rate=48000`: counts 2, 0, 0. Summary `modulation-summary-1797528862156.json`.
 - 2026-12-17, `?family=calibration&rate=44100`: counts 2, 0, 0. Summary `modulation-summary-1797528962622.json`.
 
-Both through Playwright with a real click on Run audit, dev server on port 5180.
+- 2026-12-17, after edge-saw became a `source` gate (holds only on `MODULATOR_EDGE`): `?family=calibration&rate=48000`
+  counts 2, 0, 0, edge-saw `as-source`, matching the "start" edge.
+- 2026-12-17, sum, rate and LFO rows (SDK 0.1.8), 48 kHz: `?family=sum` 16, 0, 0; `?family=rate` 6, 0, 0
+  (`render-start-anchors` within 2 ulp); `?family=lfo` 8, 1, 0. The one not-OK row was `pow-sign-preserving` on B
+  (Pow −0.5): worst |offset + mirrored offset| 1.51e-5 at quantum 240 against an allowance of 1.91e-6. A (Pow +0.5)
+  held at 2.98e-8. This was the judge, not the engine. At 48 kHz quantum 240 is the Saw's zero crossing; the raw value
+  there carries the f64 turn's accumulated error (~1e-13); Pow −0.5 bends it by |x|^0.354, which is steep at 0, and
+  that turns 1e-13 into ~1e-5. No tick lands on the crossing at 44.1 kHz. Fix: the judge now allows, per pair,
+  2 · depth · (bend(|x| + ε) − bend(|x|)) on top of 2 × MODEL_TOL, with ε the turn's worst f64 error (8.5e-13 at
+  48 kHz). Only B's pairs near the crossing widen (at most 4.5e-5); A keeps the plain tolerance.
+- 2026-12-17, the full page at 44.1 kHz, every family registered so far (calibration, sum, rate, lfo): counts 33, 0, 0.
+  Summary `modulation-summary-1797530081228.json`.
+
+All of these went through Playwright with a real click on Run audit, dev server on port 5180.
