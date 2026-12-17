@@ -42,10 +42,12 @@ export const MIN_MATCHED_PARTIALS = 3;
 
 /**
  * The band-shift reader is coarse: on the same noise through one RBJ band-pass (Q 2) at f and 2f it read −10, +5, −30
- * and −63 cents at 48 kHz (f = 0.5, 1, 1.5, 3 kHz) and −3, −2, −34, −76 at 44.1 kHz. 100 cents clears that and still
- * catches a key that moves the filter by the wrong number of semitones. Provisional: awaiting the controller's value.
+ * and −63 cents at 48 kHz (f = 0.5, 1, 1.5, 3 kHz) and −3, −2, −34, −76 at 44.1 kHz: within 10 cents near 0.5..1 kHz,
+ * 30..75 cents at 1.5..3 kHz. 50 cents keeps an 11-semitone pair (100 cents off) well outside. A profile judged by this
+ * reader must place its band where the reader is accurate (the clap's pitch rows set Tone for it); that is the
+ * profile's job, not the judge's.
  */
-export const BAND_SHIFT_TOLERANCE_CENTS = 100;
+export const BAND_SHIFT_TOLERANCE_CENTS = 50;
 
 /** Allowed disagreement of a shift read by each reader with the expected shift */
 export const SHIFT_TOLERANCE_CENTS: Record<PitchReader, number> = {

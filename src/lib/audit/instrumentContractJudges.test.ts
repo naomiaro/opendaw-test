@@ -150,6 +150,12 @@ describe("judgePitchRule", () => {
     const off = stereo(bandPass(source, 2000 * 2 ** (1.5 / 12)));
     expect(judgePitchRule(HOLDS, a, off, WINDOW, null, "band-shift").status).toBe("differs");
   });
+  it("band-shift: an 11-semitone pair (100 cents off) differs", () => {
+    const source = noise(RATE, 7);
+    const a = stereo(bandPass(source, 1000));
+    const b = stereo(bandPass(source, 1000 * 2 ** (11 / 12)));
+    expect(judgePitchRule(HOLDS, a, b, WINDOW, null, "band-shift").status).toBe("differs");
+  });
   it("refuses absolute Hz with a reader that reads no Hz", () => {
     expect(() => judgePitchRule(HOLDS, r60, r72, WINDOW, hz60, "partials")).toThrow(/f0/);
   });
