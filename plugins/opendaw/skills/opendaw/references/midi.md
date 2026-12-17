@@ -91,11 +91,13 @@ const addSynth = (project: Project) => {
   doubled region.
 - A note is written with a minimum length of a 1/128 note and extended until its release; a note more than a 1/16
   before the region start is dropped, one within a 1/16 is clamped to position 0.
-- Count-in: a key pressed AND released before the downbeat is HEARD is dropped; one still held then is written at
-  position 0 with only its post-downbeat length. The engine reports the recording start while it renders the downbeat,
-  about one output latency (plus any plugin delay compensation) before it is heard; a key pressed in that window
-  follows the same rule, and is written once the next key event or position update finds the downbeat heard
-  (upstream: packages/studio/core/src/capture/RecordMidi.ts at the 0.1.8 tag, `flushHeldPendingNotes`).
+- Count-in: a key pressed AND released before the engine reports the recording start is dropped; one held across the
+  report is written at position 0 with only its post-downbeat length (a minimum-length 1/128 note at 0 if it is
+  released before the downbeat is heard). The engine reports the start while it renders the downbeat, about one output
+  latency (plus any plugin delay compensation) before it is heard. A key pressed inside that window waits: released
+  before the downbeat is heard, it is dropped; still held then, it is written at position 0 once the next key event or
+  position update finds the downbeat heard (upstream: packages/studio/core/src/capture/RecordMidi.ts at the 0.1.8 tag,
+  `openFirstTake`, `flushHeldPendingNotes`).
 - The recorder reads the capture's raw note signals BEFORE the unit's MIDI effects: an Arpeggio or Pitch on the unit
   changes what you hear, not what is recorded (upstream: packages/studio/core/src/capture/RecordMidi.ts; measured
   unchanged with effects inserted:
