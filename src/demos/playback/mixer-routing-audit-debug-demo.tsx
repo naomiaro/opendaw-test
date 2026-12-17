@@ -149,6 +149,9 @@ async function renderScene(boot: Boot, row: MrRow, render: MrRender): Promise<Fl
   if (stemCount > 0 && channels.length !== stemCount * 2) {
     throw new Error(`render "${render.label}" returned ${channels.length} channels for ${stemCount} stems`);
   }
+  if (stemCount === 0 && channels.length < 2) {
+    throw new Error(`render "${render.label}" returned ${channels.length} channel(s), not the mixdown's stereo pair`);
+  }
   return channels;
 }
 
@@ -201,7 +204,10 @@ const App: React.FC = () => {
       return { project, rig, sources };
     })()
       .then((booted) => {
-        if (!mounted) return;
+        if (!mounted) {
+          console.warn(`${LOG_TAG} boot finished after the page unmounted: its project is not used`);
+          return;
+        }
         setBoot(booted);
         setStatus("Ready");
       })
