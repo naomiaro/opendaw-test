@@ -82,6 +82,28 @@ next tick.
   errors unless both bars ran at the tempo the lane wrote, so a `differs` there is the modulator, not the reader.
 - The textbook model reads Free at the song position (song seconds × Hz) instead of refusing a render that starts past
   pulse 0, so the locate rows fit the Free probe from where they land.
+- `modulation-follows-delayed-audio` puts the latent device on B too, AFTER B's probe, where the plan left B without
+  one. A probe writes its parameter, not its input, so a perfect compensation is invisible: with B bare, A and B read
+  the same series whether the latency was compensated and A's modulation lagged, or the latency was never in effect at
+  all (a lost `// @latency`), and the row would pass on the second. Behind B's probe the ring really delays B's
+  readings, and only a compensated, trimmed latency puts B back on the model; A lands on it only when its modulation
+  follows its delayed audio. Both units then report the same latency, so the engine adds no delay of its own. The rig
+  compiles the latent device (the mixer audit's `delayScript`, 8 ms declared) once on a holder Tape it deletes.
+- `random-bias-focus` is judged against the public `RandomModulatorBoxAdapter.draw` (which applies the adapter's
+  private `focus`): `focus` itself is not public in the installed SDK. Its property half (Focus never pushes a draw away
+  from Bias or across it) needs no mirror. `steps-values-emitted` and `random-bias-focus` are graph rows: the adapter
+  exists only on the copy, so they build the scene, read the adapter and render the copy through `ModGraphIO`, which
+  now carries the page's `rate`.
+- `steps-random-reorders` also requires that some cycle is not the forward order: a forward pass every cycle is a
+  permutation per cycle, but not a reordering.
+- Phase on Steps and Random is read as a share of the shape's cycle, the reading the LFO rows use: a Steps pattern of
+  `count` steps, a Random Loop of `loop` steps (so `random-phase` runs at Loop 8, where a shape exists).
+- Smooth is judged by property, not by a curve (the manual names none): between the previous step and its own, one
+  way, nearer the previous value in the glide's first half, not arrived before the glide's last tenth, on its value
+  from `smooth` of the step on. A linear and an eased glide both hold in the tests.
+- `macro-no-time-base` is in the `random` family (the plan grouped it with Random). Its automated Macro is judged
+  against the lane read at each quantum's start, where the engine refreshes a modulator's own parameters; the figure
+  also gives the worst error with the lane read at the tick.
 
 ## Runs
 

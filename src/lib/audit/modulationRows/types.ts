@@ -65,6 +65,8 @@ export interface ModGraphIO {
   withScene<T>(scene: ModScene, use: (copy: Project, rig: ModRig, applied: AppliedModScene) => T | Promise<T>): Promise<T>;
   /** A slice render of `project` as it stands (from pulse 0, the loop off, copied again inside): the probes' stems */
   render(project: Project, rig: ModRig, probes: readonly ProbeKey[], seconds: number): Promise<TransportRender>;
+  /** The page's render rate, for a row that reads a render on the update grid */
+  readonly rate: number;
 }
 
 /** A box-graph claim, checked on throwaway copies through `io` */

@@ -40,7 +40,7 @@ function nodeIO(opts: { render?: (project: Project, rig: ModRig, probes: readonl
   }, async (project, rig, probes) => {
     rendered.push(project);
     return (opts.render ?? ((_p, _r, keys) => renderOfStems(keys.map(() => moving()))))(project, rig, probes);
-  });
+  }, 48000);
   return { live, copies, rendered, io };
 }
 
@@ -178,5 +178,6 @@ describe("delete-removes-assignments", () => {
 
 it("a graph row never receives the live project: ModGraphIO hands out copies only", () => {
   const io: ModGraphIO = nodeIO().io;
-  expect(Object.keys(io).sort()).toEqual(["render", "withScene"]);
+  expect(Object.keys(io).sort()).toEqual(["rate", "render", "withScene"]);
+  expect(typeof io.rate).toBe("number");
 });

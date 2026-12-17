@@ -32,7 +32,7 @@ function nodeIO() {
     const copy = standInCopy(live.project);
     copies.push(copy);
     return { copy, rig: live.rig };
-  }, () => Promise.reject(new Error("no renders in Node")));
+  }, () => Promise.reject(new Error("no renders in Node")), 48000);
   return { live, copies, io };
 }
 

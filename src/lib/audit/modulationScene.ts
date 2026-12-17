@@ -36,7 +36,7 @@ import type { Pointers } from "@opendaw/studio-enums";
 import { EffectFactories, type Project } from "@opendaw/studio-core";
 import { audioEffectsFieldOf } from "@/lib/adapterUtils";
 import { removeCopyMaximizer } from "./midiEffectChain";
-import { PROBE_PARAM, probeScript, type ProbeKind } from "./modulationProbeScripts";
+import { latencyScript, PROBE_PARAM, probeScript, type ProbeKind } from "./modulationProbeScripts";
 
 export type ProbeKey = "A" | "B" | "INT" | "BOOL" | "EXP" | "S";
 export type WerkstattProbeKey = Exclude<ProbeKey, "S">;
@@ -62,6 +62,12 @@ export interface ModRig {
   probeParams: Record<WerkstattProbeKey, UUID.Bytes>;
   /** The StereoTool on S */
   stockParam: UUID.Bytes;
+  /**
+   * The headered latent device (`latencyScript`, declaring `PDC_LATENCY_MS`), compiled once on a holder Tape that is
+   * deleted afterwards, so no latency stays on the live project. A scene's `latency` devices carry it; a rig without
+   * it (the Node fixture) refuses such a scene.
+   */
+  latencyCode?: string;
 }
 
 /** What `buildRigUnits` creates before any compile */
@@ -108,6 +114,8 @@ export interface ModScene {
   bpm: number;
   loop?: { from: number; to: number };
   markers?: { pulse: number; repeat: number }[];
+  /** Latent devices (`rig.latencyCode`) inserted on a probe unit, ahead of its probe or after it */
+  latency?: { probe: WerkstattProbeKey; at: "before" | "after" }[];
 }
 
 export interface AppliedModScene {
@@ -287,7 +295,32 @@ export async function buildModulationRig(project: Project, source: UUID.Bytes): 
     if (!WERKSTATT_HEADER.test(box.code.getValue())) throw new Error(`probe ${key} compiled without a Werkstatt header`);
     probeParams[key] = probeParamOf(project.boxGraph, rig.werkstatts[key]);
   }
-  return { units: rig.units, probeParams, stockParam: rig.stockParam };
+  return { units: rig.units, probeParams, stockParam: rig.stockParam, latencyCode: await compileLatency(project) };
+}
+
+/**
+ * `latencyScript` compiled on a holder Tape (outside any transaction, after its insert committed, as `buildLiveRig`
+ * does), its headered code kept and the holder deleted, so the live project carries no latency.
+ */
+async function compileLatency(project: Project): Promise<string> {
+  const { editing, api, boxGraph } = project;
+  const holder = editing.modify(() => api.createInstrument(InstrumentFactories.Tape)).unwrap("no holder Tape was created").audioUnitBox;
+  const holderUuid = holder.address.uuid;
+  let code: string;
+  try {
+    const field = audioEffectsFieldOf(project, holder);
+    const box = editing
+      .modify(() => asInstanceOf(api.insertEffect(field, EffectFactories.AudioNamed.Werkstatt), WerkstattDeviceBox))
+      .unwrap("no Werkstatt was created for the latency script");
+    await werkstattCompiler.compile(project.env.audioContext, editing, box, latencyScript());
+    code = box.code.getValue();
+  } finally {
+    editing.modify(() => api.deleteAudioUnit(holder));
+  }
+  if (boxGraph.findBox(holderUuid).nonEmpty()) throw new Error("the latency holder Tape is still on the project after its delete");
+  if (!WERKSTATT_HEADER.test(code)) throw new Error("the latency script compiled without a Werkstatt header");
+  if (!code.includes("// @latency ")) throw new Error("the compiled latency script lost its // @latency declaration");
+  return code;
 }
 
 /** The probe's parameter adapter on the graph at hand: the Werkstatt's `p`, or the StereoTool's `volume` on S */
@@ -397,6 +430,14 @@ export function applyModScene(copy: Project, rig: ModRig, scene: ModScene): Appl
     requirePulse(pulse, "a marker's pulse");
     if (!Number.isInteger(repeat) || repeat < 1) throw new Error(`a marker's repeat must be a whole number ≥ 1, given ${repeat}`);
   }
+  const latencyCode = rig.latencyCode;
+  if ((scene.latency ?? []).length > 0) {
+    if (latencyCode === undefined) throw new Error("the scene names latent devices, but the rig compiled no latency script");
+    if (!WERKSTATT_HEADER.test(latencyCode)) throw new Error("the rig's latency script carries no Werkstatt header");
+    const probes = (scene.latency ?? []).map(({ probe }) => probe);
+    if (new Set(probes).size !== probes.length) throw new Error("the scene names a latent device twice on one probe");
+    for (const probe of probes) if (!WERKSTATT_PROBE_KEYS.includes(probe)) throw new Error(`a latent device names "${probe}", not a Werkstatt probe`);
+  }
 
   removeCopyMaximizer(copy);
 
@@ -438,6 +479,8 @@ export function applyModScene(copy: Project, rig: ModRig, scene: ModScene): Appl
     const expected = Math.fround(parameter.valueMapping.y(unit));
     if (parameter.getValue() !== expected) throw new Error(`probe ${key}'s base reads ${parameter.getValue()}, expected ${expected} (unit ${unit})`);
   }
+
+  for (const { probe, at } of scene.latency ?? []) insertLatency(copy, rig, latencyCode!, probe, at);
 
   const modulators = new Map<string, UUID.Bytes>();
   const assignments = new Map<string, UUID.Bytes>();
@@ -535,6 +578,32 @@ export function applyModScene(copy: Project, rig: ModRig, scene: ModScene): Appl
   const sourcePulses = Math.ceil(PPQN.secondsToPulses(MOD_SOURCE.seconds, tempoMax));
   for (const lane of scene.lanes ?? []) applyLane(copy, rig, lane, sourcePulses, { modulatorBox, probeTarget, assignments });
   return { modulators, assignments };
+}
+
+/**
+ * A latent Werkstatt (the rig's headered code, given in its inserting transaction, as `mixerRoutingScene.ts` does: the
+ * offline renderer registers the script from the header) on `probe`'s unit, ahead of the probe (index 0) or after it,
+ * the chain's order read back after the commit.
+ */
+function insertLatency(copy: Project, rig: ModRig, code: string, probe: WerkstattProbeKey, at: "before" | "after"): void {
+  const { boxGraph, editing, api } = copy;
+  const unit = findAs(boxGraph, rig.units[probe], AudioUnitBox, `unit ${probe}`);
+  const field = audioEffectsFieldOf(copy, unit);
+  const box = editing.modify(() => {
+    const werkstatt = asInstanceOf(at === "before"
+      ? api.insertEffect(field, EffectFactories.AudioNamed.Werkstatt, 0)
+      : api.insertEffect(field, EffectFactories.AudioNamed.Werkstatt), WerkstattDeviceBox);
+    werkstatt.code.setValue(code);
+    return werkstatt;
+  }).unwrap(`no latent Werkstatt was created on ${probe}`);
+  assertPointsAt(box.host, field, `the latent Werkstatt on ${probe}`);
+  if (box.code.getValue() !== code) throw new Error(`the latent Werkstatt on ${probe} does not hold the latency script`);
+  const param = findAs(boxGraph, rig.probeParams[probe], WerkstattParameterBox, `probe ${probe}'s parameter`);
+  const probeBox = asInstanceOf(param.owner.targetVertex.unwrap(`probe ${probe}'s parameter has no owner`).box, WerkstattDeviceBox);
+  const [latent, own] = [box.index.getValue(), probeBox.index.getValue()];
+  if (at === "before" ? !(latent < own) : !(latent > own)) {
+    throw new Error(`the latent Werkstatt on ${probe} sits at index ${latent}, the probe at ${own}: not ${at} it`);
+  }
 }
 
 const interpolationOf = (interpolation: "linear" | "step" | undefined) =>

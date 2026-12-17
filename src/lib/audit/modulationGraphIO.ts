@@ -7,8 +7,9 @@ import { applyModScene, type ModRig } from "./modulationScene";
 import type { ModGraphIO } from "./modulationRows/types";
 
 /** `copyLive` hands out a copy of the live project and the rig that resolves on it (on the page: `project.copy()`) */
-export function modGraphIO(copyLive: () => { copy: Project; rig: ModRig }, render: ModGraphIO["render"]): ModGraphIO {
+export function modGraphIO(copyLive: () => { copy: Project; rig: ModRig }, render: ModGraphIO["render"], rate: number): ModGraphIO {
   return {
+    rate,
     async withScene(scene, use) {
       const { copy, rig } = copyLive();
       try {

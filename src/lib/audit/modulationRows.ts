@@ -8,7 +8,10 @@ import { CALIBRATION_ROWS } from "./modulationRows/calibration";
 import { DEPTH_ROWS } from "./modulationRows/depth";
 import { LFO_ROWS } from "./modulationRows/lfo";
 import { MENU_ROWS } from "./modulationRows/menu";
+import { PDC_ROWS } from "./modulationRows/pdc";
+import { RANDOM_ROWS } from "./modulationRows/random";
 import { RATE_ROWS } from "./modulationRows/rate";
+import { STEPS_ROWS } from "./modulationRows/steps";
 import { SUM_ROWS } from "./modulationRows/sum";
 import { TRANSPORT_ROWS } from "./modulationRows/transport";
 import { MOD_FAMILIES, type ModAnyRow, type ModFamily } from "./modulationRows/types";
@@ -19,7 +22,8 @@ export {
 } from "./modulationRows/types";
 
 export const MOD_ROWS: readonly ModAnyRow[] = [
-  ...CALIBRATION_ROWS, ...SUM_ROWS, ...RATE_ROWS, ...TRANSPORT_ROWS, ...LFO_ROWS, ...DEPTH_ROWS, ...MENU_ROWS,
+  ...CALIBRATION_ROWS, ...SUM_ROWS, ...RATE_ROWS, ...TRANSPORT_ROWS, ...LFO_ROWS, ...STEPS_ROWS, ...RANDOM_ROWS, ...DEPTH_ROWS,
+  ...PDC_ROWS, ...MENU_ROWS,
 ];
 
 const isFamily = (value: string): value is ModFamily => (MOD_FAMILIES as readonly string[]).includes(value);

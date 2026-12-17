@@ -3,12 +3,12 @@ import { asInstanceOf, Option, UUID, type Class } from "@opendaw/lib-std";
 import { EffectDeviceSchemaBox, type Box } from "@opendaw/lib-box";
 import {
   AudioRegionBox, AudioUnitBox, LfoModulatorBox, MarkerBox, ModulationBox, StepsModulatorBox, TrackBox, ValueEventBox,
-  ValueRegionBox, WerkstattParameterBox,
+  ValueRegionBox, WerkstattDeviceBox, WerkstattParameterBox,
 } from "@opendaw/studio-boxes";
 import { PluginAudioEffectAdapter, SchemaParameters } from "@opendaw/studio-adapters";
 import type { Project } from "@opendaw/studio-core";
 import { floatField } from "@/lib/deviceFields";
-import { PROBE_PARAM } from "./modulationProbeScripts";
+import { latencyScript, PDC_LATENCY_MS, PROBE_PARAM } from "./modulationProbeScripts";
 import {
   applyModScene, buildRigUnits, probeParamOf, PROBE_KIND_OF, stemsConfig, type ModRig, type ModScene,
 } from "./modulationScene";
@@ -197,6 +197,26 @@ describe("applyModScene", () => {
     const knob = SchemaParameters.knob(project.boxAdapters.adapterFor(asInstanceOf(stereoTool, EffectDeviceSchemaBox), PluginAudioEffectAdapter).parameters, "volume");
     expect(floatField(stereoTool, "volume").getValue()).toBe(Math.fround(knob.valueMapping.y(0.25)));
     expect(floatField(stereoTool, "volume").getValue()).toBeLessThan(0);
+  });
+
+  it("inserts the rig's latent Werkstatt ahead of a probe and after another, the chain order read back", () => {
+    const { project, rig } = rigFixture();
+    const code = `// @werkstatt js 1 0\n${latencyScript()}`;
+    applyModScene(project, { ...rig, latencyCode: code }, { ...BASE, latency: [{ probe: "A", at: "before" }, { probe: "B", at: "after" }] });
+    const chain = (key: "A" | "B") => {
+      const unit = find(project, rig.units[key], AudioUnitBox);
+      return unit.audioEffects.pointerHub.incoming().map((pointer) => asInstanceOf(pointer.box, WerkstattDeviceBox))
+        .sort((a, b) => a.index.getValue() - b.index.getValue())
+        .map((box) => (box.code.getValue() === code ? "latent" : "probe"));
+    };
+    expect(chain("A")).toEqual(["latent", "probe"]);
+    expect(chain("B")).toEqual(["probe", "latent"]);
+    expect(code).toContain(`// @latency ${PDC_LATENCY_MS}`);
+  });
+
+  it("refuses a latent device on a rig that compiled no latency script", () => {
+    const { project, rig } = rigFixture();
+    expect(() => applyModScene(project, rig, { ...BASE, latency: [{ probe: "A", at: "before" }] })).toThrow(/compiled no latency script/);
   });
 
   it("sets bpm, the loop, markers and a tempo lane", () => {

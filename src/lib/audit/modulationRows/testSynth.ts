@@ -94,3 +94,21 @@ export function synthFromPulse(rate: number, bpm: number, frames: number, valueA
 /** A render whose stems are given in its probes' order (each written to both channels) */
 export const renderOfStems = (stems: readonly Float32Array[], marks: TransportRender["marks"] = []): TransportRender =>
   ({ channels: stems.flatMap((stem) => [stem, stem.slice()]), marks });
+
+/**
+ * A render of `spec`'s probes, each stem holding from every update tick on the value `valueOf` gives that tick (the
+ * ticks of the render's own grid, frames from its start)
+ */
+export function synthFromTicks(spec: Pick<ModRender, "probes" | "seconds" | "startPulse"> & { scene: Pick<ModScene, "bpm"> }, rate: number,
+  valueOf: (probe: ProbeKey, ticks: readonly { pulse: number; frame: number; value: number }[]) => readonly number[]): TransportRender {
+  const frames = Math.ceil((spec.seconds ?? 1) * rate);
+  const grid = { rate, bpm: spec.scene.bpm, startPulse: spec.startPulse ?? 0, frames };
+  const ticks = tickPulses(grid).map((pulse) => ({ pulse, frame: pulseToFrame(grid, pulse), value: 0 }));
+  return renderOfStems(spec.probes.map((probe) => {
+    const values = valueOf(probe, ticks);
+    if (values.length !== ticks.length) throw new Error(`${values.length} values for ${ticks.length} ticks`);
+    const out = new Float32Array(frames);
+    ticks.forEach((tick, i) => out.fill(values[i], Math.max(0, Math.ceil(tick.frame))));
+    return out;
+  }));
+}

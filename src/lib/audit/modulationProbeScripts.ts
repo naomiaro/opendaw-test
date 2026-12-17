@@ -1,4 +1,5 @@
 // Plain Node must load this file: no SDK value imports.
+import { delayScript } from "./mixerRoutingScripts";
 
 export type ProbeKind = "linear" | "int" | "bool" | "exp";
 
@@ -41,3 +42,15 @@ class Processor {
   }
 }`;
 }
+
+/**
+ * The declared latency of the delay-compensation row's latent device: 8 ms is 384 frames (three quanta) at 48 kHz and
+ * 353 frames (2.76 quanta) at 44.1 kHz, inside the engine's 100 ms compensation cap
+ */
+export const PDC_LATENCY_MS = 8;
+
+/** The latent device: the mixer audit's real delay ring, declaring the delay it makes (`mixerRoutingScripts.ts`) */
+export const latencyScript = (): string => delayScript(PDC_LATENCY_MS, PDC_LATENCY_MS);
+
+/** The latency in frames the engine compensates at `rate`: a declared `// @latency` rounded to frames, as the ring is */
+export const latencyFrames = (rate: number): number => Math.round(PDC_LATENCY_MS * rate / 1000);

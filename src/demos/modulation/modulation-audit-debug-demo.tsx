@@ -131,7 +131,7 @@ async function renderAsItStands(project: Project, rig: ModRig, probes: readonly 
 
 /** A graph row checks throwaway copies (never the live project), each terminated once the row is done with it */
 function runGraphRow(boot: Boot, row: ModGraphRow): Promise<MrVerdict> {
-  return row.check(modGraphIO(() => ({ copy: boot.project.copy(), rig: boot.rig }), renderAsItStands));
+  return row.check(modGraphIO(() => ({ copy: boot.project.copy(), rig: boot.rig }), renderAsItStands, RATE));
 }
 
 const App: React.FC = () => {
