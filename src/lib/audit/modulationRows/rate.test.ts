@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { QUANTUM_FRAMES } from "../modulationGrid";
-import { RATE } from "./model";
+import { LFO_RATE_PULSES, RATE } from "./model";
 import { RATE_ROWS } from "./rate";
-import { describeModelRows, RATES, renderRowOf } from "./testSynth";
+import { describeModelRows, RATES, renderRowOf, synthRender, synthStem } from "./testSynth";
 
 const RATE_IDS = ["sync-rate-period", "sync-off-stops", "free-rate-hz", "sync-and-free-add", "phase-offsets-start", "render-start-anchors"];
 
@@ -37,6 +37,19 @@ describe("RATE_ROWS", () => {
     for (const rate of RATES) {
       const frames = (late.startPulse! / 960) * (60 / late.scene.bpm) * rate;
       expect(Math.abs(frames / QUANTUM_FRAMES - Math.round(frames / QUANTUM_FRAMES))).toBeLessThan(1e-9);
+    }
+  });
+
+  it("puts bar 3 off a whole turn, so a render that restarted the turn at its start differs", () => {
+    const row = renderRowOf(RATE_ROWS, "render-start-anchors");
+    const [whole, late] = row.renders;
+    const cycle = LFO_RATE_PULSES[late.scene.modulators[0].settings.rateSync as number];
+    expect((late.startPulse! / cycle) % 1).toBe(0.5);
+    for (const rate of RATES) {
+      // the late render's ticks sit at the same frames whatever its start, so a start of 0 gives the un-anchored turn
+      const unanchored = synthStem({ ...late, startPulse: 0 }, "A", rate);
+      const verdict = row.judge([synthRender(whole, rate), synthRender(late, rate, { A: unanchored })], { rate });
+      expect(verdict.status, verdict.figure).toBe("differs");
     }
   });
 });

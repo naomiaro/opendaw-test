@@ -4,7 +4,8 @@
  * textbook turn: sync pulses / the rate's cycle + seconds × Free + Phase. A wrong period, rate sum or phase moves every
  * tick off the model. `render-start-anchors` compares two renders with each other instead: at 187.5 bpm a bar is
  * 1.28 s, 480 quanta at 48 kHz and 441 at 44.1 kHz, so bar 3 starts on a quantum boundary at both rates and the two
- * renders' quanta coincide; they must agree to float precision, not merely within a quantum of phase.
+ * renders' quanta coincide; they must agree to float precision, not merely within a quantum of phase. The LFO runs at
+ * 4 bars, so bar 3 sits at half a turn: a render that restarted the turn at 0 would read the sine inverted.
  */
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
 import { F32_ULP_TOL, judgeSeries, requireMotion } from "../modulationJudges";
@@ -46,10 +47,10 @@ const PHASE = [onA("Sync 1/4, Phase 0.25 at 240 bpm", 240, lfoSpec("lfo", { phas
 const ANCHOR_BPM = 187.5;
 const BAR_PULSES = 3840;
 const BAR_SECONDS = 4 * 60 / ANCHOR_BPM;
-const ANCHOR_LFO = lfoSpec("lfo", { rateSync: RATE.oneBar });
+const ANCHOR_LFO = lfoSpec("lfo", { rateSync: RATE.fourBars });
 const ANCHOR_RENDERS: readonly ModRender[] = [
-  onA("Sync 1 bar at 187.5 bpm, from bar 1", ANCHOR_BPM, ANCHOR_LFO, 3 * BAR_SECONDS),
-  onA("the same from bar 3", ANCHOR_BPM, ANCHOR_LFO, BAR_SECONDS, 2 * BAR_PULSES),
+  onA("Sync 4 bars at 187.5 bpm, from bar 1", ANCHOR_BPM, ANCHOR_LFO, 3 * BAR_SECONDS),
+  onA("the same from bar 3 (half a turn in)", ANCHOR_BPM, ANCHOR_LFO, BAR_SECONDS, 2 * BAR_PULSES),
 ];
 
 const anchorJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
@@ -98,7 +99,7 @@ export const RATE_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "render-start-anchors", family: "rate", label: "A render from bar 3 equals bar 3 of a render from bar 1",
-    claim: "source: crates/engine/src/modulation.rs:359 — a transport start anchors the turn to the song position (crates/engine/src/lib.rs:2770); at 187.5 bpm bar 3 is a whole number of quanta at both rates, so within 2 float ulp",
+    claim: "source: crates/engine/src/modulation.rs:359 — a transport start anchors the turn to the song position (crates/engine/src/lib.rs:2770); a 4-bar sine, so bar 3 is half a turn in; at 187.5 bpm bar 3 is a whole number of quanta at both rates, so within 2 float ulp",
     authority: "source", renders: ANCHOR_RENDERS, judge: anchorJudge,
   }),
 ];

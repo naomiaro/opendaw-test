@@ -31,7 +31,7 @@ export const LFO_SHAPE = { sine: 0, triangle: 1, sawUp: 2, sawDown: 3, square: 4
 /** `LfoModulatorBoxAdapter.RatePPQNs`: one cycle in pulses per Sync index, 0 = Off (pinned by the test) */
 export const LFO_RATE_PULSES: readonly number[] = [0, 30720, 15360, 7680, 3840, 1920, 960, 640, 480, 320, 240, 160, 120];
 /** Sync indices the rows name */
-export const RATE = { off: 0, oneBar: 4, quarter: 6, eighth: 8, sixteenth: 10 } as const;
+export const RATE = { off: 0, fourBars: 2, oneBar: 4, quarter: 6, eighth: 8, sixteenth: 10 } as const;
 /** `LfoModulatorBoxAdapter.ExponentRange` (pinned by the test) */
 export const EXPONENT_RANGE = 8;
 

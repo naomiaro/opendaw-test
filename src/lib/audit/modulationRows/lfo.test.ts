@@ -3,7 +3,7 @@ import { MotionFloorError } from "../modulationJudges";
 import { pulseToFrame, QUANTUM_FRAMES, tickPulses } from "../modulationGrid";
 import { bend, LFO_SHAPE } from "./model";
 import { LFO_ROWS } from "./lfo";
-import { describeModelRows, framesOf, renderRowOf, synthRender, synthStem } from "./testSynth";
+import { describeModelRows, framesOf, renderRowOf, synthRender, synthStem, withScene } from "./testSynth";
 
 const LFO_IDS = [
   "lfo-shape-sine", "lfo-shape-triangle", "lfo-shape-saw-up", "lfo-shape-saw-down", "lfo-shape-square",
@@ -47,6 +47,24 @@ describeModelRows(LFO_ROWS, {
 });
 
 describe("pow-sign-preserving", () => {
+  it("differs when Pow had no effect (both probes an unbent saw), though every mirror holds", () => {
+    const row = renderRowOf(LFO_ROWS, "pow-sign-preserving");
+    const spec = row.renders[0];
+    const unbent = withScene(spec, (scene) => { for (const m of scene.modulators) m.settings.exponent = 0; });
+    for (const rate of [48000, 44100]) {
+      const verdict = row.judge([synthRender(unbent, rate)], { rate });
+      expect(verdict.status, verdict.figure).toBe("differs");
+      expect(verdict.figure).toContain("Pow had no effect");
+      expect(verdict.figure).toContain("A (Pow +0.5) holds");
+    }
+  });
+
+  it("reports the largest absolute miss and the smallest margin separately", () => {
+    const row = renderRowOf(LFO_ROWS, "pow-sign-preserving");
+    const verdict = row.judge([synthRender(row.renders[0], 48000)], { rate: 48000 });
+    for (const key of ["worstError", "worstIndex", "allowed", "margin", "marginIndex"]) expect(verdict.values).toHaveProperty(`B (Pow −0.5).${key}`);
+  });
+
   it("throws MotionFloorError on still probes", () => {
     const row = renderRowOf(LFO_ROWS, "pow-sign-preserving");
     const spec = row.renders[0];
@@ -81,6 +99,8 @@ describe("pow-sign-preserving at the Saw's zero crossing (48 kHz quantum 240)", 
     expect(verdict.status, verdict.figure).toBe("as-claimed");
     expect(verdict.values["B (Pow −0.5).widened"]).toBeGreaterThan(0);
     expect(verdict.values["A (Pow +0.5).widened"]).toBe(0);
+    expect(verdict.values["B (Pow −0.5).worstIndex"]).toBe(240);
+    expect(verdict.values["B (Pow −0.5).worstError"]).toBeGreaterThan(1e-5);
   });
 
   it("does not loosen A (Pow +0.5): 1e-5 off at the crossing differs", () => {

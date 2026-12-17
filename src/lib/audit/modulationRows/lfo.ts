@@ -140,7 +140,10 @@ const mirrorOf = (holds: MrStatus, render: TransportRender, probe: ModelProbe, c
   }
   const epsilon = rawErrorBound(lastQuantum + 1, (lastQuantum + 1) / K);
   const base = 2 * MODEL_TOL;
-  let pairs = 0, widened = 0, worst = 0, at = -1, widest = base, excess = -Infinity, allowedAtWorst = base;
+  let pairs = 0, widened = 0, widest = base;
+  // the largest absolute miss, and separately the pair nearest to (or furthest past) its own allowance
+  let worst = -1, worstAt = -1, allowedAtWorst = base;
+  let margin = Infinity, marginAt = -1, allowedAtMargin = base;
   for (const [k, values] of byPhase) {
     const mirrored = byPhase.get(K - k);
     if (mirrored === undefined || K - k < k) continue;
@@ -152,17 +155,32 @@ const mirrorOf = (holds: MrStatus, render: TransportRender, probe: ModelProbe, c
         pairs++;
         if (allowed - base > base / 100) widened++;
         const error = Math.abs((v - BASE) + (w - BASE));
-        // the worst pair is the one nearest (or furthest past) its own allowance
-        if (at < 0 || error - allowed > excess) { excess = error - allowed; worst = error; at = k; allowedAtWorst = allowed; }
+        if (error > worst) { worst = error; worstAt = k; allowedAtWorst = allowed; }
+        if (allowed - error < margin) { margin = allowed - error; marginAt = k; allowedAtMargin = allowed; }
       }
     }
   }
   if (pairs < MIN_PAIRS) throw new Error(`probe ${probe}: ${pairs} mirrored tick pairs, at least ${MIN_PAIRS} needed`);
-  return condition(holds, excess <= 0,
-    `${pairs} mirrored pairs over ${K} quanta a cycle, worst |offset + mirrored offset| ${worst.toExponential(2)} at quantum ${at} ` +
-      `(allowed there ${allowedAtWorst.toExponential(2)}; ${widened} pairs widened by more than 1 % of ${base.toExponential(2)} for a raw error of ` +
-      `${epsilon.toExponential(2)} through Pow ${pow}, widest ${widest.toExponential(2)})`,
-    { pairs, worstError: worst, worstIndex: at, allowed: allowedAtWorst, widened, widest, rawError: epsilon, cycleQuanta: K });
+  return condition(holds, margin >= 0,
+    `${pairs} mirrored pairs over ${K} quanta a cycle; largest |offset + mirrored offset| ${worst.toExponential(2)} at quantum ${worstAt} ` +
+      `(allowed there ${allowedAtWorst.toExponential(2)}); smallest margin ${margin.toExponential(2)} at quantum ${marginAt} ` +
+      `(allowed there ${allowedAtMargin.toExponential(2)}); ${widened} pairs widened by more than 1 % of ${base.toExponential(2)} for a raw error of ` +
+      `${epsilon.toExponential(2)} through Pow ${pow}, widest ${widest.toExponential(2)}`,
+    {
+      pairs, worstError: worst, worstIndex: worstAt, allowed: allowedAtWorst, margin, marginIndex: marginAt,
+      allowedAtMargin, widened, widest, rawError: epsilon, cycleQuanta: K,
+    });
+};
+
+/** Pow must have bent something: A (+0.5) and B (−0.5) differ by more than MOTION_FLOOR on some tick */
+const bentOf = (holds: MrStatus, render: TransportRender, ctx: ModContext): MrVerdict => {
+  const a = ticksOf(render, MIRROR, "A", ctx).map((tick) => tick.value);
+  const b = ticksOf(render, MIRROR, "B", ctx).map((tick) => tick.value);
+  if (a.length !== b.length) throw new Error(`probes A and B read ${a.length} and ${b.length} ticks`);
+  const apart = Math.max(...a.map((value, i) => Math.abs(value - b[i])));
+  return condition(holds, apart > MOTION_FLOOR,
+    apart > MOTION_FLOOR ? `A and B differ by up to ${apart.toFixed(4)}` : `Pow had no effect: A and B differ by at most ${apart.toExponential(2)}`,
+    { apart });
 };
 
 const mirrorJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
@@ -170,6 +188,7 @@ const mirrorJudge = (holds: MrStatus) => (renders: readonly TransportRender[], c
   return allOf(holds, [
     { label: "A (Pow +0.5)", verdict: mirrorOf(holds, renders[0], "A", ctx) },
     { label: "B (Pow −0.5)", verdict: mirrorOf(holds, renders[0], "B", ctx) },
+    { label: "bent", verdict: bentOf(holds, renders[0], ctx) },
   ]);
 };
 

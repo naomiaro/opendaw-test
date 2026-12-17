@@ -13,6 +13,7 @@ describe("model constants", () => {
       sine: LfoShape.Sine, triangle: LfoShape.Triangle, sawUp: LfoShape.SawUp, sawDown: LfoShape.SawDown, square: LfoShape.Square,
     });
     expect(LFO_RATE_PULSES).toEqual(LfoModulatorBoxAdapter.RatePPQNs);
+    expect(LfoModulatorBoxAdapter.RateStrings[RATE.fourBars]).toBe("4 bars");
     expect(LfoModulatorBoxAdapter.RateStrings[RATE.oneBar]).toBe("1 bar");
     expect(LfoModulatorBoxAdapter.RateStrings[RATE.quarter]).toBe("1/4");
     expect(LfoModulatorBoxAdapter.RateStrings[RATE.eighth]).toBe("1/8");

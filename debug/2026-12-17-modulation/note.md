@@ -50,6 +50,14 @@ next tick.
   a second gate (a `source` row expecting `as-source`): it holds only while the engine's edge is `MODULATOR_EDGE`, so an
   engine that moved the edge stops the run instead of failing every timing row by a quantum.
 
+## Deviations from the spec
+
+- `render-start-anchors` is stricter than the spec's "within one quantum of phase". The spec allowed a quantum because
+  bar 3 is not a whole number of quanta at 44.1 kHz at 120 bpm. At 187.5 bpm a bar is 1.28 s, 480 quanta at 48 kHz and
+  441 at 44.1 kHz, so the two renders' quanta coincide at both rates and the row holds them to 2 float ulp. Its LFO
+  runs at 4 bars, so bar 3 is half a turn in. A render that restarted the turn at 0 would read the sine inverted and
+  fail the row. With a 1-bar cycle, bar 3 sat on a whole turn and that defect would have passed.
+
 ## Runs
 
 - 2026-12-17, `?family=calibration&rate=48000`: counts 2, 0, 0. Summary `modulation-summary-1797528862156.json`.
