@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/635
 **Target:** andremichelle/openDAW (issue)
 **Title:** Steps modulator: Random Mode plays some steps of a cycle more than once and leaves others out
 

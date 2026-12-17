@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/632
 **Target:** andremichelle/openDAW (issue)
 **Title:** Modulation: under tempo automation a Sync LFO advances at the project's stored bpm
 

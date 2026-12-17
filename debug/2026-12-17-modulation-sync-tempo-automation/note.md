@@ -1,7 +1,6 @@
 # Modulation: under tempo automation a Sync LFO advances at the stored bpm, not the automated tempo
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. Draft waiting for a read:
-[`drafts/TO-REVIEW-openDAW-modulation-sync-tempo-automation.md`](./drafts/TO-REVIEW-openDAW-modulation-sync-tempo-automation.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#632](https://github.com/andremichelle/openDAW/issues/632) (2026-12-17). Posted text: [`drafts/posted-openDAW-632-modulation-sync-tempo-automation.md`](./drafts/posted-openDAW-632-modulation-sync-tempo-automation.md).
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `sync-under-tempo-automation`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 

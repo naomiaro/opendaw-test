@@ -1,7 +1,7 @@
 # Modulation: the manual's claims and the engine's modulation rules, measured offline
 
 **Status:** measured on 0.1.8: 84 rows (77 claims, 7 positive controls); 77 OK, 7 not OK, 0 errored at both page
-rates. The seven not-OK rows are six findings, each in its own folder with a draft waiting for a read (table below).
+rates. The seven not-OK rows are six findings, each in its own folder, posted as openDAW#630–#635 (table below).
 **Date:** 2026-12-17.
 **SDK:** `@opendaw/studio-sdk@0.1.8` (openDAW checkout at `e3585b67a`).
 **Branch:** `feat/modulation-audit`.
@@ -139,8 +139,9 @@ landing (or a manual change: re-read the row's claim against the manual).
 | `random-phase` | differs | A held on the grid offset 0.25 step, not 2 steps on (Phase 0.25 × Loop 8) | [random-phase-unit](../2026-12-17-random-phase-unit/note.md) | question: Phase is a share of a step |
 
 Identical at both rates except where the 44.1 kHz figure is given. The loop rows, `steps-random-reorders`,
-`random-levels-one` and `random-phase` are manual questions (they may go upstream as one manual issue; the user
-decides the grouping); `realign-on-stop-play` and `sync-under-tempo-automation` are engine behaviours.
+`random-levels-one` and `random-phase` are manual questions; `realign-on-stop-play` and `sync-under-tempo-automation` are engine behaviours. Each was posted
+as its own issue: loop re-phase openDAW#631, Free resume #630, Sync under tempo automation #632, Random Levels 1 #633,
+Random Phase #634, Steps Random #635.
 
 ## Positive controls
 

@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-17:** https://github.com/andremichelle/openDAW/issues/631
 **Target:** andremichelle/openDAW (issue)
 **Title:** Modulation manual: a loop jump re-phases Sync and Free, the manual says both that it does and that it does not
 

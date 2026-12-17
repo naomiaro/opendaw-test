@@ -1,7 +1,6 @@
 # Steps in Random Mode: a cycle repeats some steps and skips others
 
-**Status:** measured on `@opendaw/studio-sdk@0.1.8`, not filed. A manual-wording question. Draft waiting for a read:
-[`drafts/TO-REVIEW-openDAW-steps-random-repeats.md`](./drafts/TO-REVIEW-openDAW-steps-random-repeats.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#635](https://github.com/andremichelle/openDAW/issues/635) (2026-12-17). A manual-wording question. Posted text: [`drafts/posted-openDAW-635-steps-random-repeats.md`](./drafts/posted-openDAW-635-steps-random-repeats.md).
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `steps-random-reorders`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
