@@ -395,18 +395,33 @@ function firstDifferingFrame(a: StereoRender, b: StereoRender): number | null {
  * Peak |a − b| over both channels in dBFS (−Infinity when every frame is equal) and the count of frames where either
  * channel differs, over the frames both renders hold (frames only one holds count as differing)
  */
-function difference(a: StereoRender, b: StereoRender): { diffPeakDb: number; differingFrames: number } {
+interface Difference {
+  diffPeakDb: number;
+  differingFrames: number;
+  /** null when both renders have the same length; a judge reads unequal lengths as differs, a silent tail or not */
+  lengths: { a: number; b: number } | null;
+}
+
+/** The peak |a − b| and the frames that differ; the longer render's extra frames count as differing, read against 0 */
+function difference(a: StereoRender, b: StereoRender): Difference {
   const length = Math.min(a.left.length, b.left.length);
-  let peak = 0, frames = Math.max(a.left.length, b.left.length) - length;
+  let peak = 0, frames = 0;
   for (let i = 0; i < length; i++) {
     const dl = Math.abs(a.left[i] - b.left[i]), dr = Math.abs(a.right[i] - b.right[i]);
     if (!Object.is(a.left[i], b.left[i]) || !Object.is(a.right[i], b.right[i])) frames++;
     peak = Math.max(peak, dl, dr);
   }
-  return { diffPeakDb: 20 * Math.log10(peak), differingFrames: frames };
+  const longer = a.left.length > length ? a : b;
+  for (let i = length; i < longer.left.length; i++) {
+    frames++;
+    peak = Math.max(peak, Math.abs(longer.left[i]), Math.abs(longer.right[i]));
+  }
+  const lengths = a.left.length === b.left.length ? null : { a: a.left.length, b: b.left.length };
+  return { diffPeakDb: 20 * Math.log10(peak), differingFrames: frames, lengths };
 }
 
-const differenceText = (d: { diffPeakDb: number; differingFrames: number }): string =>
+const differenceText = (d: Difference): string =>
+  (d.lengths === null ? "" : `lengths differ (a ${d.lengths.a}, b ${d.lengths.b} frames); `) +
   `peak |a − b| ${fmt(d.diffPeakDb)} dBFS on ${d.differingFrames} differing frames`;
 
 async function hashes(a: StereoRender, b: StereoRender) {
@@ -414,14 +429,22 @@ async function hashes(a: StereoRender, b: StereoRender) {
   return { shaA, shaB, equal: shaA === shaB };
 }
 
-/** Byte-identical renders (the SHA-256 decides), and `a` clears the level floor; the difference is reported beside */
-export async function judgeIdentical(holds: MrStatus, a: StereoRender, b: StereoRender): Promise<IcVerdict> {
-  const peakA = requireStereoLevel(a, [0, a.left.length], "render a");
+/**
+ * Byte-identical renders (the SHA-256 decides), and `a` clears the level floor over `levelWindows` (every one of them;
+ * the whole render by default, the note's windows where a row compares a note); the difference is reported beside
+ */
+export async function judgeIdentical(
+  holds: MrStatus,
+  a: StereoRender,
+  b: StereoRender,
+  levelWindows: Windows = [0, a.left.length],
+): Promise<IcVerdict> {
+  const peakA = Math.min(...windowList(levelWindows).map((w) => requireStereoLevel(a, w, "render a")));
   const { shaA, shaB, equal } = await hashes(a, b);
   const differing = firstDifferingFrame(a, b);
   const d = difference(a, b);
   return {
-    status: pick(holds, equal),
+    status: pick(holds, equal && d.lengths === null),
     figure: equal
       ? `identical (SHA-256 ${shaA.slice(0, SHA_PREFIX)})`
       : `differ from frame ${differing}, ${differenceText(d)} (SHA-256 ${shaA.slice(0, SHA_PREFIX)} against ` +
@@ -451,7 +474,7 @@ export async function judgeRepeats(
   const { shaA, shaB, equal } = await hashes(a, b);
   const d = difference(a, b);
   return {
-    status: pick(holds, d.diffPeakDb < floorDb),
+    status: pick(holds, d.lengths === null && d.diffPeakDb < floorDb),
     figure:
       `${differenceText(d)}, judged under ${fmt(floorDb)} dBFS; ` +
       (equal ? `bit-identical (SHA-256 ${shaA.slice(0, SHA_PREFIX)})` : `not bit-identical (SHA-256 ${shaA.slice(0, SHA_PREFIX)} against ${shaB.slice(0, SHA_PREFIX)})`),
@@ -604,12 +627,13 @@ export function reportExactZero(r: StereoRender, afterFrame: number): IcVerdict 
   };
 }
 
-/** The shift of b against a, read by `reader` (no judgement, no level floor; levels reported) */
+/** The shift of b against a, read by `reader` (no judgement; every window must clear the level floor, as a judged
+ *  shift's must, so a figure is never read off silence) */
 export function reportRatio(a: StereoRender, b: StereoRender, windows: Windows, reader: PitchReader): IcVerdict {
   const list = windowList(windows);
   const [from, to] = list[0];
-  const peakA = Math.min(...list.map(([f, t]) => windowPeakDb(a, f, t)));
-  const peakB = Math.min(...list.map(([f, t]) => windowPeakDb(b, f, t)));
+  const peakA = Math.min(...list.map((w) => requireStereoLevel(a, w, "render a")));
+  const peakB = Math.min(...list.map((w) => requireStereoLevel(b, w, "render b")));
   const reading = readShift(a, b, list, reader);
   return {
     status: "reported",

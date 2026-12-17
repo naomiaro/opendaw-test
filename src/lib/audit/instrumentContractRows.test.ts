@@ -10,6 +10,7 @@ import {
   OFFGRID_PULSE,
   REGION_PULSES,
   gateAdded,
+  judgeExactZeroFrom,
   resolveContractRows,
   SceneCache,
   variesSecondPulse,
@@ -460,6 +461,77 @@ describe("CONTRACT_ROWS", () => {
       expect(share(check), check).toEqual(onset);
     }
   });
+});
+
+describe("judgeExactZeroFrom", () => {
+  const rate = 48000, nf = 24000, from = 36000;
+  /** A tone from the note frame, exactly 0 from `from` on */
+  const noteThenZero = (): StereoRender => {
+    const r = toneFrom(1, rate, nf);
+    r.left.fill(0, from);
+    r.right.fill(0, from);
+    return r;
+  };
+  it("holds when every frame from `fromFrame` on is exactly 0", () => {
+    const verdict = judgeExactZeroFrom("as-source", noteThenZero(), nf, from);
+    expect(verdict.status).toBe("as-source");
+    expect(verdict.values.judgedFromFrame).toBe(from);
+  });
+  it("differs on one stray sample after `fromFrame`, on either channel", () => {
+    for (const channel of ["left", "right"] as const) {
+      const r = noteThenZero();
+      r[channel][from + 5000] = 1e-30;
+      expect(judgeExactZeroFrom("as-source", r, nf, from).status, channel).toBe("differs");
+    }
+  });
+  it("throws when `fromFrame` is not inside the render", () => {
+    const r = noteThenZero();
+    expect(() => judgeExactZeroFrom("as-source", r, nf, r.left.length)).toThrow(/outside the render/);
+    expect(() => judgeExactZeroFrom("as-source", r, nf, r.left.length + 10)).toThrow(/outside the render/);
+  });
+});
+
+describe("level gate on the row's own note", () => {
+  const CHECKS: readonly Check[] = ["pitch", "release", "onset", "tuning"];
+  /** A 0.5 sine over each note's own frames, moved by `shift` frames */
+  const burstsOf = (scene: Scene, rate: number, shift: number): StereoRender => {
+    const r = zeros(scene.seconds, rate);
+    for (const n of scene.notes) {
+      const start = noteFrame(n.positionPpqn, scene.bpm, rate);
+      const end = noteFrame(n.positionPpqn + n.durationPpqn, scene.bpm, rate);
+      for (let i = Math.max(0, start + shift); i < Math.min(r.left.length, end + shift); i++) {
+        r.left[i] = r.right[i] = 0.5 * Math.sin((2 * Math.PI * 261.63 * i) / rate);
+      }
+    }
+    return r;
+  };
+  /** The scene's notes as one span, the shift that moves them to end just before the first note */
+  const shiftBefore = (scene: Scene, rate: number): number => {
+    const first = Math.min(...scene.notes.map((n) => noteFrame(n.positionPpqn, scene.bpm, rate)));
+    const last = Math.max(...scene.notes.map((n) => noteFrame(n.positionPpqn + n.durationPpqn, scene.bpm, rate)));
+    return first - last;
+  };
+  const judge = async (row: ContractRow, renders: StereoRender[], rate: number): Promise<unknown> => {
+    try {
+      await row.judge(renders, rate);
+      return null;
+    } catch (error) {
+      return error;
+    }
+  };
+
+  for (const rate of RATES) {
+    it(`clears the gate on the note and throws LevelFloorError just outside it, at ${rate} Hz`, async () => {
+      const rows = CONTRACT_ROWS.filter((row) => CHECKS.includes(row.check));
+      expect(rows.length).toBeGreaterThan(80);
+      for (const row of rows) {
+        const on = await judge(row, row.scenes.map((scene) => burstsOf(scene, rate, 0)), rate);
+        expect(on instanceof LevelFloorError, `${row.id}: ${String(on)}`).toBe(false);
+        const off = await judge(row, row.scenes.map((scene) => burstsOf(scene, rate, shiftBefore(scene, rate))), rate);
+        expect(off instanceof LevelFloorError, `${row.id} moved before its note: ${String(off)}`).toBe(true);
+      }
+    });
+  }
 });
 
 describe("resolveContractRows", () => {

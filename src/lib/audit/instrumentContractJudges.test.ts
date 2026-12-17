@@ -392,6 +392,25 @@ describe("judgeRepeats", () => {
   });
 });
 
+describe("renders of unequal length", () => {
+  /** `a` followed by `extra` frames of exact silence */
+  const padded = (a: StereoRender, extra: number): StereoRender => {
+    const left = new Float32Array(a.left.length + extra), right = new Float32Array(a.right.length + extra);
+    left.set(a.left);
+    right.set(a.right);
+    return { left, right, rate: a.rate };
+  };
+  it("judgeRepeats and judgeIdentical read differs, the tail silent or not", async () => {
+    const a = stereo(sine(440));
+    for (const b of [padded(a, 100), stereo(sine(440).subarray(0, a.left.length - 100))]) {
+      const repeats = await judgeRepeats(HOLDS, a, b);
+      expect(repeats.status).toBe("differs");
+      expect(repeats.figure).toMatch(/lengths differ/);
+      expect((await judgeIdentical(HOLDS, a, b)).status).toBe("differs");
+    }
+  });
+});
+
 describe("judgeDiffers", () => {
   it("one differing bit is not a different note: differs (it held on a hash)", async () => {
     const a = stereo(sine(440)), b = stereo(sine(440));

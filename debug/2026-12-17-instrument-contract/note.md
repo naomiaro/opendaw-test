@@ -235,6 +235,12 @@ larger of the row's limit and 1 ms (`ONSET_RISE_SECONDS`: under one 128-frame qu
 quantum late still reads differs); every row of both runs holds under it (the largest crossing against its limit:
 Guitar +172 / +184, Tubular +57 / +63). Cubed's floor variant is unchanged.
 
+Level floors, read again: the reported tuning rows (`reportRatio`) read with no floor, and the tuning rows that expect
+byte-identical renders took the floor over the whole render, so a sound before the note stood for it. Both now take
+it on the note's own windows; a test synthesises a burst over every pitch, release, onset and tuning row's notes (it
+clears the floor) and moves it to end just before the first note (`LevelFloorError`), at both rates. Two renders of
+unequal length now read differs in `judgeRepeats` and `judgeIdentical`, a silent tail or not.
+
 The Surgeon citations had dropped the `stock-devices/` segment; a profiles test now resolves every `…/….rs:N`
 citation in the profiles, rows, judges, readers, scene and types files against the checkout (the file exists, its
 highest cited line is inside it, and a citation with a directory starts at `crates/`). It caught 49 paths written

@@ -473,7 +473,8 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
       add({
         id: rowId, check: "tuning", authority: tuning.authority, expected: holds, scenes,
         claim: `ignores the project's A4: A4 ${A4_HZ} and ${TUNED_A4_HZ} Hz render byte-identical`,
-        judge: (renders) => judgeIdentical(holds, ...two(renders, rowId)),
+        // the level floor on the note's own windows: a sound elsewhere in the render must not stand for the note
+        judge: (renders, rate) => judgeIdentical(holds, ...two(renders, rowId), pitchWindows(profile, rate)),
       });
     } else {
       const reader = readerOf(profile, "the tuning row");
