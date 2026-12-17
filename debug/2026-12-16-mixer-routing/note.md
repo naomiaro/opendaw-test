@@ -5,7 +5,8 @@ manual gives the fader as −54..+6 dB, the volume field runs −96..+6 dB. Besi
 send's header says "PRE-fader"; the engine honours Pre and Post, default Post, measured) and three source-row
 behaviours the manuals do not describe, kept as questions for the maintainer (a soloed sender silences its FX return;
 a Pre send from a unit silenced by solo is still heard through a kept bus; a solo on the master silences nothing).
-Nothing drafted or posted yet. A standing check after SDK upgrades (deterministic, offline, no hardware, about five
+Drafted for the user's read, not posted: [fader range](drafts/TO-REVIEW-openDAW-fader-range.md),
+[solo questions](drafts/TO-REVIEW-openDAW-solo-questions.md); the stale comment is not drafted (finding 2). A standing check after SDK upgrades (deterministic, offline, no hardware, about five
 seconds per rate).
 **SDK:** `@opendaw/studio-sdk@0.1.7` (openDAW checkout at `a829cd07f`, the release commit).
 **Page:** [`mixer-routing-audit-debug-demo.html`](../../mixer-routing-audit-debug-demo.html)
@@ -247,6 +248,8 @@ from the crates before the first run, as the Method says. The lines that explain
 Read: the manual's bottom is not the field's. Which one is meant is the maintainer's choice; −96 is what the SDK and
 its fader use.
 
+Draft (not posted): [`drafts/TO-REVIEW-openDAW-fader-range.md`](drafts/TO-REVIEW-openDAW-fader-range.md).
+
 ### 2. The aux send's header comment says "PRE-fader"; the engine honours Pre and Post, default Post (source comment)
 
 - `crates/engine-env/src/aux_send.rs:1`: "taps a unit's POST-effects / PRE-fader buffer".
@@ -258,6 +261,11 @@ its fader use.
   (post-fader)" (`mixer.md:88`) holds for the default.
 
 Read: the comment is stale; the behaviour is as the binding describes. Cosmetic.
+
+Not drafted: the comment is in no published package (neither it nor the `mod.rs:897` one is in `node_modules/@opendaw`),
+and nothing an SDK app meets disagrees with the manual (sends default to Post, as `mixer.md:88` says). openDAW#402 is
+where Post sends were added, which is likely when the comment went stale (inferred). The `mod.rs:897` comment goes into
+the solo draft only as context for question 3.
 
 ### 3. Questions: solo behaviours the manual does not describe (source rows, all as the source says)
 
@@ -280,6 +288,9 @@ intent rather than a defect:
   says the output unit "never joins `audio_units`", which the `is_output` field and its use at `:981` contradict. The
   row cannot tell the comment's reading (the master's solo not counted) from the code's (counted, every feeder kept):
   both silence nothing; it guards the third outcome (counted and not walked, which would silence everything).
+
+Draft (not posted), the three as questions in one issue:
+[`drafts/TO-REVIEW-openDAW-solo-questions.md`](drafts/TO-REVIEW-openDAW-solo-questions.md).
 
 ## What the plug-in delay compensation page guards, and what this audit adds
 
