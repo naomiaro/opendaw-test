@@ -1,4 +1,4 @@
-**Not posted. NOT READY: the page has not run; the Measured table is empty until it has.**
+**Not posted.**
 **Target:** andremichelle/openDAW (issue)
 **Title:** Cubed: at Env Mod 0 the cutoff still follows the envelope; the manual says the filter stays put
 
@@ -10,14 +10,18 @@ On SDK 0.1.8, Cubed's manual says of Env Mod (`cubed.md:61`): "At 0% the filter 
 the sound is static." At Env Mod 0 the engine still moves the cutoff with the filter envelope: it opens on each note
 and closes as the envelope falls. I can't tell whether the manual or the engine is meant.
 
-**Measured** (Chrome ___, offline renders at page rates 48 kHz and 44.1 kHz, ____). Key 36 held 2 s at velocity 0.5
-(no accent), Resonance 0; harmonic 5 against harmonic 1, read every 20 ms from 10 ms to 1.8 s after the note:
+**Measured** (Chrome 158, offline renders at page rates 48 kHz and 44.1 kHz, 2026-12-17, one run each). Key 36
+held 2 s at velocity 0.5 (no accent), Resonance 0; harmonic 5 against harmonic 1, read every 20 ms from 10 ms to 1.8 s
+after the note (90 reads, six periods each under a Hann window):
 
-| Env Mod | Cutoff | 48 kHz: h5 − h1 moves by | first → last | 44.1 kHz | first → last |
-|---|---|---|---|---|---|
-| 0 | 0 | ___ dB | ___ → ___ dB | ___ dB | ___ → ___ dB |
-| 1 | 0 (control) | ___ dB | | ___ dB | |
-| 0 | 1 (control, cutoff far above both harmonics) | ___ dB | | ___ dB | |
+| Env Mod | Cutoff | h5 − h1 moves by (48 / 44.1 kHz) | first → last |
+|---|---|---|---|
+| 0 | 0 | 5.53 / 5.53 dB | −25.68 → −31.21 dB |
+| 1 | 0 (control: a sweep) | 22.79 / 22.80 dB | −16.93 → −39.73 dB |
+| 0 | 1 (control: the cutoff far above both harmonics) | 0.20 / 0.20 dB | −13.41 → −13.61 dB |
+
+At Env Mod 0 the upper harmonic falls 5.5 dB against the fundamental over the note, so the sound is not static: the
+filter starts more open and closes as the envelope falls.
 
 Page: https://opendaw-test.pages.dev/instrument-claims-debug-demo?row=cubed-env-mod (`&rate=44100` for the second
 rate). Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-cubed-env-mod-residual/note.md

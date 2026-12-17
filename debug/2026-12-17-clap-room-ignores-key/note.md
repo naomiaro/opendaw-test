@@ -1,7 +1,6 @@
 # openDrum Clap: the room's band does not follow the key as Tone does
 
-**Status:** SDK `@opendaw/studio-sdk@0.1.8`; the page is built, **not yet run**. Not filed. Draft, NOT READY until the
-page has run: [`drafts/TO-REVIEW-openDAW-clap-room-ignores-key.md`](./drafts/TO-REVIEW-openDAW-clap-room-ignores-key.md).
+**Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), not filed. Draft: [`drafts/TO-REVIEW-openDAW-clap-room-ignores-key.md`](./drafts/TO-REVIEW-openDAW-clap-room-ignores-key.md).
 **Found by:** reading `clap.rs` for the instrument contract audit's clap rows
 ([note](../2026-12-17-instrument-contract/note.md); the audit reads the hands' band, not the room).
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
@@ -36,17 +35,38 @@ widens it.
 
 ## Measured
 
-**Not yet run.** URLs, a real click on Run each, a fresh load each:
+Chrome 158 (the user's Chrome, a real click, a fresh load each), macOS, offline renders at page rates 48 000 and
+44 100 Hz, 2026-12-17, one run each on commit `7f2da4e` (`?row=all`; summaries
+`.verify-output/instrument-claims-1797548041680.json` and `-1797548085670.json`, not committed). `data-clap-room` BUG
+PRESENT at both rates.
 
-- `https://localhost:5180/instrument-claims-debug-demo.html?row=clap-room`
-- `https://localhost:5180/instrument-claims-debug-demo.html?row=clap-room&rate=44100`
+Room off, SHA-256 (first 16 hex digits):
 
-(`?row=all` runs this row and `cubed-env-mod` in one load.)
+| pair | 48 kHz | 44.1 kHz |
+|---|---|---|
+| key 48 at Tone 1000 / key 60 at Tone 500 | `825e0c24aa1a3112` both | `77196c07c28e0a04` both |
+| key 72 at Tone 1000 / key 60 at Tone 2000 | `85053f5f5821d6ad` both | `430d5eddc07bef92` both |
 
-What a model predicts (white noise through two Cytomic SVFs as `clap.rs:229-230`, an approximate room envelope, read
-with the page's `readRoom`; not a render): key 48 against Tone 500, room centroid +8.2 st, level −4.4 dB; key 72 against
-Tone 2000, −6.3 st, +0.7 dB; Tone 500 and Tone 2000 against Tone 1000, −13.1 and +11.2 st (44.1 kHz within 0.15 st
-of these).
+Room on, the room 10..200 ms after the note (every pair's renders differ):
+
+| scene | 48 kHz level dBFS | 48 kHz centroid Hz | 44.1 kHz level dBFS | 44.1 kHz centroid Hz |
+|---|---|---|---|---|
+| key 48, Tone 1000 | −38.27 | 802.6 | −38.04 | 793.7 |
+| key 60, Tone 500 | −34.88 | 518.2 | −34.59 | 525.8 |
+| key 72, Tone 1000 | −27.63 | 1249.0 | −27.37 | 1243.1 |
+| key 60, Tone 2000 | −29.40 | 1968.3 | −29.24 | 1974.3 |
+| key 60, Tone 1000 | −31.44 | 996.6 | −31.18 | 980.5 |
+
+| | 48 kHz | 44.1 kHz |
+|---|---|---|
+| key 48 against Tone 500: room centroid / level | +7.57 st / −3.39 dB | +7.13 st / −3.45 dB |
+| key 72 against Tone 2000: room centroid / level | −7.87 st / +1.76 dB | −8.01 st / +1.87 dB |
+| control: Tone 500 / Tone 2000 against Tone 1000 | −11.32 / +11.78 st | −10.79 / +12.12 st |
+
+With the room off a key 12 below or above 60 renders bit-identical to key 60 at half or double Tone. With the room on,
+the low key's room is 3.4 dB quieter with its band centred 7.1..7.6 semitones higher than Tone 500's; the high key's is
+1.8 dB louder, centred 7.9..8.0 semitones lower than Tone 2000's. The model (white noise through two Cytomic SVFs as
+`clap.rs:229-230`, read with `readRoom`) predicted +8.2 st / −4.4 dB and −6.3 st / +0.7 dB.
 
 ## Not measured
 

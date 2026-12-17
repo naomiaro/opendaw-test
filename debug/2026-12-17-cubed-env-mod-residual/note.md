@@ -1,7 +1,7 @@
 # Cubed at Env Mod 0: the cutoff still moves with the envelope
 
-**Status:** SDK `@opendaw/studio-sdk@0.1.8`; the page is built, **not yet run**. Not filed. A question (is the manual
-or the engine meant?). Draft, NOT READY until the page has run:
+**Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), not filed. A question (is the
+manual or the engine meant?). Draft:
 [`drafts/TO-REVIEW-openDAW-cubed-env-mod-residual.md`](./drafts/TO-REVIEW-openDAW-cubed-env-mod-residual.md).
 **Found by:** the instrument contract audit's set-up ([note](../2026-12-17-instrument-contract/note.md), First runs:
 Cubed's pitch scenes open the cutoff because Env Mod 0 leaves `env_mod_residual` on it).
@@ -37,16 +37,22 @@ full depth, so the filter opens on each note and closes as the envelope falls.
 
 ## Measured
 
-**Not yet run.** URLs, a real click on Run each, a fresh load each:
+Chrome 158 (the user's Chrome, a real click, a fresh load each), macOS, offline renders at page rates 48 000 and
+44 100 Hz, 2026-12-17, one run each on commit `7f2da4e` (`?row=all`; summaries
+`.verify-output/instrument-claims-1797548041680.json` and `-1797548085670.json`, not committed). `data-cubed-env-mod`
+BUG PRESENT at both rates. 90 reads per scene.
 
-- `https://localhost:5180/instrument-claims-debug-demo.html?row=cubed-env-mod`
-- `https://localhost:5180/instrument-claims-debug-demo.html?row=cubed-env-mod&rate=44100`
+| scene | Env Mod | Cutoff | h5 − h1 span dB | first dB | last dB | quietest h1 dBFS |
+|---|---|---|---|---|---|---|
+| `env-mod-0` | 0 | 0 | 5.53 / 5.53 | −25.68 / −25.68 | −31.21 / −31.21 | −52.6 / −52.6 |
+| `control-swept` | 1 | 0 | 22.79 / 22.80 | −16.93 / −16.93 | −39.73 / −39.73 | −56.6 / −56.6 |
+| `control-static` | 0 | 1 | 0.20 / 0.20 | −13.41 / −13.41 | −13.61 / −13.61 | −46.1 / −46.1 |
 
-(`?row=all` runs this row and `clap-room` in one load.)
-
-What a model predicts (the classifier's additive model of `voice.rs`, a band-limited saw through the ladder with the
-VCA left out, not a render; the same at both rates): `env-mod-0` span 5.53 dB, first −25.67, last −31.20;
-`control-swept` 22.71 dB; `control-static` 0.21 dB; the model with the cutoff held still 0.00 dB.
+(48 kHz / 44.1 kHz.) At Env Mod 0 the ratio falls 5.53 dB over the note; the swept control moves 22.8 dB, the
+far-cutoff control 0.20 dB. The figures match the model's (5.53, 22.71, 0.21; the classifier's additive model of
+`voice.rs`, a band-limited saw through the ladder with the VCA left out) within 0.1 dB. The `control-static` scene is
+not a held cutoff: the residual still sweeps there, far above both harmonics. A held cutoff reads 0.00 dB in the model
+and under 0.05 dB on a synthesized fixed spectrum in `instrumentClaims.test.ts`.
 
 ## Not measured
 

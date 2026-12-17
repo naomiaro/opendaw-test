@@ -32,9 +32,9 @@ against 440. The samplers (Nano, Playfield, Sampler) and the shaker render bit-i
   `host_base_frequency`".
 - The done plan `plans/done/base-frequency.md:77`: "Future instrument processors should follow the same pattern: read
   `this.context.baseFrequency` instead of hardcoding 440." (written for the TS processors).
-- This repo's skill, `plugins/opendaw/skills/opendaw/references/time-pitch.md:236-237`: "Only the synthesizing
-  instruments read it: Vaporisateur, Neon, Korpus, Tubular, Guitar and OpenDrum." (our own reading; it leaves Cubed,
-  Surgeon and Apparat out without saying so).
+- This repo's skill, `plugins/opendaw/skills/opendaw/references/time-pitch.md` (Project tuning): listed only the
+  followers when these rows ran; it now names Cubed, Surgeon and Apparat as not following, with these rows as its
+  evidence.
 
 ## Measured
 
@@ -90,10 +90,10 @@ Surgeon with a pattern playing (its Tune is set in Hz); a live A4 change while a
 
 A follower reads 0.9999 st on its `tuning-*` row; its profile's `projectTuning` would move from `reported` to an
 `as-source` expectation (`src/lib/audit/instrumentContractProfiles/synths.ts`). If the answer is "by design", the rows
-stay `reported` and the skill's list says so.
+stay `reported`, as the skill's list already says.
 
 ## Internal (never in the issue)
 
-- The skill's time-pitch.md list should name Cubed, Surgeon and Apparat as not following, whatever the answer.
+- The skill's time-pitch.md list is corrected to the measurement; revise it again if the answer changes the engine.
 - Apparat: an A4 for scripts could be a global (as code-editor scripts have) or the host folding it into `cent` as
   OpenDrum folds it into its transpose. Not ours to propose.

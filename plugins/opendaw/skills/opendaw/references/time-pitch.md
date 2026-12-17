@@ -233,11 +233,18 @@ const sections = Array.from(track.iterateAll());
 ## Project tuning
 
 `project.rootBox.baseFrequency`: A4 in Hz, default 440, range `BaseFrequencyRange` (400–480) with
-`Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. Only the synthesizing instruments read it:
-Vaporisateur, Neon, Korpus, Tubular, Guitar and OpenDrum. The samplers (Nano, Playfield, Soundfont), audio regions,
-clips and sample playback are unaffected (upstream crate: crates/engine/src/lib.rs `host_base_frequency`,
-crates/stock-devices/device-*/src, crates/opendrum-device/src/lib.rs; measured for Neon and Vaporisateur: 440 →
-466.16 Hz moves the fundamental by 1.0595). To make audio follow the project tuning, derive cents and apply them through a play
+`Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. The instruments that read it at note-on:
+Vaporisateur, Neon, Korpus, Tubular, Guitar, every pitched OpenDrum voice, and a Composite through its layers. Cubed
+and Surgeon do not: both compute their frequency against a fixed 440 Hz (Cubed's own Tuning knob still applies). An
+Apparat script gets no project A4: the host passes it the key, velocity and cents only, and its globals hold
+`sampleRate` alone, so a script follows the project tuning only if it is given the value another way. The samplers
+(Nano, Playfield, Sampler, Soundfont), audio regions, clips and sample playback are unaffected (upstream crate:
+crates/engine/src/lib.rs `host_base_frequency`, crates/stock-devices/device-*/src,
+crates/stock-devices/opendrum/opendrum-device/src/lib.rs; Cubed crates/stock-devices/device-cubed/src/voice.rs,
+Surgeon crates/stock-devices/device-surgeon/src/voice.rs; measured, offline at 48 and 44.1 kHz: 440 → 466.16 Hz
+moves Vaporisateur, Neon, Korpus, Tubular, Guitar, Composite and the pitched OpenDrum voices 0.999 to 1.009
+semitones, and Cubed, Surgeon with its pattern Off and an Apparat script computing against 440 by 0; Nano, Playfield
+and Sampler render bit-identical). To make audio follow the project tuning, derive cents and apply them through a play
 mode with independent pitch:
 
 ```ts
