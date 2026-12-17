@@ -1,7 +1,7 @@
 // Plain Node must load this file: no SDK value imports.
 /**
  * Family 2 (strip, manual: mixer.md §1.5–§1.9) and family 3 (strip, source: the balance law of
- * `crates/engine-env/src/channel_strip.rs:118-121`, left × (1 − max(pan, 0)), right × (1 + min(pan, 0))), plus the
+ * `crates/engine-env/src/channel_strip.rs` `retarget` (lines in PAN_LAW), left × (1 − max(pan, 0)), right × (1 + min(pan, 0))), plus the
  * positive controls of the pan reader and of the peak-silence reader. Unit A plays TONE straight to the master; every level is read against the input.
  */
 import type { Constraints } from "@opendaw/lib-box";
@@ -29,7 +29,7 @@ const faderRange = (holds: MrStatus) =>
     };
   };
 
-const PAN_LAW = "source: crates/engine-env/src/channel_strip.rs:118-121 — the strip's pan is a linear balance law";
+const PAN_LAW = "source: crates/engine-env/src/channel_strip.rs:120-121 — the strip's pan is a linear balance law";
 
 export const STRIP_ROWS: readonly MrAnyRow[] = [
   renderRow({

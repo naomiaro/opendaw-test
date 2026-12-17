@@ -1,17 +1,18 @@
 // Plain Node must load this file: no SDK value imports.
 /**
  * Family 4 (signal flow, manual: mixer.md §1.3 and §2, audio-bus.md "Sends vs Direct Routing") and family 5 (signal
- * flow, source: the send taps of `crates/engine/src/audio_unit/routing.rs:401-402`, Post at `strip()`, Pre at
- * `pre_strip()`; the send's balance law in `crates/engine-env/src/aux_send.rs`; the `routing` field's schema default
- * Post), plus the send-level reader's positive control. A return is read alone (`returnAlone`): unit A's own output
- * goes into a muted bus, so the master holds only what the send carried.
+ * flow, source: the send taps in `resolve_sends` (lines in ROUTING_TAP), Post at `strip()`, Pre at `pre_strip()`; the
+ * send's balance law in `crates/engine-env/src/aux_send.rs` `retarget`; the `routing` field's schema default Post), plus
+ * the send-level reader's positive control. A return is read alone (`returnAlone`): unit A's own output goes into a
+ * muted bus, so the master holds only what the send carried.
+ * aux_send.rs's header comment ("POST-effects / PRE-fader buffer") is stale on the tap point; routing.rs is the authority.
  */
 import {
   directWithSend, gainsDb, HALF_DB, leftSilent, returnAlone, silentAgainstCompanion, sumOfRenders, TONE, TONE_SECONDS,
 } from "./common";
 import { renderRow, type MrAnyRow } from "./types";
 
-const SIGNAL_FLOW = "mixer.md §2 Signal Flow: \"2. Fader adjusts level 3. Pan positions in the stereo field 4. Sends tap signal to buses (post-fader)\"";
+const SIGNAL_FLOW = "mixer.md §2 Signal Flow (excerpt): \"… 2. Fader adjusts level 3. Pan positions in the stereo field 4. Sends tap signal to buses (post-fader) …\"";
 const ROUTING_TAP = "source: crates/engine/src/audio_unit/routing.rs:401-402 — a Post send taps the unit's strip output, a Pre send its pre-strip buffer (before volume, pan and mute)";
 
 export const FLOW_ROWS: readonly MrAnyRow[] = [
@@ -90,7 +91,7 @@ export const FLOW_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "flow-send-pan-law", family: "flow", authority: "source", label: "Send pan −0.5: right halved",
-    claim: "source: crates/engine-env/src/aux_send.rs:5-7 — the send's pan is the strip's linear balance law: send pan −0.5 reads the return's left at 0 dB, its right at −6.02 dB",
+    claim: "source: crates/engine-env/src/aux_send.rs `retarget` — the send's pan is the strip's linear balance law: send pan −0.5 reads the return's left at 0 dB, its right at −6.02 dB",
     seconds: TONE_SECONDS,
     renders: [{ label: "A at centre, send pan −0.5, return alone", scene: returnAlone({}, { panning: -0.5 }) }],
     judge: gainsDb(0, TONE, 0, HALF_DB),

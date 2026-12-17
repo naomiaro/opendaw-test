@@ -1,7 +1,7 @@
 // Plain Node must load this file: no SDK value imports (the scene types are type-only).
 /**
  * Family 7 (solo, manual: mixer.md §1.9) and family 8 (solo, source: `crates/engine/src/audio_unit/mod.rs`
- * `update_solo`, ~895-983), plus the positive controls of the tone-silence and the tone-gain readers.
+ * `update_solo`, lines in UPDATE_SOLO), plus the positive controls of the tone-silence and the tone-gain readers.
  *
  * Each unit plays its own tone (A 440 Hz, B 660 Hz, C 990 Hz, each −20 dBFS), so one render tells which units are
  * heard: every tone is read on its own DFT bin over the settled window (0.25–0.75 s, 0.5 s: 220, 330 and 495 whole
@@ -15,7 +15,7 @@
  * routes (`routed` and audio sinks, never sends) recursively, and from each soloed BUS to all its feeders (routed
  * units, aux senders, sinks), recursively. The master is registered in the bus registry like any bus
  * (`audio_unit/wiring.rs:108`), so units routed to the master carry it as `routed` and the input walk from a soloed
- * master reaches them. A Pre send taps `pre_strip()` (`audio_unit/routing.rs:401-402`), before the strip whose
+ * master reaches them. A Pre send taps `pre_strip()` (`audio_unit/routing.rs` `resolve_sends`, flow.ts ROUTING_TAP), before the strip whose
  * `forced_silent` applies.
  */
 import { sineSignal, type AesSignal } from "../audioEffectSemanticsSignals";
@@ -179,7 +179,7 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
   renderRow({
     id: "solo-pre-send-from-silenced-unit-heard", family: "solo", authority: "source",
     label: "A Pre send from a unit silenced by solo still feeds its bus",
-    claim: `${UPDATE_SOLO} with crates/engine/src/audio_unit/routing.rs:401-402: A soloed into G keeps G audible (output walk); B, not soloed, to the master with a Pre send into G, is forced silent at its strip but its Pre tap comes before the strip — A at 0 dB, B at 0 dB (heard through G only: B's own output would add +6.02 dB), C to the master silent`,
+    claim: `${UPDATE_SOLO} with the Pre tap of crates/engine/src/audio_unit/routing.rs resolve_sends: A soloed into G keeps G audible (output walk); B, not soloed, to the master with a Pre send into G, is forced silent at its strip but its Pre tap comes before the strip — A at 0 dB, B at 0 dB (heard through G only: B's own output would add +6.02 dB), C to the master silent`,
     seconds: TONE_SECONDS,
     renders: [{
       label: "A soloed into G, B to the master with a Pre send to G, C to the master",
@@ -195,7 +195,7 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "solo-on-master-silences-nothing", family: "solo", authority: "source", label: "Solo on the master silences nothing",
-    claim: `${UPDATE_SOLO}, mod.rs:929-938: the output unit's own solo counts toward has_solo, and the input walk from the master keeps every unit routed to it, through buses too (the comment at mod.rs:897, "never joins audio_units", says the master's solo would not count; both readings silence nothing) — master soloed, A into g, B and C to the master: all at 0 dB; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
+    claim: `${UPDATE_SOLO}: the output unit's own solo counts toward has_solo, and the input walk from the master keeps every unit routed to it, through buses too (update_solo's own doc comment, "never joins audio_units", says the master's solo would not count; both readings silence nothing) — master soloed, A into g, B and C to the master: all at 0 dB; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
     seconds: TONE_SECONDS,
     renders: [
       { label: "master soloed, A into g, B and C to the master", scene: masterSoloScene(true) },
