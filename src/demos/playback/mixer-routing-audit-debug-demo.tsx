@@ -75,6 +75,8 @@ interface MrSummary {
   runToken: number;
   sdkVersion: string;
   rate: number;
+  /** The run's selection as the URL gave it ("all" when absent), so a row or family run's file reads as one */
+  selection: { row: string; family: string };
   elapsedMs: number;
   userAgent: string;
   counts: { ok: number; notOk: number; errored: number };
@@ -246,7 +248,8 @@ const App: React.FC = () => {
       errored: out.filter((r) => r.status === "error").length,
     };
     const summary: MrSummary = {
-      schemaVersion: MR_SCHEMA_VERSION, runToken, sdkVersion: OPENDAW_SDK_VERSION, rate: RATE, elapsedMs: elapsed,
+      schemaVersion: MR_SCHEMA_VERSION, runToken, sdkVersion: OPENDAW_SDK_VERSION, rate: RATE,
+      selection: { row: params.get("row") ?? "all", family: params.get("family") ?? "all" }, elapsedMs: elapsed,
       userAgent: navigator.userAgent, counts: tally, rows: out,
     };
     // the tally first, so a failed upload still leaves the counts readable on #audit-state

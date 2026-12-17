@@ -15,14 +15,13 @@
 import { judgeAll, judgePeakRange, SUM_TOLERANCE_ABS, type MrStatus } from "../mixerRoutingJudges";
 import type { DeviceSpec, SceneSpec } from "../mixerRoutingScene";
 import {
-  DRY, FX, gainsDb, leftSilent, returnAlone, rmsDiffDb, silentAgainstCompanion, sumOfRenders, TONE, TONE_B,
+  DRY, FX, G, gainsDb, leftSilent, returnAlone, rmsDiffDb, silentAgainstCompanion, sumOfRenders, TONE, TONE_B,
   TONE_SECONDS, TONE_SUM, withValue,
 } from "./common";
 import { renderRow, type MrAnyRow } from "./types";
 
 export const SHAPER_INPUT_GAIN_DB = 12;
 const SHAPER: DeviceSpec = { on: "g", kind: "waveshaper", settings: { inputGain: SHAPER_INPUT_GAIN_DB } };
-const G = { key: "g", kind: "bus" } as const;
 
 /** Units with these signals routed into bus g, with g's strip and devices */
 const intoG = (regions: SceneSpec["regions"], g: SceneSpec["strips"] = {}, devices: readonly DeviceSpec[] = []): SceneSpec => ({

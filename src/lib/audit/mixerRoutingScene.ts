@@ -3,7 +3,10 @@
  *
  * The live project holds three Tapes (A, B, C) and nothing else the audit adds: `buildLiveRig` creates them once at
  * boot and compiles each latency script once on a holder Tape, keeps the headered code, and deletes the holder
- * again (even a muted unit's declared latency counts toward compensation, so it must not reach a render copy).
+ * again (even a muted unit's declared latency counts toward compensation, so it must not reach a render copy: the
+ * export regression audit's latency cases declare on a muted holder, `exportRegressionProject.ts` LATENCY_DEVICES,
+ * and its `script-150ms-parallel` case reports that holder's latency, debug/2026-11-06-export-regression/note.md,
+ * "The controls").
  * A row's scene goes on its render copy only, inside `renderOfflineSlice`'s `mutateCopy`: `buildScene` removes the
  * master Maximizer (exactly one, or it throws), `applyScene` builds the buses and writes regions, routes, strips and
  * sends, and `buildScene` inserts the devices.
@@ -322,12 +325,19 @@ export async function buildLiveRig(project: Project, scripts: ReadonlyMap<string
       pending = cause;
       throw cause;
     } finally {
-      editing.modify(() => api.deleteAudioUnit(holder));
-      // a failed compile's error stays the one thrown: a holder left behind is then logged, not thrown over it
-      if (boxGraph.findBox(holderUuid).nonEmpty()) {
-        const left = new Error("the holder Tape is still on the project after its delete");
-        if (pending === undefined) throw left;
-        console.error(`[mixer-routing] ${left.message}`);
+      // a failed compile's error stays the one thrown: a failed delete, or a holder left behind, is then logged, not
+      // thrown over it
+      let leftBehind: unknown = undefined;
+      try {
+        editing.modify(() => api.deleteAudioUnit(holder));
+        if (boxGraph.findBox(holderUuid).nonEmpty()) leftBehind = new Error("the holder Tape is still on the project after its delete");
+      } catch (cause) {
+        leftBehind = cause;
+      }
+      if (leftBehind !== undefined) {
+        if (pending === undefined) throw leftBehind;
+        const message = leftBehind instanceof Error ? leftBehind.message : String(leftBehind);
+        console.error(`[mixer-routing] holder delete failed while a compile error is pending: ${message}`);
       }
     }
   }

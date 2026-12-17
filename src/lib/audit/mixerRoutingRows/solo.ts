@@ -23,7 +23,7 @@ import { peakDb } from "../audioEffectSemanticsReaders";
 import { fmt, LEVEL_FLOOR_DB, LevelFloorError } from "../audioEffectSemanticsJudges";
 import { judgeAll, judgeToneGainDb, judgeToneSilent, type MrStatus, type MrVerdict } from "../mixerRoutingJudges";
 import type { SceneSpec, StripSettings, UnitKey } from "../mixerRoutingScene";
-import { DRY, FX, settled, TONE_SECONDS } from "./common";
+import { CHANNELS, DRY, FX, G, inputOf, settled, TONE_SECONDS } from "./common";
 import { renderRow, type MrAnyRow, type MrContext, type MrJudge } from "./types";
 
 const SOLO_DBFS = -20;
@@ -43,7 +43,6 @@ const regionsOf = (...units: UnitKey[]): SceneSpec["regions"] =>
   Object.fromEntries(units.map((unit) => [unit, SOLO_TONES[unit].signal.key]));
 
 const SOLO: StripSettings = { solo: true };
-const CHANNELS = ["left", "right"] as const;
 
 /** What a render should hold: each unit's tone at a gain in dB against its input, or silent */
 type Heard = Partial<Record<UnitKey, number | "silent">>;
@@ -74,8 +73,7 @@ function judgeRender(
     }
     for (const [unit, e] of entries) {
       const { hz, signal } = SOLO_TONES[unit];
-      const input = ctx.inputs.get(signal.key);
-      if (input === undefined) throw new Error(`no input signal "${signal.key}" in the context`);
+      const input = inputOf(ctx, signal.key);
       parts[`${label}${unit} ${name}`] = e === "silent"
         ? judgeToneSilent(holds, out, hz, floorHz, window, ctx.rate, floorOut)
         : judgeToneGainDb(holds, out, input[c], hz, e, window, ctx.rate);
@@ -116,7 +114,6 @@ const senderScene = (solo: boolean): SceneSpec => ({
   sends: [{ from: "A", to: FX.key }],
 });
 
-const G = { key: "g", kind: "bus" } as const;
 
 /** A and B into g, C to the master; A soloed when `solo` */
 const memberScene = (solo: boolean): SceneSpec =>

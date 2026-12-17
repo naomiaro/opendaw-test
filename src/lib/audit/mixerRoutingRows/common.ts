@@ -57,13 +57,14 @@ export const wholeRender = (rate: number): [number, number] => [0, Math.round((T
 
 // ---- judge shapes -----------------------------------------------------------------------------------------------
 
-const inputOf = (ctx: MrContext, key: string): Stereo => {
+/** The input signal `key` of the context, or a throw */
+export const inputOf = (ctx: MrContext, key: string): Stereo => {
   const input = ctx.inputs.get(key);
   if (input === undefined) throw new Error(`no input signal "${key}" in the context`);
   return input;
 };
 
-const CHANNELS = ["left", "right"] as const;
+export const CHANNELS = ["left", "right"] as const;
 
 /** Render `index`'s channels against the input signal, left at `dbL` and right at `dbR` */
 export const gainsDb = (index: number, signal: AesSignal, dbL: number, dbR: number = dbL) =>
@@ -130,6 +131,8 @@ export const withValue = (verdict: MrVerdict, key: string, value: number, note: 
 /** The FX bus a return is read from, and the muted bus a sender's own output is put into */
 export const FX: BusSpec = { key: "fx", kind: "aux" };
 export const DRY: BusSpec = { key: "dry", kind: "bus" };
+/** The group bus `g` the bus, solo and delay compensation rows route into */
+export const G = { key: "g", kind: "bus" } as const satisfies BusSpec;
 
 /**
  * Unit A plays TONE with one send to `fx`; A's own output goes into the muted `dry` bus, so the master holds the

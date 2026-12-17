@@ -22,7 +22,7 @@ import {
 import type { DeviceSpec, SceneSpec, UnitKey } from "../mixerRoutingScene";
 import { scriptKey } from "../mixerRoutingScripts";
 import { impulseTrainSignal, msToFrames } from "../mixerRoutingSignals";
-import { FX, TRAIN, TRAIN_DBFS, TRAIN_ONSET, TRAIN_SECONDS } from "./common";
+import { FX, G, TRAIN, TRAIN_DBFS, TRAIN_ONSET, TRAIN_SECONDS } from "./common";
 import { renderRow, type MrAnyRow, type MrJudge } from "./types";
 
 // ---- signals ----------------------------------------------------------------------------------------------------
@@ -100,7 +100,6 @@ const split = (devices: readonly DeviceSpec[]): SceneSpec => ({
   devices,
 });
 
-const G = { key: "g", kind: "bus" } as const;
 const MANUAL = "delay-compensation.md";
 const WHAT_IS = `(${MANUAL}, What is delay compensation?)`;
 const CAP = `"openDAW compensates up to 100 ms per path. If a path needs more, for example a script that declares \`// @latency 150\`, the other paths are delayed by the full 100 ms and no more. That path then plays later than the rest of the mix by whatever exceeds the limit. In the example, that is 50 ms." (${MANUAL}, The 100 ms limit)`;
