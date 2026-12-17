@@ -9,8 +9,8 @@
 // given the render's scene (modulators, assignments, lanes, bpm; the master Maximizer removed) by `applyModScene`, as a
 // slice (`renderOfflineSlice`) or driven op by op (`renderTransportScript`); a graph row checks the box graph of a
 // throwaway copy, terminated afterwards. Nothing a row builds reaches the live project. A row reads OK when its verdict
-// is the status it expects; any throw is an errored row. A gate row (probe-reference) that does not read OK stops the
-// run: every later row is recorded as not run.
+// is the status it expects; any throw is an errored row. A gate row (probe-reference, edge-saw) that does not read OK
+// stops the run: every later row is recorded as not run.
 // DOM contract: #audit-state carries data-audit-state walking idle → running:<row> → done | done:no-summary (a host
 // without the /__verify sink) | done:upload-failed (the rows finished, the upload failed otherwise) | error:<message>,
 // data-counts "ok,not-ok,errored" and data-elapsed-ms once the rows finished. The summary goes to the dev server's
@@ -277,8 +277,8 @@ const App: React.FC = () => {
             is one claim of the modulation manual or the engine source: its modulators and assignments are built on copies of
             the project and rendered offline, the master Maximizer removed, and the probes are read at the engine's 10-pulse
             update ticks. A row is OK when it reads what it expects: <Badge color="gray">as-claimed</Badge> for a manual
-            row, <Badge color="gray">as-source</Badge> for a source row, <Badge color="gray">reported</Badge> for a
-            measurement, <Badge color="gray">differs</Badge> for the positive controls. Offline render at {RATE} Hz, SDK{" "}
+            row, <Badge color="gray">as-source</Badge> for a source row, <Badge color="gray">differs</Badge> for the positive
+            controls. Offline render at {RATE} Hz, SDK{" "}
             {OPENDAW_SDK_VERSION}, modulator edge model: {MODULATOR_EDGE}.
           </Text>
           <Callout.Root color="gray">

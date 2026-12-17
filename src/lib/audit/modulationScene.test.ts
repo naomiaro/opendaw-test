@@ -17,6 +17,7 @@ import { probeScript, PROBE_PARAM } from "./modulationProbeScripts";
 import {
   applyModScene, buildRigUnits, probeParamOf, PROBE_KIND_OF, stemsConfig, WERKSTATT_PROBE_KEYS, type ModRig, type ModScene,
 } from "./modulationScene";
+import { PROBE_MAPPING } from "./modulationRows/model";
 
 // The package index reaches for AudioWorkletNode: the module under test gets the factories from their own file
 vi.mock("@opendaw/studio-core", async () => ({
@@ -102,6 +103,12 @@ const eventsOfRegion = (region: ValueRegionBox): ValueEventBox[] => {
 
 const regionsOf = (track: TrackBox): ValueRegionBox[] =>
   track.regions.pointerHub.incoming().map((pointer) => asInstanceOf(pointer.box, ValueRegionBox));
+
+describe("PROBE_KIND_OF", () => {
+  it("is the mapping the row model assumes for each probe", () => {
+    expect(PROBE_MAPPING).toEqual(PROBE_KIND_OF);
+  });
+});
 
 describe("buildRigUnits", () => {
   it("gives each of the six Tapes one constant source region and a probe, S a StereoTool", () => {

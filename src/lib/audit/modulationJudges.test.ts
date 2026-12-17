@@ -42,6 +42,17 @@ describe("modulationJudges", () => {
         expect(() => judgeIdentical("as-claimed", z, z.slice())).toThrow(MotionFloorError);
         expect(judgeIdentical("as-claimed", z, z.slice(), {allowStill: true}).status).toBe("as-claimed");
     });
+    it("judgeIdentical bitwise: −0 against +0 differs only under it", () => {
+        const a = Float32Array.from(ramp(8));
+        a[0] = 0;
+        const b = a.slice();
+        b[0] = -0;
+        expect(judgeIdentical("as-source", a, b).status).toBe("as-source");
+        const bitwise = judgeIdentical("as-source", a, b, {bitwise: true});
+        expect(bitwise.status).toBe("differs");
+        expect(bitwise.values.worstIndex).toBe(0);
+        expect(judgeIdentical("as-source", a, a.slice(), {bitwise: true}).status).toBe("as-source");
+    });
     it("judgeDiffers", () => {
         const a = Float32Array.from(ramp(8));
         const b = a.map(x => 1 - x);

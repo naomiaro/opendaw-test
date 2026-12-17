@@ -95,23 +95,25 @@ export function judgeBracketed(
     };
 }
 
+/** `bitwise`: compare by `Object.is`, so −0 and +0 differ (a bit-identity claim); otherwise by `===` */
 export function judgeIdentical(
-    holds: MrStatus, a: Float32Array, b: Float32Array, opts?: { allowStill?: boolean }
+    holds: MrStatus, a: Float32Array, b: Float32Array, opts?: { allowStill?: boolean; bitwise?: boolean }
 ): MrVerdict {
     requireFinite(a, "series a");
     requireFinite(b, "series b");
     if (opts?.allowStill !== true) {requireMotion(Array.from(a), "series a");}
     const n = Math.min(a.length, b.length);
+    const same = opts?.bitwise === true ? Object.is : (x: number, y: number) => x === y;
     let first = -1;
     for (let i = 0; i < n; i++) {
-        if (!Object.is(a[i], b[i]) && !(a[i] === b[i])) {first = i; break;}
+        if (!same(a[i], b[i])) {first = i; break;}
     }
     const ok = a.length === b.length && first === -1;
     return {
         status: pick(holds, ok),
-        figure: ok ? `${n} ticks bit-identical`
+        figure: ok ? `${n} values ${opts?.bitwise === true ? "bit-identical" : "identical"}`
             : a.length !== b.length ? `lengths differ: ${a.length} against ${b.length}`
-                : `first difference at tick ${first}: ${a[first]} against ${b[first]}`,
+                : `first difference at index ${first}: ${Object.is(a[first], -0) ? "-0" : a[first]} against ${Object.is(b[first], -0) ? "-0" : b[first]}`,
         values: {worstError: first < 0 ? null : num(Math.abs(a[first] - b[first])), worstIndex: first < 0 ? null : first, ticks: n}
     };
 }

@@ -1,0 +1,80 @@
+// Plain Node must load this file: no SDK value imports.
+/**
+ * Test fixtures for the sum, rate and LFO rows: a render synthesised from the textbook model (`model.ts`) at a render's
+ * own settings, each probe stem holding, from every update tick on, the model's value for that tick. Tests only.
+ */
+import { describe, expect, it } from "vitest";
+import { pulseToFrame, tickPulses } from "../modulationGrid";
+import type { ModScene, ProbeKey } from "../modulationScene";
+import type { TransportRender } from "../modulationTransport";
+import { modelTicks } from "./model";
+import type { ModelProbe } from "./fit";
+import type { ModAnyRow, ModRender, ModRow } from "./types";
+
+export const RATES = [48000, 44100] as const;
+
+export const framesOf = (spec: ModRender, rate: number): number => Math.ceil((spec.seconds ?? 1) * rate);
+
+export function synthStem(spec: ModRender, probe: ModelProbe, rate: number): Float32Array {
+  const grid = { rate, bpm: spec.scene.bpm, startPulse: spec.startPulse ?? 0, frames: framesOf(spec, rate) };
+  const ticks = tickPulses(grid).map((pulse) => ({ pulse, frame: pulseToFrame(grid, pulse), value: 0 }));
+  const model = modelTicks(spec.scene, probe, ticks, grid);
+  const out = new Float32Array(grid.frames);
+  ticks.forEach((tick, i) => out.fill(model[i].value, Math.max(0, Math.ceil(tick.frame))));
+  return out;
+}
+
+/** Every probe of `spec` from the model, except those given in `stems` */
+export function synthRender(spec: ModRender, rate: number, stems: Partial<Record<ProbeKey, Float32Array>> = {}): TransportRender {
+  return {
+    channels: spec.probes.flatMap((probe) => {
+      const given = stems[probe];
+      if (given === undefined && probe === "S") throw new Error("probe S has no model: give its stem");
+      const stem = given ?? synthStem(spec, probe as ModelProbe, rate);
+      return [stem, stem.slice()];
+    }),
+    marks: [],
+  };
+}
+
+export const withScene = (spec: ModRender, change: (scene: ModScene) => void): ModRender => {
+  const scene = structuredClone(spec.scene);
+  change(scene);
+  return { ...spec, scene };
+};
+
+export const lfoOf = (scene: ModScene, key: string) => {
+  const spec = scene.modulators.find((candidate) => candidate.key === key);
+  if (spec === undefined) throw new Error(`no modulator ${key}`);
+  return spec;
+};
+
+export function renderRowOf(rows: readonly ModAnyRow[], id: string): ModRow {
+  const row = rows.find((candidate) => candidate.id === id);
+  if (row === undefined || row.kind !== "render") throw new Error(`no render row ${id}`);
+  return row;
+}
+
+/**
+ * For each row named in `perturbations`: at both rates it reads its `expected` on renders synthesised from its own
+ * renders' model, and `differs` once the perturbation (one setting changed, applied to render `i`'s scene) is
+ * synthesised in their place.
+ */
+export function describeModelRows(rows: readonly ModAnyRow[], perturbations: Record<string, (scene: ModScene, i: number) => void>): void {
+  for (const [id, perturb] of Object.entries(perturbations)) {
+    describe(id, () => {
+      const row = renderRowOf(rows, id);
+      for (const rate of RATES) {
+        it(`reads ${row.expected} on its model at ${rate} Hz`, () => {
+          const verdict = row.judge(row.renders.map((spec) => synthRender(spec, rate)), { rate });
+          expect(verdict.status, verdict.figure).toBe(row.expected);
+        });
+        it(`differs with one setting perturbed at ${rate} Hz`, () => {
+          const renders = row.renders.map((spec, i) => synthRender(withScene(spec, (scene) => perturb(scene, i)), rate));
+          const verdict = row.judge(renders, { rate });
+          expect(verdict.status, verdict.figure).toBe("differs");
+        });
+      }
+    });
+  }
+}

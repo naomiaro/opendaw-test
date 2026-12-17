@@ -28,7 +28,7 @@ import {
   WerkstattParameterBox, type BoxIO,
 } from "@opendaw/studio-boxes";
 import {
-  InstrumentFactories, PluginAudioEffectAdapter, SchemaParameters, ScriptCompiler, TrackType, ValueRegionBoxAdapter,
+  InstrumentFactories, ModulationBoxAdapter, PluginAudioEffectAdapter, SchemaParameters, ScriptCompiler, TrackType, ValueRegionBoxAdapter,
   WerkstattDeviceBoxAdapter, type AutomatableParameterFieldAdapter, type ExportConfiguration,
   type ExportStemConfiguration, type ModulatorBox, isModulatorBox,
 } from "@opendaw/studio-adapters";
@@ -458,7 +458,7 @@ export function applyModScene(copy: Project, rig: ModRig, scene: ModScene): Appl
     const own = scene.assignments.filter((assignment) => assignment.from === spec.key);
     // probe targets resolved outside the transaction; a depth or modulator target is resolved inside, since it may
     // be this modulator's own earlier assignment or the modulator itself
-    const probeFields = own.map(({ to }) => ("probe" in to ? probeTarget(to.probe).field as unknown as Field : null));
+    const probeFields = own.map(({ to }) => ("probe" in to ? probeTarget(to.probe).modulationTarget : null));
     const madeKeys = new Map<string, UUID.Bytes>();
     const expected: { field: AnyField; value: number | boolean; what: string }[] = [];
     const created = editing.modify(() => {
@@ -487,19 +487,21 @@ export function applyModScene(copy: Project, rig: ModRig, scene: ModScene): Appl
       }
       const made = own.map((assignment, i) => {
         const { to } = assignment;
-        let target: Field;
+        let target: Field<Pointers.Modulation>;
         if ("depthOf" in to) {
           const uuid = assignments.get(to.depthOf) ?? madeKeys.get(to.depthOf);
           if (uuid === undefined) throw new Error(`assignment "${assignment.key ?? i}" names "${to.depthOf}", not created before it`);
-          target = findAs(boxGraph, uuid, ModulationBox, `assignment "${to.depthOf}"`).depth;
+          const depthOf = findAs(boxGraph, uuid, ModulationBox, `assignment "${to.depthOf}"`);
+          target = copy.boxAdapters.adapterFor(depthOf, ModulationBoxAdapter).namedParameter.depth.modulationTarget;
         } else if ("modulatorParam" in to) {
           // the schema accepts MIDIControl and Automation only here: the throw on commit is the row's claim
           const owner = to.modulatorParam.key === spec.key ? box : modulatorBox(to.modulatorParam.key);
-          target = fieldOf(specs.get(to.modulatorParam.key)!, to.modulatorParam.field)(owner);
+          // cast: the schema types a modulator parameter as no modulation target; the commit's refusal is the claim
+          target = fieldOf(specs.get(to.modulatorParam.key)!, to.modulatorParam.field)(owner) as unknown as Field<Pointers.Modulation>;
         } else {
           target = probeFields[i]!;
         }
-        const modulation = api.modulation.assign(box, target as unknown as Field<Pointers.Modulation>, assignment.depth);
+        const modulation = api.modulation.assign(box, target, assignment.depth);
         if (assignment.enabled !== undefined) modulation.enabled.setValue(assignment.enabled);
         const key = assignment.key ?? `${spec.key}#${i}`;
         madeKeys.set(key, modulation.address.uuid);
