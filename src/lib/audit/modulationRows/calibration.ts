@@ -4,17 +4,17 @@
  * - `probe-reference` fixes the read path: unmodulated probes A and B at known stored values must read those values
  *   back through the unit strip (stems, master Maximizer removed). A Tape at its default strip is unity; if it is not,
  *   or a probe is unbound on the copy, or a Werkstatt has no input, this row fails and the page runs nothing after it.
- * - `edge-saw` measures which edge of its render quantum a modulator's value is computed for (`MODULATOR_EDGE` in
- *   `modulationGrid.ts`): a 1-bar Saw ↑ at depth 0.5, bipolar, on a base of 0.5 rises 0..1 across the bar, one quantum
+ * - `edge-saw` measures which edge of its render quantum a modulator's value is computed for and holds only when it is
+ *   `MODULATOR_EDGE` (`modulationGrid.ts`), which every timing judge assumes; a second gate row: a 1-bar Saw ↑ at depth 0.5, bipolar, on a base of 0.5 rises 0..1 across the bar, one quantum
  *   moving it by 128 / frames-per-bar, and the two edge models sit a quantum apart.
  */
 import { judgeSeries, F32_ULP_TOL, requireFinite, requireMotion } from "../modulationJudges";
-import { QUANTUM_FRAMES, quantumStartFrame } from "../modulationGrid";
+import { MODULATOR_EDGE, QUANTUM_FRAMES, quantumStartFrame } from "../modulationGrid";
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
 import type { ModScene } from "../modulationScene";
 import type { TransportRender } from "../modulationTransport";
 import { ticksOf } from "./read";
-import { renderRow, reportedRow, type ModAnyRow, type ModContext, type ModRender } from "./types";
+import { renderRow, type ModAnyRow, type ModContext, type ModRender } from "./types";
 
 const BPM = 120;
 
@@ -84,7 +84,7 @@ const median = (values: readonly number[]): number => {
   return sorted.length === 0 ? NaN : sorted[Math.floor(sorted.length / 2)];
 };
 
-const edgeSawJudge = (_holds: MrStatus) => (renders: readonly TransportRender[],
+const edgeSawJudge = (holds: MrStatus) => (renders: readonly TransportRender[],
   ctx: ModContext): MrVerdict => {
   if (renders.length !== 1) throw new Error(`edge-saw got ${renders.length} renders, expected 1`);
   const ticks = ticksOf(renders[0], EDGE_SAW_RENDER, "A", ctx);
@@ -108,8 +108,10 @@ const edgeSawJudge = (_holds: MrStatus) => (renders: readonly TransportRender[],
     `end edge worst ${end.worst.toExponential(2)} (tick ${end.at}, median residual ${end.median.toExponential(2)}), ` +
     `tolerance ${tol.toExponential(2)} over ${ticks.length} ticks`;
   return {
-    status: matches.length === 1 ? "reported" : "differs",
-    figure: matches.length === 1 ? `matches the ${matches[0]} edge: ${both}` : `neither edge matches alone: ${both}`,
+    status: matches.length === 1 && matches[0] === MODULATOR_EDGE ? holds : "differs",
+    figure: matches.length === 1
+      ? `engine matches the ${matches[0]} edge, the judges' model (MODULATOR_EDGE) is ${MODULATOR_EDGE}: ${both}`
+      : `neither edge matches alone (the judges' model is ${MODULATOR_EDGE}): ${both}`,
     values: {
       startWorst: start.worst, startMedian: start.median, endWorst: end.worst, endMedian: end.median, tol, ticks: ticks.length,
       edge: matches.length === 1 ? (matches[0] === "start" ? 0 : 1) : null,
@@ -128,12 +130,13 @@ export const CALIBRATION_ROWS: readonly ModAnyRow[] = [
     renders: REFERENCE_RENDERS,
     judge: probeReferenceJudge,
   }),
-  reportedRow({
+  renderRow({
     id: "edge-saw",
     family: "calibration",
     label: "Which quantum edge a modulator's value is computed for",
-    claim: "source: crates/engine/src/lib.rs advance_modulation — the modulator advances once per render quantum; a 1-bar Saw ↑ (bipolar, depth 0.5, base 0.5, 120 bpm) read at the update ticks names the edge",
+    claim: "source: crates/engine/src/lib.rs advance_modulation — the modulator advances once per render quantum; a 1-bar Saw ↑ (bipolar, depth 0.5, base 0.5, 120 bpm) read at the update ticks names the edge, which must be MODULATOR_EDGE, the edge every timing judge assumes",
     authority: "source",
+    gate: true,
     renders: [EDGE_SAW_RENDER],
     judge: edgeSawJudge,
   }),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { TransportRender } from "../modulationTransport";
 import { MotionFloorError } from "../modulationJudges";
-import { pulseToFrame, QUANTUM_FRAMES, quantumStartFrame } from "../modulationGrid";
+import { MODULATOR_EDGE, pulseToFrame, QUANTUM_FRAMES, quantumStartFrame } from "../modulationGrid";
 import { LfoModulatorBoxAdapter, LfoShape } from "@opendaw/studio-adapters";
 import { PPQN } from "@opendaw/lib-dsp";
 import { CALIBRATION_ROWS, EDGE_SAW, LFO_RATE_ONE_BAR, LFO_SAW_UP, PROBE_REFERENCE_VALUES } from "./calibration";
@@ -75,18 +75,23 @@ describe("edge-saw", () => {
     expect(LfoModulatorBoxAdapter.RatePPQNs[LFO_RATE_ONE_BAR]).toBe(PPQN.Bar);
   });
 
-  it("is a reported calibration row on probe A", () => {
-    expect([row.family, row.expected, row.renders[0].probes]).toEqual(["calibration", "reported", ["A"]]);
+  it("is a source gate row of the calibration family on probe A", () => {
+    expect([row.family, row.authority, row.expected, row.gate, row.renders[0].probes])
+      .toEqual(["calibration", "source", "as-source", true, ["A"]]);
   });
 
+  const other = MODULATOR_EDGE === "start" ? "end" : "start";
   for (const rate of [48000, 44100]) {
-    for (const edge of ["start", "end"] as const) {
-      it(`names the ${edge} edge at ${rate} Hz`, () => {
-        const verdict = row.judge([sawStem(rate, edge)], { rate });
-        expect(verdict.status).toBe("reported");
-        expect(verdict.figure).toContain(`matches the ${edge} edge`);
-      });
-    }
+    it(`holds on a stem built on MODULATOR_EDGE (${MODULATOR_EDGE}) at ${rate} Hz`, () => {
+      const verdict = row.judge([sawStem(rate, MODULATOR_EDGE)], { rate });
+      expect(verdict.status).toBe("as-source");
+      expect(verdict.figure).toContain(`engine matches the ${MODULATOR_EDGE} edge`);
+    });
+    it(`differs on a stem built on the other edge (${other}) at ${rate} Hz, naming both edges`, () => {
+      const verdict = row.judge([sawStem(rate, other)], { rate });
+      expect(verdict.status).toBe("differs");
+      expect(verdict.figure).toContain(`engine matches the ${other} edge, the judges' model (MODULATOR_EDGE) is ${MODULATOR_EDGE}`);
+    });
   }
 
   it("reads differs when neither edge matches (a saw a whole quantum late on the end edge)", () => {

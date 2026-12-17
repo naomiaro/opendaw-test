@@ -46,7 +46,9 @@ next tick.
   The start-edge model fits to float precision; the end-edge model is off by exactly one quantum's step of the saw.
   So a device receives, at each update tick, the modulator value of the render quantum that holds the tick, computed
   at that quantum's start. It also confirms the Saw ↑ starts at −1 at phase 0 (the start-edge model assumes it, and
-  its residuals are zero). `MODULATOR_EDGE` in `modulationGrid.ts` is set to `"start"` on this reading.
+  its residuals are zero). `MODULATOR_EDGE` in `modulationGrid.ts` is set to `"start"` on this reading, and the row is
+  a second gate (a `source` row expecting `as-source`): it holds only while the engine's edge is `MODULATOR_EDGE`, so an
+  engine that moved the edge stops the run instead of failing every timing row by a quantum.
 
 ## Runs
 

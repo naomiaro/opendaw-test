@@ -78,11 +78,6 @@ export const renderRow = ({ judge, ...spec }: RenderRowSpec): ModRow => ({
   ...spec, kind: "render", expected: expectedOf(spec.family, spec.authority), judge: judge(holdsOf(spec.authority)),
 });
 
-/** A render row that reports a figure rather than judging a claim: it expects `reported` */
-export const reportedRow = ({ judge, ...spec }: RenderRowSpec): ModRow => ({
-  ...spec, kind: "render", expected: "reported", judge: judge("reported"),
-});
-
 export const graphRow = ({ check, ...spec }: GraphRowSpec): ModGraphRow => ({
   ...spec, kind: "graph", expected: expectedOf(spec.family, spec.authority), check: check(holdsOf(spec.authority)),
 });

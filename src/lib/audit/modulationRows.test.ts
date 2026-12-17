@@ -24,9 +24,8 @@ describe("the row table", () => {
       else expect([holds, "reported"], row.id).toContain(row.expected);
     }
   });
-  it("starts with the gate row probe-reference", () => {
-    expect(MOD_ROWS[0].id).toBe("probe-reference");
-    expect(MOD_ROWS[0].gate).toBe(true);
+  it("starts with the gate rows probe-reference then edge-saw", () => {
+    expect(MOD_ROWS.slice(0, 2).map((row) => [row.id, row.gate])).toEqual([["probe-reference", true], ["edge-saw", true]]);
   });
   it("renders at least once per render row, each render naming its probes once", () => {
     for (const row of MOD_ROWS) {
