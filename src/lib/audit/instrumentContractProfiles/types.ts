@@ -51,6 +51,9 @@ export interface InstrumentProfile {
    * than the reader's tolerance allows (derived from cited constants, never fitted); absent: the reader's tolerance
    */
   pitchToleranceCents?: { cents: number; authority: Authority };
+  /** The velocity the pitch, tune and tuning rows play, where velocity 1 changes the sound under the read (Cubed's
+   *  accent); absent: 1 */
+  pitchVelocity?: { velocity: number; authority: Authority };
   tuneControl: { path: string; value: number; expectedSemitones: number; authority: Authority } | null;
   projectTuning: { kind: "follows" | "ignores" | "reported"; authority: Authority };
   velocity: VelocitySpec;

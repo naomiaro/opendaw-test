@@ -363,6 +363,24 @@ describe("CONTRACT_ROWS", () => {
     }
   });
 
+  it("plays the pitch, tune and tuning scenes at the profile's pitch velocity (1 unless given); Cubed's under its accent", () => {
+    for (const profile of PROFILES) {
+      for (const check of ["pitch", "tune", "tuning"] as const) {
+        for (const row of rowsOf(profile.id, check)) {
+          for (const scene of row.scenes) {
+            for (const note of scene.notes) expect(note.velocity, row.id).toBe(profile.pitchVelocity?.velocity ?? 1);
+          }
+        }
+      }
+    }
+    // a note accents at velocity 100 / 127 (device-cubed/src/merger.rs:25-27) and fires the cutoff sweep
+    const cubed = PROFILES.find((profile) => profile.id === "cubed")!;
+    expect(cubed.pitchVelocity?.velocity).toBeLessThan(100 / 127);
+    for (const check of ["pitch", "tune", "tuning"] as const) {
+      expect(cubed.overrides[check]?.find((o) => o.path === "cutoff")?.value, check).toBe(1);
+    }
+  });
+
   it("writes the tune path once in the tune row's second scene, even where an override also writes it", () => {
     // the clap's tune control writes 'tone', which its tune overrides also set: a path written twice fails the
     // engine's read-back of the first write ("'tone' reads 750, written 500")

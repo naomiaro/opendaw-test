@@ -398,6 +398,16 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
       "\"At 0% the filter stays where **Cutoff** sets it and the sound is static\" (cubed.md:61): no sweep under the " +
       "pitch read",
   },
+  {
+    path: "cutoff",
+    value: 1,
+    reason:
+      "\"Filter cutoff frequency. This is the resting point of the filter, the envelope moves upward from here.\" " +
+      "(cubed.md:51): fully open. Env Mod 0 still leaves env_mod_residual 0.20359 of the envelope on the cutoff " +
+      "(device-cubed/src/voice.rs:205, generated.rs:90), and a cutoff moving near the fundamental moves the read f0; " +
+      "opened, the ladder sits far over it (a model: key 60 −0.20, key 72 −0.21 cents at velocity 0.5, the octave " +
+      "within 0.02)",
+  },
 ];
 
 /**
@@ -421,6 +431,14 @@ export const cubed: InstrumentProfile = {
     ),
   },
   pitchWindowMs: [100, 450],
+  pitchVelocity: {
+    velocity: 0.5,
+    authority: manual(
+      "cubed.md:184-185",
+      "a note accents at MIDI velocity 100 of 127 or above. The threshold sits at 78.7% of the velocity lane, so " +
+        "anything from 79% up fires it. The pattern uses the same scale, a plain step sends 50%",
+    ),
+  },
   tuneControl: {
     path: "tuning",
     value: 700,

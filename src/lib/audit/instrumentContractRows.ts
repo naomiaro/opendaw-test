@@ -358,6 +358,8 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
 
   /** The profile's own pitch tolerance for the pitch and tune rows; null: the reader's */
   const tolerance = profile.pitchToleranceCents?.cents ?? null;
+  /** The pitch, tune and tuning scenes' velocity */
+  const pitchVelocity = profile.pitchVelocity?.velocity ?? 1;
   const pitch = profile.pitch;
   if (pitch.kind === "tracked") {
     const overrides = profile.overrides.pitch ?? [];
@@ -368,7 +370,10 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
       add({
         id: `pitch-${id}`, check: "pitch", authority: pitch.authority, expected: holds,
         claim: `key 60 sounds at ${hz.toFixed(3)} Hz (f0); key 72 is another pad's note and stays silent`,
-        scenes: [sceneOf(profile, { overrides }), sceneOf(profile, { key: 72, overrides })],
+        scenes: [
+          sceneOf(profile, { overrides, velocity: pitchVelocity }),
+          sceneOf(profile, { key: 72, overrides, velocity: pitchVelocity }),
+        ],
         judge: (renders, rate) => {
           const [r60, r72] = two(renders, `pitch-${id}`);
           return judgeSingleKeyPitch(holds, r60, r72, pitchWindow(profile, rate), hz);
@@ -381,7 +386,10 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
           `keys 60 and 72 an octave apart (${pitch.reader})` +
           (pitch.hzAtKey60 === null ? "" : `, key 60 at ${pitch.hzAtKey60.toFixed(3)} Hz`) +
           (tolerance === null ? "" : `, within the profile's ${tolerance.toFixed(2)} cents`),
-        scenes: [sceneOf(profile, { overrides }), sceneOf(profile, { key: 72, overrides })],
+        scenes: [
+          sceneOf(profile, { overrides, velocity: pitchVelocity }),
+          sceneOf(profile, { key: 72, overrides, velocity: pitchVelocity }),
+        ],
         judge: (renders, rate) => {
           const [r60, r72] = two(renders, `pitch-${id}`);
           return judgePitchRule(holds, r60, r72, pitchWindow(profile, rate), pitch.hzAtKey60, pitch.reader, tolerance);
@@ -402,8 +410,11 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
       // an override on the tune path itself is dropped from the second scene: the engine reads each write back, and
       // a path written twice fails the first read-back
       scenes: [
-        sceneOf(profile, { overrides }),
-        sceneOf(profile, { overrides: [...overrides.filter((override) => override.path !== tune.path), write] }),
+        sceneOf(profile, { overrides, velocity: pitchVelocity }),
+        sceneOf(profile, {
+          overrides: [...overrides.filter((override) => override.path !== tune.path), write],
+          velocity: pitchVelocity,
+        }),
       ],
       judge: (renders, rate) => {
         const [a, b] = two(renders, `tune-${id}`);
@@ -415,7 +426,10 @@ function profileRows(profile: InstrumentProfile): ContractRow[] {
   {
     const tuning = profile.projectTuning;
     const overrides = profile.overrides.tuning ?? [];
-    const scenes = [sceneOf(profile, { overrides }), sceneOf(profile, { overrides, baseFrequency: TUNED_A4_HZ })];
+    const scenes = [
+      sceneOf(profile, { overrides, velocity: pitchVelocity }),
+      sceneOf(profile, { overrides, baseFrequency: TUNED_A4_HZ, velocity: pitchVelocity }),
+    ];
     const rowId = `tuning-${id}`;
     if (tuning.kind === "ignores") {
       const holds = expectedFor(tuning.authority);
