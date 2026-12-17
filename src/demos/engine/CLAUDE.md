@@ -28,7 +28,11 @@ metronome), `references/setup.md` (install URLs, `wasmUrl` layout, boot order, `
   renders do not depend on the live transport — prefer them for measurements.
 
 ## Regression pages and measurement recipes
-- Plug-in delay compensation: `plugin-delay-compensation-debug-demo.html` (every row lag 0).
+- Plug-in delay compensation: `plugin-delay-compensation-debug-demo.html` (every row lag 0). It compares SEPARATE
+  offline renders, and the offline worker trims the reported latency from each render's start, so it guards that a
+  device's reported latency equals its real delay (the look-ahead Compressor and Maximizer), not junction alignment.
+  Junction alignment across routing is the mixer routing audit's `pdc-*` rows, read inside one render
+  (`debug/2026-12-16-mixer-routing/note.md`).
 - Metronome clicks cleared at pause / stop (openDAW#419, fixed): `metronome-stale-click-debug-demo.html`
   (self-classifying: control vs. stale step, restart head ratio — both read 0.14, verdict FIXED); history in
   `debug/2026-09-28-metronome-click-survives-pause/note.md`. Recipe reusable for any "what does the engine output

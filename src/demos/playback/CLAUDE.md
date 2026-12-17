@@ -75,6 +75,13 @@ creating transaction or a later one (regression test `src/lib/constructorPointer
 unit deletes its members (`src/lib/busIsGroup.test.ts`); no demo deletes a bus. Chapter:
 `documentation/07-building-a-complete-app.md`, "The SDK's Own Group Buses".
 
+### Mixer and routing audit
+`mixer-routing-audit-debug-demo.html` (unlisted, offline, both page rates) renders one row per claim of the mixer
+manuals and per solo / send rule of the engine's source, built on project copies with the same bus and send recipe as
+the mixer groups demo (`AudioBusFactory.create`, `AuxSendBox.create`). Delay compensation is judged inside one render
+(dry and latent paths panned apart), since every offline render is trimmed by the reported latency. Standing sweep in
+root `CLAUDE.md`; note `debug/2026-12-16-mixer-routing/note.md`.
+
 ### Dark Ride audio
 - BPM: 124 (`initializeOpenDAW({ bpm: 124 })`)
 - Stems: `public/audio/DarkRide/01_Intro` through `07_EffectReturns` (.opus + .m4a)
@@ -98,6 +105,8 @@ unit deletes its members (`src/lib/busIsGroup.test.ts`); no demo deletes a bus. 
 - Track editing demo: `src/demos/playback/track-editing-demo.tsx`
 - TimeBase demo: `src/demos/playback/timebase-demo.tsx`
 - Mixer groups demo: `src/demos/playback/mixer-groups-demo.tsx`
+- Mixer and routing audit (unlisted): `src/demos/playback/mixer-routing-audit-debug-demo.tsx`, rows in
+  `src/lib/audit/mixerRoutingRows/`
 - Drum scheduling demo: `src/demos/playback/drum-scheduling-demo.tsx`
 - Time & pitch demo: `src/demos/playback/time-pitch-demo.tsx`
 - Track loading: `src/lib/trackLoading.ts`
