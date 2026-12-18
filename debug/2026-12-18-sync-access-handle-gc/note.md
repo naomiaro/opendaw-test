@@ -2,7 +2,7 @@
 
 **Status:** a Chromium defect, reproduced on Chrome 158 and 159, filed 2026-12-18 as
 [Chromium 598654578](https://issues.chromium.org/issues/598654578), [text as posted](./drafts/posted-chromium-598654578-sync-access-handle-does-not-settle.md).
-Not an openDAW issue: since `@opendaw/studio-sdk@0.0.190` the SDK's worker keeps the handle referenced, and no open was lost in it here
+Not an openDAW defect (a note on why its retry loop helps is [openDAW#647](https://github.com/andremichelle/openDAW/issues/647)): since `@opendaw/studio-sdk@0.0.190` the SDK's worker keeps the handle referenced, and no open was lost in it here
 (measured on 0.1.9). Continues "The OPFS hang" in [`2026-11-06-export-regression/note.md`](../2026-11-06-export-regression/note.md), which
 found the mechanism and left the evidence gaps closed here.
 
