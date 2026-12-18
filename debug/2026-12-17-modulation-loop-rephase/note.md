@@ -1,16 +1,17 @@
 # Modulation: a loop jump re-phases Sync and Free, where the manual says it does not
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#631](https://github.com/andremichelle/openDAW/issues/631) (2026-12-17). Posted text: [`drafts/posted-openDAW-631-modulation-loop-rephase.md`](./drafts/posted-openDAW-631-modulation-loop-rephase.md).
+**Answer (0.1.9, 2026-12-18):** **the engine is meant**; the manual is corrected, the issue is closed.
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), rows `loop-does-not-rephase-sync` and
 `loop-does-not-rephase-free`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
 ## Repro
 
-`modulation-audit-debug-demo.html?row=loop-does-not-rephase-sync` and `?row=loop-does-not-rephase-free` (or
-`?family=transport`, which also runs `realign-at-loop-jump`), a real click on Run audit once "Ready" shows; then
-`&rate=44100`. Offline, silent, no hardware. Each row is self-classifying: `as-claimed` when pass 2 differs from
-pass 1, `differs` when the passes are identical.
+`modulation-audit-debug-demo.html?row=realign-at-loop-jump` (or `?family=transport`), a real click on Run audit once
+"Ready" shows; then `&rate=44100`. Offline, silent, no hardware. The row is self-classifying: `as-claimed` when the passes
+are identical. On 0.1.8 the finding was read on two rows since removed, `loop-does-not-rephase-sync` and `-free`, which
+held the manual's old sentence and read `differs` on identical passes.
 
 ## What happens
 
@@ -64,3 +65,9 @@ which `realign-at-loop-jump` already reads). If the engine changes to free-run a
 
 Possibly one manual issue with the other wording questions from the same audit (Steps Random, Random Levels 1,
 Random Phase); the grouping is the user's.
+
+## Answer on 0.1.9 (2026-12-18)
+
+§5 now says "So every pass of a loop starts on the same phase, and a modulator longer than the loop repeats with it."
+The rows `loop-does-not-rephase-sync` and `-free` quoted the removed sentence and are gone; `realign-at-loop-jump`, which
+always read the engine's rule, carries the new sentence and reads as-claimed at both page rates (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)).

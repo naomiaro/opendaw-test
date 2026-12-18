@@ -2084,7 +2084,7 @@ process({src, out}, block) {
 }
 ```
 
-**Globals Available:** `sampleRate` — the AudioContext sample rate
+**Globals Available:** `sampleRate` — the AudioContext sample rate; `baseFrequency` — the project's A4 in Hz
 
 #### Parameter Declarations (`// @param`)
 
@@ -2241,7 +2241,7 @@ for (const pointer of paramPointers) {
 #### Safety Constraints
 
 - Code runs in an AudioWorklet thread — no DOM, no fetch, no setTimeout, no imports
-- Only `sampleRate` is available as a global
+- Only `sampleRate` and `baseFrequency` (the project's A4 in Hz, 440 by default) are available as globals
 - Must only read/write sample indices from `s0` to `s1` (exclusive)
 - **Never allocate memory inside `process()`** — no `new`, no array/object literals, no closures, no string concatenation (causes GC pauses)
 - Output validated every block: NaN or amplitude > 1000 (~60dB) silences the processor

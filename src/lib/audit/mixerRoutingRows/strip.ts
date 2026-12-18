@@ -10,7 +10,7 @@ import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
 import { gainsDb, HALF_DB, leftSilent, sidesEqual, silentAgainstCompanion, TONE, TONE_SECONDS, unitA } from "./common";
 import { rangeRow, renderRow, type MrAnyRow, type MrRangeContext } from "./types";
 
-const MANUAL_FADER = { min: -54, max: 6 } as const;
+const MANUAL_FADER = { min: -96, max: 6 } as const;
 
 /** The volume field's numeric range, or a throw: a field without one has nothing to compare */
 function numericRange(constraints: Constraints.Float32): { min: number; max: number } {
@@ -41,14 +41,14 @@ export const STRIP_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "strip-volume-plus-6", family: "strip", authority: "manual", label: "Fader at +6 dB",
-    claim: "\"Adjusts the channel volume in dB. The scale ranges from -54dB to +6dB.\" (mixer.md §1.7 Fader) — the fader at +6 dB reads +6 dB on both channels",
+    claim: "\"Adjusts the channel volume in dB. The scale ranges from -96dB to +6dB.\" (mixer.md §1.7 Fader) — the fader at +6 dB reads +6 dB on both channels",
     seconds: TONE_SECONDS,
     renders: [{ label: "A at +6 dB", scene: unitA({ volumeDb: 6 }) }],
     judge: gainsDb(0, TONE, 6),
   }),
   rangeRow({
     id: "strip-fader-range", family: "strip", authority: "manual", label: "Fader range",
-    claim: "\"The scale ranges from -54dB to +6dB.\" (mixer.md §1.7 Fader) — against the installed AudioUnitBox volume field's range",
+    claim: "\"The scale ranges from -96dB to +6dB.\" (mixer.md §1.7 Fader) — against the installed AudioUnitBox volume field's range",
     check: faderRange,
   }),
   renderRow({

@@ -106,7 +106,7 @@ A file the user drops: give your loader a blob URL (`URL.createObjectURL(file)`)
 - `resolveDuration(at)` / `resolveLoopDuration(at)` give the region's length / loop length in PPQN as if it started
   at timeline position `at` (a Seconds region's PPQN length depends on the tempo there), and `resolveComplete(at)` is
   `at + resolveDuration(at)`; `copyTo` uses them to size a copy at its new position (upstream:
-  packages/studio/adapters/src/timeline/region/AudioRegionBoxAdapter.ts at the 0.1.8 tag).
+  packages/studio/adapters/src/timeline/region/AudioRegionBoxAdapter.ts at the 0.1.9 tag).
 - Adapter reads: `file` (throws if unresolved) / `optFile`, `gain` and `waveformOffset`
   (`MutableObservableValue`), `timeBase`, `trackBoxAdapter`, `optCollection` (region automation),
   `isMirrowed` (event collection shared with another region), `canMirror`, `canResize`, `isSelected`.
@@ -155,6 +155,14 @@ project.editing.modify(() => {
   and returns the right half as `Option<REGION>`; `None` when `at` is not strictly inside. The left half
   keeps the fade-in, the right half the fade-out, inner fades become 0. `RegionEditing.clip(region, begin,
   end)` removes the middle. Run both inside `editing.modify`.
+- `RegionEditing.changeSpeed(region, factor): boolean` re-times a region: factor 2 plays it twice as fast in half the
+  length. It scales the notes (after `consolidate()`, so a mirrored region stops sharing its events) or the warp
+  markers and fades, with `duration`, `loopDuration` and `loopOffset`; the position stays. It works on note regions and
+  on audio regions with warp markers; any other region returns `false` and is untouched (`canChangeSpeed(region)` asks
+  first). A factor that is not finite and positive throws. A factor below 1 lengthens the region with no overlap
+  check: test the range from its current end to its new end with `RegionOverlap.hasSpace` first. Run it inside
+  `editing.modify` (upstream:
+  packages/studio/adapters/src/timeline/RegionEditing.ts at the 0.1.9 tag).
 - `adapter.copyTo({ target?, position?, duration?, loopOffset?, loopDuration?, consolidate? })` creates a
   copy (fades, gain, `waveformOffset`, a clone of the play mode included). `target` is the destination
   track's `regions` field (not a track). Without `consolidate: true` the copy SHARES the region's
@@ -204,7 +212,7 @@ both DELETED, with a "Some data is corrupt" notice through the `RuntimeNotifier`
 - Every overlap check in the SDK — `RegionClipResolver.validateTrack`, `ProjectValidation`, `Project.invalid()`
   (`Validator.hasOverlappingRegions`), `compactTracks`, the push- and keep-existing resolvers — goes through the
   `RegionOverlap` namespace, so they agree on what an overlap is and on the Seconds exception
-  (upstream: packages/studio/core/src/project/RegionOverlapSites.test.ts at the 0.1.8 tag).
+  (upstream: packages/studio/core/src/project/RegionOverlapSites.test.ts at the 0.1.9 tag).
 - Use `RegionOverlap.hasSpace(project.boxAdapters, trackBox, position, complete)` before placing a region;
   any UI that lets a user drop one region over another on a lane is the bug, not the repair.
 - For an overlap crossfade, put each region on its own track: the crossfade happens in the mix.

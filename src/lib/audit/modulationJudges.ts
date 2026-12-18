@@ -119,23 +119,6 @@ export function judgeIdentical(
     };
 }
 
-export function judgeDiffers(holds: MrStatus, a: Float32Array, b: Float32Array): MrVerdict {
-    requireFinite(a, "series a");
-    requireFinite(b, "series b");
-    requireMotion(Array.from(a), "series a");
-    requireMotion(Array.from(b), "series b");
-    if (a.length !== b.length) {throw new Error(`judgeDiffers got series of ${a.length} and ${b.length} values: they must align`);}
-    const n = a.length;
-    const w = worst(Array.from({length: n}, (_, i) => Math.abs(a[i] - b[i])));
-    const ok = w.error > F32_ULP_TOL;
-    return {
-        status: pick(holds, ok),
-        figure: ok ? `differ by up to ${w.error.toExponential(2)} at tick ${w.index}`
-            : `no tick differs by more than ${F32_ULP_TOL.toExponential(2)}`,
-        values: {...worstValues(w), ticks: n}
-    };
-}
-
 export function judgeConstant(holds: MrStatus, values: readonly number[], tol: number): MrVerdict {
     requireFinite(values, "values");
     const span = spanOf(values);
@@ -220,24 +203,5 @@ export function judgeRepeat(
             : errors.length === 0 ? `fewer than ${periodTicks + 1} ticks, nothing to compare`
                 : `tick ${w.index} differs from tick ${w.index + periodTicks} by ${w.error.toExponential(2)}`,
         values: {...worstValues(w), periodTicks}
-    };
-}
-
-export function judgePermutationPerCycle(holds: MrStatus, stepValues: readonly number[], count: number): MrVerdict {
-    requireFinite(stepValues, "stepValues");
-    const drawn = new Set(stepValues);
-    let badCycle = -1;
-    for (let c = 0; c * count < stepValues.length && badCycle < 0; c++) {
-        const cycle = stepValues.slice(c * count, (c + 1) * count);
-        const full = cycle.length === count;
-        const unique = new Set(cycle).size === cycle.length;
-        if (!unique || (full && cycle.length !== drawn.size)) {badCycle = c;}
-    }
-    const ok = count > 0 && stepValues.length > 0 && badCycle < 0;
-    return {
-        status: pick(holds, ok),
-        figure: ok ? `every cycle of ${count} holds each of ${drawn.size} values once`
-            : `cycle ${badCycle} repeats or misses a value (${drawn.size} distinct drawn)`,
-        values: {worstError: badCycle < 0 ? null : 1, worstIndex: badCycle < 0 ? null : badCycle * count, distinct: drawn.size}
     };
 }

@@ -31,7 +31,7 @@ const DRAW_TOL = MODEL_TOL / DEPTH;
 
 const RANDOM_CLAIM = "manual §8: \"Noise on a rate grid, drawn from the Seed rather than a running generator, so the same seed always gives the same sequence and an offline render matches what you heard.";
 const LOOP_CLAIM = "manual §8: \"Loop repeats the sequence after that many steps. At 0 it never repeats\"";
-const LEVELS_CLAIM = "manual §8: \"Levels quantises the output to that many values. At 0 it stays continuous\"";
+const LEVELS_CLAIM = "manual §8: \"Levels quantises the output to that many values. At 0 and 1 it stays continuous\"";
 
 type RandomSettings = Partial<Record<"loop" | "rateSync" | "phase" | "smooth" | "seed" | "levels" | "bias" | "focus", number>>;
 
@@ -230,22 +230,16 @@ const continuousJudge = (holds: MrStatus) => (renders: readonly TransportRender[
 };
 
 const oneLevelJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
-  requireRenders("random-levels-one", renders, 1);
-  // B (Levels 0, the same seed) proves the modulator reaches the probes; A's claim is stillness, so A need not move
+  requireRenders("random-levels-one-continuous", renders, 1);
+  // B (Levels 0, the same seed) proves the modulator reaches the probes, so a still A reads differs instead of throwing
   requireMotion(ticksOf(renders[0], LEVELS_1, "B", ctx).map((tick) => tick.value), "probe B (Levels 0)");
   const draws = drawsOfTicks(ticksOf(renders[0], LEVELS_1, "A", ctx), LEVELS_1, "A", ctx);
   const distinct = distinctOf(draws);
-  // a lost assignment holds A at its base, which is one value too: the one value must be the modulator's
-  const atBase = draws.filter((draw) => Math.abs(draw.raw) <= DRAW_TOL).length;
   return allOf(holds, [
+    heldPart(holds, draws, "A"),
     {
-      label: "one value", verdict: condition(holds, distinct === 1,
-        `Levels 1 on A: ${distinct} distinct values (bit for bit) in ${draws.length} steps, one expected; ${collisionsOf(draws)}`, { distinct, steps: draws.length }),
-    },
-    {
-      label: "connected", verdict: condition(holds, atBase === 0,
-        atBase === 0 ? "no step of A sits at its unmodulated base" : `${atBase} of ${draws.length} steps of A sit at its unmodulated base ${BASE}: nothing reaches A there (or its one level is the centre)`,
-        { atBase }),
+      label: "continuous", verdict: condition(holds, distinct === draws.length,
+        `Levels 1 on A: ${distinct} distinct values (bit for bit) in ${draws.length} steps, every step its own expected; ${collisionsOf(draws)}`, { distinct, steps: draws.length }),
     },
   ]);
 };
@@ -269,13 +263,13 @@ const smoothJudge = (holds: MrStatus) => (renders: readonly TransportRender[], c
 };
 
 // random-phase: Loop 8, Phase 0.25 on A against Phase 0 on B
-const PHASE_SHIFT_STEPS = 0.25 * LOOP;
+const PHASE_STEPS = 0.25;
 const PHASE = renderOf("Random Loop 8: Phase 0.25 on A, Phase 0 on B, the same seed", [
   { spec: randomSpec("shifted", { loop: LOOP, phase: 0.25 }), probe: "A" }, { spec: randomSpec("plain", { loop: LOOP }), probe: "B" },
 ]);
 const MIN_PHASE_STEPS = 16;
 
-/** Grid offsets (in steps) the figure tries when A does not hold on the claim's grid: every 1/32 of a step */
+/** Grid offsets (in steps) the figure tries when A does not hold as claimed: every 1/32 of a step */
 const OFFSET_SCAN = 32;
 
 /**
@@ -300,27 +294,26 @@ function engineReading(render: TransportRender, ctx: ModContext, bAt: ReadonlyMa
 }
 
 /**
- * The claim's arithmetic: Phase offsets where the shape starts; a Loop-8 sequence's shape is its 8 steps, so Phase 0.25
- * is 0.25 × 8 = 2 whole steps: A keeps B's step grid (2 is whole), held on it, and plays at step k what B plays at k + 2.
- * A is read on the unshifted grid because the claim puts its boundaries there; when it does not hold, the figure scans
- * for the grid and shift the engine does use.
+ * The claim's arithmetic: on Random, Phase is a share of one step, whatever the Loop: Phase 0.25 moves A's step
+ * boundaries a quarter step against B's and its step k still plays B's step k. A is read on that moved grid; when it
+ * does not hold, the figure scans for the grid and shift the engine does use.
  */
 const phaseJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
   requireRenders("random-phase", renders, 1);
-  const a = drawsOf(renders[0], PHASE, "A", ctx);
+  const a = drawsOf(renders[0], PHASE, "A", ctx, PHASE_STEPS);
   const b = drawsOf(renders[0], PHASE, "B", ctx);
   const bAt = new Map(b.map((draw) => [draw.index, draw.raw]));
-  const pairs = a.filter((draw) => bAt.has(draw.index + PHASE_SHIFT_STEPS));
+  const pairs = a.filter((draw) => bAt.has(draw.index));
   if (pairs.length < MIN_PHASE_STEPS) throw new Error(`${pairs.length} steps of A have a twin step on B, at least ${MIN_PHASE_STEPS} needed`);
-  const off = pairs.filter((draw) => !Object.is(draw.raw, bAt.get(draw.index + PHASE_SHIFT_STEPS))).map((draw) => draw.index);
+  const off = pairs.filter((draw) => !Object.is(draw.raw, bAt.get(draw.index))).map((draw) => draw.index);
   const ok = off.length === 0 && a.every((draw) => draw.held);
   return allOf(holds, [
-    heldPart(holds, a, "A on B's grid"),
+    heldPart(holds, a, `A on the grid ${PHASE_STEPS} step off B's`),
     heldPart(holds, b, "B"),
     {
-      label: "shifted", verdict: condition(holds, off.length === 0,
-        off.length === 0 ? `A plays at step k what B plays at step k + ${PHASE_SHIFT_STEPS}, at ${pairs.length} steps`
-          : `${off.length} of ${pairs.length} steps of A differ from B ${PHASE_SHIFT_STEPS} steps on (first at step ${off[0]})`,
+      label: "same steps", verdict: condition(holds, off.length === 0,
+        off.length === 0 ? `A plays at step k what B plays at step k, at ${pairs.length} steps`
+          : `${off.length} of ${pairs.length} steps of A differ from B's (first at step ${off[0]})`,
         { pairs: pairs.length, off: off.length }),
     },
     ...(ok ? [] : [{ label: "instead", verdict: condition(holds, false, engineReading(renders[0], ctx, bAt)) }]),
@@ -395,7 +388,7 @@ const macroJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ct
   requireMotion(b, "probe B (automated)");
   const grid = gridOf(MACRO, ctx);
   // the lane read at the start of the tick's quantum, where the engine refreshes a modulator's own parameters
-  // (crates/engine/src/lib.rs:2772); the reading at the tick itself goes in the figure only
+  // (crates/engine/src/lib.rs:2782); the reading at the tick itself goes in the figure only
   const atQuantum = bTicks.map((tick) => macroOut(laneValueAt(MACRO_LANE, pulseOfFrame(grid, modelTimeOfTick(tick.frame)))));
   const atTick = bTicks.map((tick) => macroOut(laneValueAt(MACRO_LANE, tick.pulse)));
   const moved = judgeSeries(holds, b, atQuantum, MODEL_TOL);
@@ -439,8 +432,8 @@ export const RANDOM_ROWS: readonly ModAnyRow[] = [
     authority: "manual", renders: [LEVELS_0], judge: continuousJudge,
   }),
   renderRow({
-    id: "random-levels-one", family: "random", label: "Levels 1 gives one value",
-    claim: `${LEVELS_CLAIM} (Levels 1: "that many values" is one, and not A's unmodulated base; its Levels-0 twin on B must move)`,
+    id: "random-levels-one-continuous", family: "random", label: "Levels 1 stays continuous",
+    claim: `${LEVELS_CLAIM} (Levels 1: all 48 steps distinct, beside its Levels-0 twin on B)`,
     authority: "manual", renders: [LEVELS_1], judge: oneLevelJudge,
   }),
   renderRow({
@@ -449,8 +442,8 @@ export const RANDOM_ROWS: readonly ModAnyRow[] = [
     authority: "manual", renders: [SMOOTH], judge: smoothJudge,
   }),
   renderRow({
-    id: "random-phase", family: "random", label: "Phase offsets where the loop starts",
-    claim: `manual §5: "Phase offsets where the shape starts." (a Loop-${LOOP} sequence's shape is its ${LOOP} steps, as a Steps pattern's: Phase 0.25 starts it ${PHASE_SHIFT_STEPS} steps in)`,
+    id: "random-phase", family: "random", label: "Phase moves the steps by a share of one step",
+    claim: `manual §5: "Phase offsets where the shape starts: on an LFO by a share of its cycle, on Steps by a share of the pattern, on Random by a share of one step." (Loop ${LOOP}, Phase 0.25 against Phase 0: the step boundaries move ${PHASE_STEPS} step, the steps stay)`,
     authority: "manual", renders: [PHASE], judge: phaseJudge,
   }),
   graphRow({

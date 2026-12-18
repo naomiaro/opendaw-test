@@ -310,7 +310,7 @@ Four things to notice:
 
 The strip does **not** decide solo. Solo is a cross-unit fact — it silences *other* strips — so the strip only reads a `forced_silent` flag that the engine resolves for it.
 
-`AuxSendProcessor` (`crates/engine-env/src/aux_send.rs`) is structurally the same node with a smaller surface: send gain (dB) plus send pan, no mute or solo, the same linear balance law and the same `LinearRamp` de-clicking. It taps the unit's post-effects buffer before the strip (`routing` Pre) or the strip's output (`routing` Post, the box default), and its output is summed into the target bus.
+`AuxSendProcessor` (`crates/engine-env/src/aux_send.rs`) is structurally the same node with a smaller surface: send gain (dB) plus send pan, no mute or solo of its own (the engine silences it with its unit under solo), the same linear balance law and the same `LinearRamp` de-clicking. It taps the unit's post-effects buffer before the strip (`routing` Pre) or the strip's output (`routing` Post, the box default), and its output is summed into the target bus.
 
 ### Solo resolution
 
@@ -318,16 +318,19 @@ The global solo coordinator is `Engine::update_solo` in `crates/engine/src/audio
 
 The rule is not simply "silence everything unsoloed" — it's a graph walk in both directions:
 
-- **Outputs.** A soloed unit keeps its output-bus chain audible, recursively. Solo a track and you still hear it through its submix bus.
+- **Outputs.** A soloed unit keeps everything it feeds audible, recursively: its output-bus chain, the buses it aux-sends into, and its Sinks' targets. Solo a track and you still hear it through its submix bus, with its reverb return.
 - **Inputs.** A soloed *bus* keeps its feeders audible, recursively — both units routed to it and units aux-sending into it. Solo a reverb return and you still hear what's feeding it.
 
-Units kept audible this way are marked `virtual_solo`. The final assignment is one line:
+Units kept audible this way are marked `virtual_solo`. The final assignment:
 
 ```rust
-entry.params.forced_silent.set(has_solo && !(entry.solo || virtual_solo[index] || entry.is_output));
+let silent = has_solo && !(entry.solo || virtual_solo[index] || entry.is_output);
+entry.params.forced_silent.set(silent);
 ```
 
-The terminal output unit is exempt by construction — it never joins `audio_units`. Automated solo is handled separately by `resolve_automated_solo`, called once per playing quantum, because solo can't resolve inside a single strip the way volume and mute can.
+The terminal output unit is always exempt, and its own solo field does not count toward `has_solo`.
+
+`forced_silent` covers the strip only, so a silenced unit's taps are silenced beside it: its Pre and Post aux sends and its Sinks feed nothing, de-clicked by the same ramps. A Pre send taps the buffer before the strip and would otherwise still reach a bus the solo keeps open. Automated solo is handled separately by `resolve_automated_solo`, called once per playing quantum, because solo can't resolve inside a single strip the way volume and mute can.
 
 > Note for anyone grepping: `packages/studio/core/src/Mixer.ts` is a *different* `Mixer` — a main-thread registry that mirrors resolved silence into the mixer UI. It does not participate in rendering.
 

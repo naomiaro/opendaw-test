@@ -1,5 +1,8 @@
 # Instrument contract audit
 
+**On 0.1.9 (2026-12-18):** the four findings are answered; 259 of 259 rows OK at both page rates, tuning now judged on Cubed,
+Surgeon and Apparat. See [SDK 0.1.9](#sdk-019-2026-12-18).
+
 Started 2026-12-17, SDK 0.1.8. One shared contract (idle silence, onset, pitch and tune, project tuning, velocity,
 release, determinism, per-note variation) checked on every note-playing instrument the SDK ships, offline, on the
 unlisted page [`instrument-contract-audit-debug-demo.html`](../../instrument-contract-audit-debug-demo.html). Design:
@@ -319,3 +322,16 @@ checkout pinned to 0.1.8 (`crates/…` and `packages/app/manual/public/devices/i
 | `mixerRoutingJudges.ts:7,14` (repo) | `MrStatus`, `SILENCE_DB = −120` | confirmed |
 | `crates/engine/src/composite.rs:121-136` | the layer's dB and pan strip | corrected: 121-127 are the automation mappings (`GAIN` = `DefaultDecibel`, `PAN` bipolar); the strip is `SlotStrip` (136-151), a `ChannelStripProcessor` between the child and the sum. Settled: `crates/engine-env/src/channel_strip.rs:118-124` gives gains `(1 − max(pan, 0)) · g` and `(1 + min(pan, 0)) · g` with `g = db_to_gain(0) = powf(10, 0) = 1` (`crates/math/src/lib.rs:130-132`); the targets jump on the first chunk (`processing` false until then, :90, :120-123, :172), so the settled path multiplies by 1 · 1 (:163-170). The identity row expects byte-identical renders |
 | openDAW 81e26f3c9 | note chance from a hash of `TimelineBox.seed` | confirmed (commit message) |
+
+## SDK 0.1.9 (2026-12-18)
+
+openDAW#636–#639 are closed: Surgeon's and Cubed's manuals corrected (#636, #638), the project tuning reaching Cubed,
+Surgeon and scripts (#637), the clap's room following the key (#639). Each folder has the answer.
+
+- `tuning-cubed`, `tuning-surgeon` and `tuning-apparat` are judged (`follows`); the Apparat script computes against
+  `baseFrequency`. `reported` tuning rows: none.
+- The line citations in the profiles moved to the 0.1.9 tag (the tables above keep the 0.1.8 lines).
+- `instrument-claims-debug-demo.html?row=all` reads FIXED on both rows at both page rates.
+
+Measured: 259, 0, 0 at both page rates (`instrument-contract-summary-1797615671781.json` at 48 kHz,
+`instrument-contract-summary-1797615672805.json` at 44.1 kHz), the Mac's output device at 44.1 kHz.

@@ -576,7 +576,7 @@ Every project has a global reference pitch — the frequency that concert A (MID
 
 ### What the SDK does with `baseFrequency`
 
-Only one place inside the engine consumes it today: **the MIDI synth instruments**. The pitch utilities in `@opendaw/lib-dsp` all accept it as an optional parameter:
+Inside the engine it reaches **the pitched instruments** and **the scripts** (Apparat and Werkstatt). The pitch utilities in `@opendaw/lib-dsp` all accept it as an optional parameter:
 
 ```typescript
 import { midiToHz, hzToMidi, semitoneToHz, hzToSemitone } from "@opendaw/lib-dsp";
@@ -587,7 +587,7 @@ midiToHz(60, 440);   // 261.626 (middle C at standard tuning)
 midiToHz(60, 443);   // 263.408 (middle C at A=443 — sharp by ~11.76 cents)
 ```
 
-The Vaporisateur instrument calls `midiToHz(event.pitch + event.cent / 100.0, context.baseFrequency)` to compute oscillator frequency per note, so retuning the project shifts everything the synth plays. Other future MIDI instruments will conventionally do the same.
+The Vaporisateur instrument calls `midiToHz(event.pitch + event.cent / 100.0, context.baseFrequency)` to compute oscillator frequency per note, so retuning the project shifts everything the synth plays. The other pitched instruments do the same at note-on: Neon, Korpus, Guitar, Cubed, Surgeon, the pitched openDrum voices, and a Composite through its layers. Tubular reads the value once, when the engine creates the device, so a later change does not reach a Tubular that is already running (read from the code). An Apparat or Werkstatt script reads the value as the global `baseFrequency`. The samplers (Nano, Playfield, Sampler, Soundfont) ignore it.
 
 ### What `baseFrequency` does NOT do
 

@@ -430,6 +430,27 @@ The same reading as without an effect: the recorder takes the capture's raw note
 MIDI effect chain, so an Arpeggio or a Pitch on the unit changes neither which notes are recorded nor
 where. (On 0.0.176 the arm read the same as its no-effect cell too, then inside the +32 ms band.)
 
+## SDK 0.1.9 (2026-12-18)
+
+`midiaudit-summary-1797617484931.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser, the IAC Driver
+Bus 1, a 44 100 Hz context, the Mac's output device at 44.1 kHz, display 59.7 Hz, 2 repeats, no effect. The range does not
+touch the MIDI capture or the recorder (read from the diff; `changelogs/sdk-0.1.8-to-0.1.9-changes.md`); the engine wasm is new.
+
+| scenario | 90 bpm | 120 bpm | 140 bpm |
+|---|---|---|---|
+| nominal-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| janked-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| janked-mid | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| countin-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| midtimeline-start | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+| loop-wrap | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 | aligned 0.00 / 0.00 |
+
+Max deviation 0.00 ms; 0 missing / no-receipt / extra / stuck / collapsed on all 36; frame gaps 165–175 ms under the
+janked rows; the SDK's latency term 23.00 ms, heard lag 23.18–25.40 ms; count-in 2 of 6 pickups per cell (#493). As on 0.1.8.
+
+Loop-wrap, five repeats (`1797617870130`): `aligned`, medians 0.00 on all five. Effect arms: `&effect=arpeggio`
+(`1797617927005`) `aligned`, 0.00 / 0.01; `&effect=pitch` (`1797617947924`) `aligned`, 0.00 / 0.00; 0 missing / extra on all three.
+
 ## SDK 0.1.8 (2026-12-17)
 
 `midiaudit-summary-1797525170202.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser, the IAC Driver

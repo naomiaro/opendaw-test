@@ -1,5 +1,8 @@
 # Mixer and routing: the manuals' claims and the engine's routing rules, measured offline
 
+**On 0.1.9 (2026-12-18):** both issues shipped and the rows follow; 62 of 62 rows OK at both page rates. See
+[SDK 0.1.9](#sdk-019-2026-12-18). The sections before it are the record of 0.1.7.
+
 **Status:** measured. 60 of 61 rows OK at both page rates, 0 errored. The one row not OK is a finding: the mixer
 manual gives the fader as −54..+6 dB, the volume field runs −96..+6 dB. Beside it, one stale source comment (the aux
 send's header says "PRE-fader"; the engine honours Pre and Post, default Post, measured) and three source-row
@@ -378,3 +381,21 @@ or mute rows can be the engine, see "Reading the rows"). `strip-fader-range` tur
 changed: change the finding here. A solo question answered by a change of behaviour shows as its source row reading
 `differs`: re-read the source, then the row. The expectations are the manuals' claims and the source's rules, not a
 register of a previous run, so there is nothing to accept.
+
+## SDK 0.1.9 (2026-12-18)
+
+openDAW#624 and #625 as answered above. With the rows untouched the audit read 58, 3, 0
+(`mixer-routing-summary-1797615169261.json`, 48 kHz): `strip-fader-range`, `solo-sender-silences-fx-return` and
+`solo-pre-send-from-silenced-unit-heard`, the change landing. The rows follow the corrected manual (`mixer.md` §1.7, §1.9):
+
+- `strip-fader-range` quotes −96..+6 dB;
+- `solo-sender-keeps-fx-return` (was `…-silences-…`): the soloed sender's return at 0 dB;
+- `solo-silences-pre-send` (was `solo-pre-send-from-silenced-unit-heard`): B, not soloed, silent through the kept bus; its
+  companion with nothing soloed reads B at +6.02 dB (its own output plus the Pre send), which proves the send reaches G;
+- `solo-on-master-does-not-count` (new): with A and the master soloed, B is silent, which tells "not counted" from "counted
+  and every feeder kept"; `solo-on-master-silences-nothing` could not.
+
+**Expected from 0.1.9 on:** 62 rows, `data-counts="62,0,0"` at both page rates (measured so:
+`mixer-routing-summary-1797620292090.json` at 48 kHz, `mixer-routing-summary-1797620293104.json` at 44.1 kHz, the Mac's
+output device at 44.1 kHz). Not rendered here: a Sink on a unit silenced by solo (read from the crate, `audio_sink.rs`;
+upstream's own tests cover it).

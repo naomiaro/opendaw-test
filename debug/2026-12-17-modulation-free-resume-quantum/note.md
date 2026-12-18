@@ -1,6 +1,7 @@
 # Modulation: a Free LFO plays its first quantum after a resume at the free-running clock's phase
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#630](https://github.com/andremichelle/openDAW/issues/630) (2026-12-17). Posted text: [`drafts/posted-openDAW-630-modulation-free-resume-quantum.md`](./drafts/posted-openDAW-630-modulation-free-resume-quantum.md).
+**Answer (0.1.9, 2026-12-18):** **fixed**; `realign-on-stop-play` reads as-claimed at both page rates, the issue is closed.
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `realign-on-stop-play`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
@@ -60,3 +61,9 @@ the phase of the time spent stopped, not of the song position.
 ## Internal (never in the issue)
 
 The size is one quantum (2.7 ms at 48 kHz) per resume; small, but a discontinuity on every resume of a Free LFO.
+
+## Answer on 0.1.9 (2026-12-18)
+
+The free-running clock is set to the song position before the first quantum after Play is resolved (`f4e353e3d`,
+`advance_modulation` in `crates/engine/src/lib.rs`). Measured: every tick after the resume is on the model, worst 5.5e-8
+at 48 kHz (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)).

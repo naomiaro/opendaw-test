@@ -11,12 +11,11 @@
  * render that carried nothing throws instead of reading every unit silent.
  *
  * What the source predicts (`update_solo`): while any unit is soloed, a strip is forced silent unless it is soloed,
- * the output unit, or virtually soloed. Virtual solo comes from two walks: from each soloed unit along its OUTPUT
- * routes (`routed` and audio sinks, never sends) recursively, and from each soloed BUS to all its feeders (routed
- * units, aux senders, sinks), recursively. The master is registered in the bus registry like any bus
- * (`audio_unit/wiring.rs:108`), so units routed to the master carry it as `routed` and the input walk from a soloed
- * master reaches them. A Pre send taps `pre_strip()` (`audio_unit/routing.rs` `resolve_sends`, flow.ts ROUTING_TAP), before the strip whose
- * `forced_silent` applies.
+ * the output unit, or virtually soloed. Virtual solo comes from two walks: from each soloed unit along everything it
+ * feeds (its output, its audio sinks and its sends) recursively, and from each soloed BUS to all its feeders (routed
+ * units, aux senders, sinks), recursively. The master's own solo does not count. A silenced unit's sends and sinks are
+ * silenced with it (`SendParams.silent`), a Pre send included, which taps `pre_strip()` (`audio_unit/routing.rs`
+ * `resolve_sends`, flow.ts ROUTING_TAP) before the strip whose `forced_silent` applies. The sink half is not rendered here.
  */
 import { sineSignal, type AesSignal } from "../audioEffectSemanticsSignals";
 import { peakDb } from "../audioEffectSemanticsReaders";
@@ -43,6 +42,8 @@ const regionsOf = (...units: UnitKey[]): SceneSpec["regions"] =>
   Object.fromEntries(units.map((unit) => [unit, SOLO_TONES[unit].signal.key]));
 
 const SOLO: StripSettings = { solo: true };
+/** A tone heard twice in phase: its own output and a send at unity */
+export const TWO_PATHS_DB = 20 * Math.log10(2);
 
 /** What a render should hold: each unit's tone at a gain in dB against its input, or silent */
 type Heard = Partial<Record<UnitKey, number | "silent">>;
@@ -100,24 +101,33 @@ const heardAgainstCompanion = (main: Heard, companion: Heard) => (holds: MrStatu
   });
 };
 
-const UPDATE_SOLO = "source: crates/engine/src/audio_unit/mod.rs update_solo (~895-983)";
+const UPDATE_SOLO = "source: crates/engine/src/audio_unit/mod.rs update_solo (~899-992)";
 
 /** solo-mutes-others' scene: A and B straight to the master, A soloed when `solo` */
 const twoUnits = (solo: boolean): SceneSpec => ({ regions: regionsOf("A", "B"), strips: { A: { solo } } });
 
 /** A soloed and B unsoloed, each with a Post send to fx, A's own output into the muted dry bus; B to the master */
 const senderScene = (solo: boolean): SceneSpec => ({
-  regions: regionsOf("A", "B"),
+  regions: regionsOf("A", "B", "C"),
   buses: [FX, DRY],
   routes: { A: DRY.key },
   strips: { A: { solo }, B: { solo }, [DRY.key]: { mute: true } },
   sends: [{ from: "A", to: FX.key }],
 });
 
-
 /** A and B into g, C to the master; A soloed when `solo` */
 const memberScene = (solo: boolean): SceneSpec =>
   ({ regions: regionsOf("A", "B", "C"), buses: [G], routes: { A: G.key, B: G.key }, strips: { A: { solo } } });
+/** A soloed into g; B, not soloed, to the master with a Pre send into g; C to the master; A soloed when `solo` */
+const preSendScene = (solo: boolean): SceneSpec => ({
+  regions: regionsOf("A", "B", "C"),
+  buses: [G],
+  routes: { A: G.key },
+  strips: { A: { solo } },
+  sends: [{ from: "B", to: G.key, routing: "pre" }],
+});
+/** A and the master soloed, B to the master */
+const masterAndMemberScene: SceneSpec = { regions: regionsOf("A", "B"), strips: { A: SOLO, master: SOLO } };
 /** A into g, B and C to the master; the master soloed when `solo` */
 const masterSoloScene = (solo: boolean): SceneSpec =>
   ({ regions: regionsOf("A", "B", "C"), buses: [G], routes: { A: G.key }, strips: { master: { solo } } });
@@ -167,35 +177,36 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
     judge: heard({ A: 0, B: 0, C: "silent" }),
   }),
   renderRow({
-    id: "solo-sender-silences-fx-return", family: "solo", authority: "source", label: "Soloing a sender silences its FX return",
-    claim: `${UPDATE_SOLO}: the output walk follows routes, never sends, so a soloed sender's FX bus is forced silent — A soloed with a Post send to fx (its own output into the muted dry bus), B soloed to the master as the floor: A's return silent, B at 0 dB; with nothing soloed (companion) the return reads 0 dB`,
+    id: "solo-sender-keeps-fx-return", family: "solo", authority: "manual", label: "A soloed sender keeps its FX return",
+    claim: "\"The buses it feeds, through its output or its sends, stay audible, so a soloed track keeps its FX returns.\" (mixer.md §1.9 Mute / Solo) — A soloed with a Post send to fx (its own output into the muted dry bus), B soloed to the master as the floor: A's return and B at 0 dB, C (to the master, not soloed) silent; with nothing soloed (companion) all three at 0 dB",
     seconds: TONE_SECONDS,
     renders: [
       { label: "A and B soloed, A's send to fx, return beside B", scene: senderScene(true) },
       { label: "nothing soloed (companion)", scene: senderScene(false) },
     ],
-    judge: heard({ A: "silent", B: 0 }, { A: 0, B: 0 }),
+    judge: heard({ A: 0, B: 0, C: "silent" }, { A: 0, B: 0, C: 0 }),
   }),
   renderRow({
-    id: "solo-pre-send-from-silenced-unit-heard", family: "solo", authority: "source",
-    label: "A Pre send from a unit silenced by solo still feeds its bus",
-    claim: `${UPDATE_SOLO} with the Pre tap of crates/engine/src/audio_unit/routing.rs resolve_sends: A soloed into G keeps G audible (output walk); B, not soloed, to the master with a Pre send into G, is forced silent at its strip but its Pre tap comes before the strip — A at 0 dB, B at 0 dB (heard through G only: B's own output would add +6.02 dB), C to the master silent`,
+    id: "solo-silences-pre-send", family: "solo", authority: "manual",
+    label: "A unit silenced by solo feeds no bus, its Pre send included",
+    claim: `"Solos this channel, muting all non-soloed channels, their sends included." (mixer.md §1.9 Mute / Solo) — A soloed into G keeps G audible; B, not soloed, to the master with a Pre send into G: A at 0 dB, B and C silent; with nothing soloed (companion) B reads ${fmt(TWO_PATHS_DB)} dB, its own output plus the Pre send, so the send is proven to reach G`,
     seconds: TONE_SECONDS,
-    renders: [{
-      label: "A soloed into G, B to the master with a Pre send to G, C to the master",
-      scene: {
-        regions: regionsOf("A", "B", "C"),
-        buses: [G],
-        routes: { A: G.key },
-        strips: { A: SOLO },
-        sends: [{ from: "B", to: G.key, routing: "pre" }],
-      },
-    }],
-    judge: heard({ A: 0, B: 0, C: "silent" }),
+    renders: [
+      { label: "A soloed into G, B to the master with a Pre send to G, C to the master", scene: preSendScene(true) },
+      { label: "nothing soloed (companion)", scene: preSendScene(false) },
+    ],
+    judge: heard({ A: 0, B: "silent", C: "silent" }, { A: 0, B: TWO_PATHS_DB, C: 0 }),
+  }),
+  renderRow({
+    id: "solo-on-master-does-not-count", family: "solo", authority: "manual", label: "The master's solo keeps no channel audible",
+    claim: "\"The master has no solo.\" (mixer.md §1.9 Mute / Solo) — A and the master soloed, B to the master: A at 0 dB, B silent (a master solo that counted would keep every unit that feeds the master)",
+    seconds: TONE_SECONDS,
+    renders: [{ label: "A and the master soloed, B to the master", scene: masterAndMemberScene }],
+    judge: heard({ A: 0, B: "silent" }),
   }),
   renderRow({
     id: "solo-on-master-silences-nothing", family: "solo", authority: "source", label: "Solo on the master silences nothing",
-    claim: `${UPDATE_SOLO}: the output unit's own solo counts toward has_solo, and the input walk from the master keeps every unit routed to it, through buses too (update_solo's own doc comment, "never joins audio_units", says the master's solo would not count; both readings silence nothing) — master soloed, A into g, B and C to the master: all at 0 dB; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
+    claim: `${UPDATE_SOLO}: "The master has no solo" (mixer.md §1.9), its own solo field does not count — master soloed, A into g, B and C to the master: all at 0 dB; the same scene with nothing soloed (companion) carries the floor, so a master gone silent as a whole reads differs`,
     seconds: TONE_SECONDS,
     renders: [
       { label: "master soloed, A into g, B and C to the master", scene: masterSoloScene(true) },

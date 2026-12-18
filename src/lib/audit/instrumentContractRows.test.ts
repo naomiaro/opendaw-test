@@ -360,7 +360,7 @@ describe("CONTRACT_ROWS", () => {
   });
 
   it("judges Cubed's idle, onset and release against its idle floor, and reports release-zero as never exact", async () => {
-    // Cubed's VCA leaks the free-running oscillator with no note (device-cubed/src/voice.rs:444, generated.rs:116)
+    // Cubed's VCA leaks the free-running oscillator with no note (device-cubed/src/voice.rs:447, generated.rs:116)
     const floor = PROFILES.find((profile) => profile.id === "cubed")?.idleFloor?.peakDb;
     expect(floor).toBe(-85);
     const humDb = -88.69; // the first run's idle peak, both rates

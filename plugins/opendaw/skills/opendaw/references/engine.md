@@ -17,11 +17,11 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
   engine: box types and field keys, no values, plus every sample request and its outcome — useful in a crash
   report). `urls.extraDevices` adds device modules the host ships itself, to the live and the offline engine.
   (.d.ts: @opendaw/studio-core-wasm/dist/WasmEngine.d.ts;
-  upstream: packages/studio/core-wasm/src/WasmEngine.ts at the 0.1.8 tag)
+  upstream: packages/studio/core-wasm/src/WasmEngine.ts at the 0.1.9 tag)
 - `install` registers an `EngineVariant` provider (the seam `studio-core` resolves when an engine node is
   CONSTRUCTED) and the offline worker. `EngineVariant.current()` has no fallback: an engine created before `install`
   throws "No engine installed …"; one created before `ensureReady` succeeded throws "WasmEngine.ensureReady must
-  succeed before an engine boots". (upstream: packages/studio/core/src/EngineVariant.ts at the 0.1.8 tag)
+  succeed before an engine boots". (upstream: packages/studio/core/src/EngineVariant.ts at the 0.1.9 tag)
 - `ensureReady(context)` compiles the modules and calls `addModule` once, on the first context it sees; later
   contexts get `true` without the processor registered, so a second (or offline) `AudioContext` cannot host an
   engine. Render offline through `OfflineEngineRenderer` (export.md). (measured:
@@ -58,7 +58,7 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - `engine.stop(true)`, or `stop()` while already stopped, is a RESET: after a faded quantum it rewinds to 0 and
   resets every device (voices, tails, detectors). Scriptable devices get `reset()` here too (and when
   disabled, or when their MIDI effect chain changes: instruments.md); a pause does not reset them.
-  (upstream: packages/studio/core-wasm/src/processor.ts at the 0.1.8 tag, `#stop`)
+  (upstream: packages/studio/core-wasm/src/processor.ts at the 0.1.9 tag, `#stop`)
 - Every pause and stop clears the metronome's sounding clicks (a click cut inside its ~52 ms body — the default click is a 2 ms attack plus a 50 ms release — does not resume on
   the next play) and lifts every automation suspension. (upstream crate: crates/engine/src/lib.rs, metronome.rs)
 - `engine.lockTransport()` returns a `TransportLock` (`play`, `stop(reset?)`, `setPosition`, `terminate`); while it
@@ -81,7 +81,7 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - `await engine.querySignalGraph()` (live engine) → `SignalGraph { sampleRate, maxCompensation, nodes: { id, label,
   owner, latency, arrival }[], edges: { source, target, data, delay }[] }` in frames. The offline worker answers an
   empty graph (`sampleRate` 0, no nodes).
-  (upstream: packages/studio/core-wasm/src/offline-worker.ts at the 0.1.8 tag)
+  (upstream: packages/studio/core-wasm/src/offline-worker.ts at the 0.1.9 tag)
 - Offline renders settle the compensation and trim it from the start (export.md). (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-10-19-plugin-delay-compensation/note.md)
 
@@ -93,7 +93,7 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - `engine.cpuLoad` (`ObservableValue<number>`) is already an integer percent of the block budget — the worst block
   of the last second, updated once a second, above 100 on an overrun. Do not multiply by 100. `project.engine` is a
   facade that re-subscribes to each new engine node, so a subscription to its `cpuLoad` survives a worklet restart
-  (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.8 tag). `engine.perfBuffer` /
+  (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.9 tag). `engine.perfBuffer` /
   `perfIndex` hold the per-block milliseconds.
 - With measurement on, 30 consecutive overrunning blocks put the engine to sleep (playback stops, a notice through
   `RuntimeNotifier.notify`) while the studio preference `engine["stop-playback-when-overloading"]` is true, its
@@ -102,7 +102,7 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
   it). The SDK's `BufferUnderrunDetector` (studio-core) has no public getter and writes nothing to the console;
   `Project` does not construct it — an app that does gets, while playing, a once-a-second poll that after ten
   rising readings in a row sleeps the engine and notifies "Audio dropout" (when `stop-playback-when-overloading` is
-  true) (upstream: packages/studio/core/src/BufferUnderrunDetector.ts at the 0.1.8 tag).
+  true) (upstream: packages/studio/core/src/BufferUnderrunDetector.ts at the 0.1.9 tag).
 ```ts
 project.engine.preferences.settings.debug.dspLoadMeasurement = true;
 const sub = project.engine.cpuLoad.catchupAndSubscribe(obs => showPercent(obs.getValue()));
@@ -129,7 +129,7 @@ const sub = project.engine.cpuLoad.catchupAndSubscribe(obs => showPercent(obs.ge
 
 - `liveStreamReceiver.subscribeFloats(EngineAddresses.LOUDNESS, v => …)`: `v[0]` momentary, `v[1]` short-term,
   `v[2]` integrated (LUFS), `v[3]` loudness range (LU), `v[4]` true peak (dBTP, 4× oversampled). BS.1770 weighting
-  at the running rate. (upstream: packages/studio/core-wasm/src/analysis-dsp.ts at the 0.1.8 tag)
+  at the running rate. (upstream: packages/studio/core-wasm/src/analysis-dsp.ts at the 0.1.9 tag)
 - It measures the engine's main output WITHOUT the metronome (the analysis copy is taken before the click is added);
   the peak meter, spectrum, waveform, stereo and goniometer streams read the same copy. To meter the click, tap the
   node's output yourself.
@@ -172,7 +172,7 @@ origin: setup.md. Paths and defaults:
 | `recording.olderTakeAction` / `olderTakeScope` | `"mute-region"` / `"previous-only"` | `OlderTakeActionOptions`, `OlderTakeScopeOptions` |
 | `recording.inputLatency` | 0 | seconds, ≥ −1 (recording.md) |
 
-(upstream: packages/studio/adapters/src/engine/EnginePreferencesSchema.ts at the 0.1.8 tag)
+(upstream: packages/studio/adapters/src/engine/EnginePreferencesSchema.ts at the 0.1.9 tag)
 - Write by assignment: `preferences.settings.metronome.enabled = true` (no transaction; not a box field, no undo).
 - Observe a path: `preferences.catchupAndSubscribe(value => …, "metronome", "enabled")` — the observer receives the
   VALUE itself, not an observable wrapper (unlike box fields).

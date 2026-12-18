@@ -15,7 +15,7 @@
  */
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
 import { readTicks, QUANTUM_FRAMES, modelTimeOfTick, UPDATE_PULSES, PPQN_QUARTER, type TickReading } from "../modulationGrid";
-import { F32_ULP_TOL, judgeConstant, judgeDiffers, judgeSeries, MOTION_FLOOR, requireMotion } from "../modulationJudges";
+import { F32_ULP_TOL, judgeConstant, judgeSeries, MOTION_FLOOR, requireMotion } from "../modulationJudges";
 import type { ModScene } from "../modulationScene";
 import type { TransportRender, TransportStep } from "../modulationTransport";
 import { allOf, condition, fitProbe, lfoSpec, requireRenders, type ModelProbe } from "./fit";
@@ -213,16 +213,6 @@ const passesRepeat = (spec: ModRender) => (holds: MrStatus) => (renders: readonl
   }));
 };
 
-/** The second pass differs from the first (a modulator that drifts across repeats), for one probe */
-const secondPassDiffers = (spec: ModRender, probe: ModelProbe) =>
-  (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
-    requireRenders(spec.label, renders, 1);
-    const first = Float32Array.from(valuesOf(passTicks(renders[0], spec, probe, ctx.rate, 0)));
-    const second = Float32Array.from(valuesOf(passTicks(renders[0], spec, probe, ctx.rate, 1)));
-    const verdict = judgeDiffers(holds, second, first);
-    return { ...verdict, figure: `probe ${probe}, pass 2 against pass 1: ${verdict.figure}` };
-  };
-
 // sync-under-tempo-automation: bar 1 at 187.5 bpm (480 / 441 quanta), bar 2 at 240, a step at the bar line, so the
 // change lands on a quantum at both rates; A, a sine at 1/4, must turn once every 960 pulses across both tempi
 export const TEMPO_FROM = 187.5;
@@ -314,7 +304,7 @@ const tempoJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ct
 };
 
 const RESUME = "manual §5: \"both re-align to the song position when you pause, resume, locate or hit a loop jump.\"";
-const FREE_RUN = "manual §5: \"Between those they free-run, so a loop does not re-phase them and a long modulator drifts across repeats instead of repeating with them.\"";
+const LOOP_PASS = "manual §5: \"So every pass of a loop starts on the same phase, and a modulator longer than the loop repeats with it.\"";
 
 const transportRow = (spec: Omit<Parameters<typeof renderRow>[0], "family">) => renderRow({ ...spec, family: "transport" });
 
@@ -346,22 +336,12 @@ export const TRANSPORT_ROWS: readonly ModAnyRow[] = [
   }),
   transportRow({
     id: "realign-at-loop-jump", label: "Each loop pass equals the first",
-    claim: `${RESUME} (a 1-bar loop, 3 passes: Sync 2 bars on A, Free 0.25 Hz on B)`,
+    claim: `${LOOP_PASS} (a 1-bar loop, 3 passes: Sync 2 bars on A, Free 0.25 Hz on B, both longer than the loop)`,
     authority: "manual", renders: [LOOP], judge: passesRepeat(LOOP),
   }),
   transportRow({
-    id: "loop-does-not-rephase-sync", label: "A synced LFO drifts across loop passes",
-    claim: `${FREE_RUN} (Sync 2 bars on A in a 1-bar loop: pass 2 against pass 1)`,
-    authority: "manual", renders: [LOOP], judge: secondPassDiffers(LOOP, "A"),
-  }),
-  transportRow({
-    id: "loop-does-not-rephase-free", label: "A free LFO drifts across loop passes",
-    claim: `${FREE_RUN} (Free 0.25 Hz on B in a 1-bar loop: pass 2 against pass 1)`,
-    authority: "manual", renders: [LOOP], judge: secondPassDiffers(LOOP, "B"),
-  }),
-  transportRow({
     id: "loop-via-marker-repeat", label: "A marker repeat re-aligns like a loop",
-    claim: "source: crates/transport/src/transport.rs:320 — a marker repeat jumps back to the section start and re-anchors the transport; crates/engine/src/lib.rs:2760 — a position jump re-anchors the modulators (each pass equals the first)",
+    claim: "source: crates/transport/src/transport.rs:320 — a marker repeat jumps back to the section start and re-anchors the transport; crates/engine/src/lib.rs:2769 — a position jump re-anchors the modulators (each pass equals the first)",
     authority: "source", renders: [MARKER_REPEAT], judge: passesRepeat(MARKER_REPEAT),
   }),
   transportRow({

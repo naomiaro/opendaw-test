@@ -86,9 +86,9 @@ describe("instrument contract profiles", () => {
   });
 
   it("holds Surgeon's gate through its pitch scenes, so the gate low-pass does not sweep under the partials", () => {
-    // Length at or over 1 − Held holds the gate for the note (device-surgeon/src/pattern.rs:246-249, voice.rs:137);
+    // Length at or over 1 − Held holds the gate for the note (device-surgeon/src/pattern.rs:246-249, voice.rs:140);
     // Held's box default is 0.08 (@opendaw/stock-plugins catalogue.json). A kept setting, so the gate low-pass (fixed
-    // Hz, voice.rs:192) stays open over the window; the first runs' refusal came from the lane amounts and Strike below.
+    // Hz, voice.rs:195) stays open over the window; the first runs' refusal came from the lane amounts and Strike below.
     const HELD_DEFAULT = 0.08;
     const surgeon = byId("surgeon");
     for (const check of ["pitch", "tuning"] as const) {
@@ -181,8 +181,8 @@ describe("instrument contract profiles", () => {
     expect(byId("cubed").velocity.kind).toBe("accent");
   });
 
-  it("reports the project tuning where no claim either way is known", () => {
-    for (const id of ["cubed", "surgeon", "apparat"] as const) expect(byId(id).projectTuning.kind, id).toBe("reported");
+  it("expects Cubed, Surgeon and an Apparat script to follow the project tuning", () => {
+    for (const id of ["cubed", "surgeon", "apparat"] as const) expect(byId(id).projectTuning.kind, id).toBe("follows");
   });
 
   it("expects the samplers and the shaker to ignore the project tuning", () => {
@@ -256,7 +256,7 @@ describe("instrument contract profiles", () => {
   const checkout = process.env.OPENDAW_CHECKOUT ?? resolve(__dirname, "../../../../../openDAWOriginal");
   const manuals = resolve(checkout, "packages/app/manual/public/devices/instruments");
   // The profiles, the rows and the readers and judges they cite from. A citation with a directory names its file from
-  // the checkout's root (`crates/…`); a bare file name after it (`voice.rs:177`) is read in that directory and not
+  // the checkout's root (`crates/…`); a bare file name after it (`voice.rs:180`) is read in that directory and not
   // checked here. Strings split over `" +` lines are joined first, so a path broken across two lines is caught too.
   const sourceFiles = [
     ...["types.ts", "drums.ts", "synths.ts", "samplers.ts", "composite.ts", "index.ts"].map(f => resolve(__dirname, f)),

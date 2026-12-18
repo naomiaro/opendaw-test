@@ -77,7 +77,7 @@ project.editing.modify(() => {
   });
   ```
   `ValueMapping.linearInteger(min, max).clamp` rounds, so a fraction fails the check too.
-  (upstream: packages/lib/std/src/value-mapping.ts at the 0.1.8 tag)
+  (upstream: packages/lib/std/src/value-mapping.ts at the 0.1.9 tag)
 - `setUnitValue` clamps a unit value outside 0..1 but passes `NaN` through; guard non-finite input first.
 - Integer parameters (`octave` −3..3 = 7 positions, `rootKey` 0..127 = 128) sit at unit values `k / (n − 1)`, which
   are not exactly representable. A slider stepping in unit space reads back a value a hair off its step grid and its
@@ -149,7 +149,7 @@ provider again — so keep the provider able to answer for every sample the page
   (.d.ts: @opendaw/studio-adapters/dist/devices/instruments/Playfield/NanoFields.d.ts)
 - `project.engine.queryLoadingComplete()` resolves for a FAILED sample as well (the engine swallows the failure and
   plays silence). After it, read `project.sampleManager.getOrCreate(uuid).state.type` and handle `"error"`.
-  (upstream: packages/studio/core-wasm/src/processor.ts at the 0.1.8 tag, `#trackResource`)
+  (upstream: packages/studio/core-wasm/src/processor.ts at the 0.1.9 tag, `#trackResource`)
 
 ### Parameters (`SchemaParameters.knob` / `.toggle` by field name)
 
@@ -243,11 +243,10 @@ mono voice.
 ### Measured: idle, accents, track notes (offline, 48 and 44.1 kHz)
 
 - Cubed is not silent with an empty pattern: the VCA sums its envelopes and a leak constant, so the free-running
-  oscillator sits near −88 dBFS from frame 0 (`device-cubed/src/voice.rs:444`). Judge idle against a floor, not zero.
-- A track note at velocity 1 is an accent (threshold 100/127, `cubed.md:184`) and fires the filter's cutoff sweep, and
-  Env Mod 0 still leaves a residual on the cutoff (`voice.rs:205`). Read a pitch off a plain step (velocity 0.5).
-- Surgeon with its pattern slot Off plays track notes at their key (`surgeon.md:36-37`; line 14 of the manual says it
-  takes none, which contradicts lines 36-37). While the transport plays the note takes the pattern's lane amounts
+  oscillator sits near −88 dBFS from frame 0 (`device-cubed/src/voice.rs:447`). Judge idle against a floor, not zero.
+- A track note at velocity 1 is an accent (threshold 100/127, `cubed.md:185`) and fires the filter's cutoff sweep, and
+  Env Mod 0 still leaves a small sweep on the cutoff, by design (`voice.rs:208`, `cubed.md:61`). Read a pitch off a plain step (velocity 0.5).
+- Surgeon with its pattern slot Off plays track notes at their key (`surgeon.md:37-38`). While the transport plays the note takes the pattern's lane amounts
   (`device-surgeon/src/engine.rs:191-199`): zero Feedback, Strike, Fold and Length's lanes to read a clean pitch.
 - The OpenDrum voices vary per hit (hat, cymbal, rim, clap seed from a hit counter; Guitar and Neon from the note's
   event id), so two notes in one render differ with no defect: compare A/B renders with the note first and alone. A
@@ -267,7 +266,7 @@ CZ-101-style phase-distortion synth.
   (upstream crate: crates/stock-devices/device-neon/src/voice.rs, `routing`)
 - `octave` and `tune` fold into one whole-instrument frequency multiplier, `2^(octave + tune/1200)`: global pitch
   for both lines, unlike `detune` (octave ±1 doubles or halves every frequency) (upstream crate:
-  crates/stock-devices/device-neon/src/lib.rs at the 0.1.8 tag).
+  crates/stock-devices/device-neon/src/lib.rs at the 0.1.9 tag).
 - Labels come from the schema's parameter `labels` (`lineSelect`, `modulation`, `vibrato.wave`, `lines.<i>.wave1` /
   `wave2`): read them through the parameter's `stringMapping`.
 - Envelope rate → time follows a measured hardware table, not one exponential. The time is that of a FULL 0..99
@@ -293,10 +292,10 @@ Spielwerk: effects.md.
   returned `instrumentBox`.
 - `@param` grammar: `// @param <name> <default> <min> <max> [mapping] [unit]`; a unit needs an explicit mapping
   before it (`linear`, `exp`, `int`, `bool`): `// @param detune 14 0 50 linear ct` compiles, `… 50 ct` fails with
-  "unknown mapping 'ct'". (upstream: packages/studio/adapters/src/ScriptDeclaration.ts at the 0.1.8 tag)
+  "unknown mapping 'ct'". (upstream: packages/studio/adapters/src/ScriptDeclaration.ts at the 0.1.9 tag)
 - `reset()` is not called on a Stop while playing (that is a pause: voices end through `noteOff`). It is called on a
   Stop while already stopped, on `engine.stop(true)`, when the device is disabled, and when its MIDI effect chain
-  changes. Honour a fast fade there. (upstream: packages/studio/core-wasm/src/processor.ts at the 0.1.8 tag,
+  changes. Honour a fast fade there. (upstream: packages/studio/core-wasm/src/processor.ts at the 0.1.9 tag,
   `#stop`; crate: crates/engine/src/plugin_instrument.rs)
 - The engine splits render quanta at event boundaries: `process()` blocks can be a few samples long or empty. Never
   decide (e.g. voice removal) on one block's samples; accumulate across blocks.
@@ -331,7 +330,7 @@ instrument; a pad's sample has a `gate` of Off, On or Loop (`Gate` in the Playfi
 through `project.api.createPlayfieldPad(playfield, key, factory, attachment?)`, `copyPlayfieldPad(cell, key)`,
 `pasteAudioUnitAsPad(playfield, key, data)` and `movePadToUnit(cell, insertion?)`; Nano pads are created with
 `tail` on. (.d.ts: @opendaw/studio-core/dist/project/ProjectApi.d.ts; upstream:
-packages/studio/forge-boxes/src/schema/devices/instruments/PlayfieldDeviceBox.ts at the 0.1.8 tag)
+packages/studio/forge-boxes/src/schema/devices/instruments/PlayfieldDeviceBox.ts at the 0.1.9 tag)
 
 ## Composite layers
 
@@ -348,7 +347,7 @@ pointer, so automation keeps its targets). The layer calls return an `Attempt`.
   `AudioEffectCompositeBox` placed at the lowest index among them (`Attempt<AudioEffectCompositeBox, string>`; MIDI
   effects or effects from two chains are refused).
 (upstream: packages/studio/core/src/project/ProjectApi.ts, packages/studio/adapters/src/factories/InstrumentFactories.ts
-at the 0.1.8 tag)
+at the 0.1.9 tag)
 
 ## WebCLAP instrument
 
@@ -358,4 +357,4 @@ writes only label, icon and host: set `box.url` (the `.wclap.tar.gz` bundle) and
 effect (effects.md, Stock audio effects): one `WclapParameterBox` per parameter that is neither hidden nor read-only,
 exposed through `adapter.parameters`; `box.pluginState` (bytes) holds the plugin state, `box.state` is a legacy base64 copy read only while `pluginState` is empty (effects.md, the WebCLAP row).
 (upstream: packages/studio/adapters/src/factories/InstrumentFactories.ts,
-packages/studio/core/src/wclap/ at the 0.1.8 tag)
+packages/studio/core/src/wclap/ at the 0.1.9 tag)

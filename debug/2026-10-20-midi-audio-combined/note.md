@@ -237,6 +237,25 @@ cell. Calibration: round trip 86.80 ms (spread 0.00), input part 63.80 ms at out
   this run, or did not change the delay; the multi-mic recording sweep is the one that watches nodes.
 - The jitter the 0.0.176 cells carried (7–10 ms, all the MIDI recorder's) is gone: max deviation 0.01 ms.
 
+## SDK 0.1.9 (2026-12-18), on the 44.1 kHz device
+
+`combined-summary-1797619802105.json`: `?scenario=all&bpm=120&frameDriver=hidden-safe`, a real click in the user's Chrome
+(claude-in-chrome), the MacBook Pro built-in microphone (48 kHz) and speakers (44.1 kHz, the default output), the IAC Driver
+Bus 1, a 44 100 Hz context, 3 repeats per cell. Calibration: round trip **73.65 ms**, spread 0.07, input part 50.65 ms at output
+latency 23.0 ms. Neither recorder changed in the range (read from the diff).
+
+| scenario | state | parts apart (per repeat) | MIDI median | audio median | max dev | clicks found / missing / extra |
+|---|---|---|---|---|---|---|
+| nominal-start | default | −50.58 / −50.65 / −50.65 | 0.00 | 50.58–50.65 | 0.07 | 144 / 0 / 0 |
+| nominal-start | calibrated | 0.07 / 0.07 / 0.06 | 0.00 | −0.07 | 0.08 | 144 / 0 / 0 |
+| countin-start | default | −50.59 / −50.59 / −50.58 | 0.00 | 50.58–50.59 | 0.08 | 144 / 0 / 0 |
+| countin-start | calibrated | 0.07 / 0.06 / 0.07 | 0.00 | −0.07 | 0.07 | 144 / 0 / 0 |
+| janked-mid | default | −50.58 / −50.59 / −50.65 | 0.00 | 50.58–50.65 | 0.08 | 144 / 0 / 0 |
+| janked-mid | calibrated | 0.07 / 0.07 / 0.06 | 0.00 | −0.07 | 0.08 | 144 / 0 / 0 |
+
+**Reading:** as 0.1.7: calibrated `together` in every scenario, default `matches-known-defect`. The round trip differs from 0.1.7's
+77.69 ms; each cell's band follows its own run's figure.
+
 ## SDK 0.1.7 (2026-12-16), on the 44.1 kHz device
 
 `combined-summary-1797446552711.json`: `?scenario=all&bpm=120&frameDriver=hidden-safe`, a real click in the user's Chrome

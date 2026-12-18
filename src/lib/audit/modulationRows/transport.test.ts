@@ -13,7 +13,7 @@ import type { ModRender } from "./types";
 
 const IDS = [
   "runs-while-stopped", "macro-holds-while-stopped", "realign-on-stop-play", "realign-on-locate-playing", "realign-on-locate-paused",
-  "realign-at-loop-jump", "loop-does-not-rephase-sync", "loop-does-not-rephase-free", "loop-via-marker-repeat", "sync-under-tempo-automation",
+  "realign-at-loop-jump", "loop-via-marker-repeat", "sync-under-tempo-automation",
 ];
 
 const row = (id: string) => renderRowOf(TRANSPORT_ROWS, id);
@@ -203,14 +203,6 @@ describe("loop and marker rows", () => {
         expect(target.judge([passes(spec, rate, "repeat")], { rate }).status).toBe(target.expected);
         const drift = target.judge([passes(spec, rate, "drift")], { rate });
         expect(drift.status, drift.figure).toBe("differs");
-      });
-    }
-    for (const [id, probe] of [["loop-does-not-rephase-sync", "A"], ["loop-does-not-rephase-free", "B"]] as const) {
-      it(`${id} holds on drifting passes of ${probe} and differs on repeated ones at ${rate} Hz`, () => {
-        const target = row(id);
-        const drift = target.judge([passes(LOOP, rate, "drift")], { rate });
-        expect(drift.status, drift.figure).toBe("as-claimed");
-        expect(target.judge([passes(LOOP, rate, "repeat")], { rate }).status).toBe("differs");
       });
     }
   }

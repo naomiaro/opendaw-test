@@ -242,18 +242,14 @@ export const apparat: InstrumentProfile = {
     hzAtKey60: C4_HZ,
     authority: source(
       "src/lib/audit/instrumentContractBuilders.ts CONTRACT_APPARAT_SCRIPT (this repo): a sine at " +
-        "440 x 2^((key − 69 + cent / 100) / 12)",
+        "baseFrequency x 2^((key − 69 + cent / 100) / 12)",
     ),
   },
   pitchWindowMs: [100, 450],
   tuneControl: null,
   projectTuning: {
-    kind: "reported",
-    authority: source(
-      "no base_frequency read in crates/stock-devices/device-apparat/src (debug/2026-12-17-instrument-contract/" +
-        "note.md, Citations re-read); the host passes a script the key and cents only, and the test script tunes " +
-        "against 440",
-    ),
+    kind: "follows",
+    authority: manual("apparat.md:231", "The project's tuning reference (A4) in Hz, 440 by default"),
   },
   velocity: {
     kind: "rises",
@@ -395,8 +391,7 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
     path: "envMod",
     value: 0,
     reason:
-      "\"At 0% the filter stays where **Cutoff** sets it and the sound is static\" (cubed.md:61): no sweep under the " +
-      "pitch read",
+      "\"At 0% a small sweep remains, as on the original unit\" (cubed.md:61): the least sweep under the pitch read",
   },
   {
     path: "cutoff",
@@ -404,7 +399,7 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
     reason:
       "\"Filter cutoff frequency. This is the resting point of the filter, the envelope moves upward from here.\" " +
       "(cubed.md:51): fully open. Env Mod 0 still leaves env_mod_residual 0.20359 of the envelope on the cutoff " +
-      "(crates/stock-devices/device-cubed/src/voice.rs:205, generated.rs:90), and a cutoff moving near the fundamental moves the read f0; " +
+      "(crates/stock-devices/device-cubed/src/voice.rs:208, generated.rs:90), and a cutoff moving near the fundamental moves the read f0; " +
       "opened, the ladder sits far over it (a model: key 60 −0.20, key 72 −0.21 cents at velocity 0.5, the octave " +
       "within 0.02)",
   },
@@ -412,8 +407,8 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
 
 /**
  * Cubed is not silent with no note, by design: its VCA adds a constant leak to the envelopes, output = y4 x gain x
- * (veg + accent + meg + vca_leak) x volume (crates/stock-devices/device-cubed/src/voice.rs:444), vca_leak 0.000233 (generated.rs:116), and
- * its oscillator runs ungated from the voice's start (voice.rs:331-353, at semitone 36, voice.rs:93). Its idle row is
+ * (veg + accent + meg + vca_leak) x volume (crates/stock-devices/device-cubed/src/voice.rs:447), vca_leak 0.000233 (generated.rs:116), and
+ * its oscillator runs ungated from the voice's start (voice.rs:334-356, at semitone 36, voice.rs:94). Its idle row is
  * judged against an idle floor, and so are the rows that read a silent background (onset, release, release-zero).
  */
 export const cubed: InstrumentProfile = {
@@ -426,7 +421,7 @@ export const cubed: InstrumentProfile = {
     reader: "f0",
     hzAtKey60: C4_HZ,
     authority: source(
-      "crates/stock-devices/device-cubed/src/voice.rs:331: 440 x 2^((key − 69 + tuning) / 12); cubed.md:179-180 " +
+      "crates/stock-devices/device-cubed/src/voice.rs:334: A4 x 2^((key − 69 + tuning) / 12); cubed.md:180-181 " +
         "accepts notes from the piano roll into the same voice",
     ),
   },
@@ -434,7 +429,7 @@ export const cubed: InstrumentProfile = {
   pitchVelocity: {
     velocity: 0.5,
     authority: manual(
-      "cubed.md:184-185",
+      "cubed.md:185-186",
       "a note accents at MIDI velocity 100 of 127 or above. The threshold sits at 78.7% of the velocity lane, so " +
         "anything from 79% up fires it. The pattern uses the same scale, a plain step sends 50%",
     ),
@@ -446,25 +441,22 @@ export const cubed: InstrumentProfile = {
     authority: manual("cubed.md:47", "Master tuning in cents, ±1200 (an octave either way)."),
   },
   projectTuning: {
-    kind: "reported",
-    authority: source(
-      "crates/stock-devices/device-cubed/src/voice.rs:331: the frequency is computed against a literal 440, not the " +
-        "project's A4; no manual claim either way, so the ratio is shown, not judged",
-    ),
+    kind: "follows",
+    authority: source("crates/stock-devices/device-cubed/src/voice.rs:134,334: the note-on reads abi::base_frequency(), the frequency is computed against it"),
   },
   velocity: {
     kind: "accent",
     below: [0.5, 0.6],
     across: [0.6, 1],
-    authority: manual("cubed.md:184", "a note accents at MIDI velocity 100 of 127 or above."),
+    authority: manual("cubed.md:185", "a note accents at MIDI velocity 100 of 127 or above."),
   },
   sustains: true,
   idleFloor: {
     peakDb: -85,
     authority: source(
-      "crates/stock-devices/device-cubed/src/voice.rs:444: the VCA sums the envelopes and cal.vca_leak 0.000233 " +
-        "(generated.rs:116), so the free-running oscillator (voice.rs:331-353) leaks through the ladder with no note. " +
-        "A model of the leak (the oscillator at semitone 36, voice.rs:93, through the ladder at the idle cutoff) peaks " +
+      "crates/stock-devices/device-cubed/src/voice.rs:447: the VCA sums the envelopes and cal.vca_leak 0.000233 " +
+        "(generated.rs:116), so the free-running oscillator (voice.rs:334-356) leaks through the ladder with no note. " +
+        "A model of the leak (the oscillator at semitone 36, voice.rs:94, through the ladder at the idle cutoff) peaks " +
         "at −88.2 dBFS; the floor adds 3 dB for the parts the model leaves out (the mip tables, the per-sample control " +
         "interpolation): at or under −85 dBFS (the runs: the note's First runs)",
     ),
@@ -473,10 +465,10 @@ export const cubed: InstrumentProfile = {
   onsetLimitFrames: 16,
   onsetReason:
     "judged over the idle floor: the first frame at or over −65 dBFS (the floor + 20 dB). The VCA's control terms move " +
-    "once per block and are interpolated across it (voice.rs:412,442-443): from the note frame the accent term " +
-    "approaches accent_vca_depth 1.349 (generated.rs:105; Accent 1, a full charge, voice.rs:247-257) with " +
+    "once per block and are interpolated across it (voice.rs:415,445-446): from the note frame the accent term " +
+    "approaches accent_vca_depth 1.349 (generated.rs:105; Accent 1, a full charge, voice.rs:250-260) with " +
     "accent_vca_rc_ms 2.8 (generated.rs:103) and the MEG term meg_to_vca_depth 0.19 (generated.rs:115, voice.rs:" +
-    "262-266) alike, at least 0.0073 per frame at 48 kHz and 0.0077 at 44.1 kHz (a 128-frame block, the slowest " +
+    "265-269) alike, at least 0.0073 per frame at 48 kHz and 0.0077 at 44.1 kHz (a 128-frame block, the slowest " +
     "per frame). −65 dBFS lies 23 dB (x 14.5) over the leak's −88.2, so the product of the VCA and the ladder's " +
     "output must reach 14.5 x vca_leak x the idle peak: even from a zero crossing of the idle waveform (65.4 Hz, " +
     "rising 2 pi x 65.4 / rate of its peak per frame) that is frame 8 at 48 kHz and 7 at 44.1 kHz. Doubled for what " +
@@ -485,10 +477,10 @@ export const cubed: InstrumentProfile = {
   releaseAuthority: source(
     "no manual figure; the tail is judged under the idle floor (−85 dBFS), not −120: the leak never stops. The " +
       "amplitude envelope falls 60 dB per veg_fall_ms 25 ms x (1 + 0.52 x (1 − Resonance)) (crates/stock-devices/device-cubed/src/" +
-      "generated.rs:101-102, voice.rs:240-242), 25 ms at the default Resonance 1, and stops (voice.rs:393-395); the " +
-      "accent's tail 60 dB per accent_release_ms 98.8 ms (generated.rs:104, voice.rs:245-246,259), 0.25 s after the " +
+      "generated.rs:101-102, voice.rs:243-245), 25 ms at the default Resonance 1, and stops (voice.rs:396-398); the " +
+      "accent's tail 60 dB per accent_release_ms 98.8 ms (generated.rs:104, voice.rs:248-249,262), 0.25 s after the " +
       "note-off 152 dB under its level, 76 dB under the leak. The cutoff is back at idle (the MEG halves every " +
-      "meg_decay_min_ms 238 ms / 2 on an accented note, voice.rs:176-183, generated.rs:86: 0.013 of its peak 0.75 s " +
+      "meg_decay_min_ms 238 ms / 2 on an accented note, voice.rs:179-186, generated.rs:86: 0.013 of its peak 0.75 s " +
       "after the note-on, the cutoff within 0.2 % of idle), and the oscillator stays at the note's key, 3.2 dB under " +
       "the idle level through the same ladder (a model). 0.25 s after the note-off",
   ),
@@ -501,9 +493,9 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     path: "live.length",
     value: 1,
     reason:
-      "\"Length: from a short hit to a long decay\" (surgeon.md:123): a kept setting. At 1, over 1 − Held (box default " +
-      "0.08), the gate holds for the note (crates/stock-devices/device-surgeon/src/pattern.rs:246-249, voice.rs:137), so " +
-      "the gate low-pass, whose cutoff follows the gate in fixed Hz (voice.rs:192), stays open over the window. It was " +
+      "\"Length: from a short hit to a long decay\" (surgeon.md:124): a kept setting. At 1, over 1 − Held (box default " +
+      "0.08), the gate holds for the note (crates/stock-devices/device-surgeon/src/pattern.rs:246-249, voice.rs:140), so " +
+      "the gate low-pass, whose cutoff follows the gate in fixed Hz (voice.rs:195), stays open over the window. It was " +
       "not the cause of the first runs' refusal: that was the lanes' amounts and Strike, which a track note takes " +
       "while the transport plays (engine.rs:191-199, pattern.rs:238-243; the overrides below and the note's First runs)",
   },
@@ -511,7 +503,7 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     path: "live.strikeB",
     value: 0,
     reason:
-      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Strike's lane B's box default 0.75, " +
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:107-108): Strike's lane B's box default 0.75, " +
       "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
       "pattern.rs:238-243)",
   },
@@ -519,7 +511,7 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     path: "live.feedbackA",
     value: 0,
     reason:
-      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Feedback's lane A's box default 0.8, " +
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:107-108): Feedback's lane A's box default 0.8, " +
       "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
       "pattern.rs:238-243)",
   },
@@ -527,7 +519,7 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     path: "live.foldC",
     value: 0,
     reason:
-      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Fold's lane C's box default 0.5, " +
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:107-108): Fold's lane C's box default 0.5, " +
       "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
       "pattern.rs:238-243)",
   },
@@ -535,7 +527,7 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     path: "live.lengthD",
     value: 0,
     reason:
-      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:106-107): Length's lane D's box default 1, " +
+      "\"The rows **A** to **D** say how much each lane adds to it\" (surgeon.md:107-108): Length's lane D's box default 1, " +
       "which a track note takes while the transport plays (crates/stock-devices/device-surgeon/src/engine.rs:191-199, " +
       "pattern.rs:238-243)",
   },
@@ -543,8 +535,8 @@ const SURGEON_PITCH_OVERRIDES: readonly Override[] = [
     path: "live.strike",
     value: 0,
     reason:
-      "\"Strike: extra depth at the start of every note.\" (surgeon.md:117): 0, no decaying modulation index. With the " +
-      "Rectified wave's non-zero mean (crates/stock-devices/device-surgeon/src/voice.rs:22,182,187) a decaying index " +
+      "\"Strike: extra depth at the start of every note.\" (surgeon.md:118): 0, no decaying modulation index. With the " +
+      "Rectified wave's non-zero mean (crates/stock-devices/device-surgeon/src/voice.rs:22,185,190) a decaying index " +
       "adds a phase ramp that does not scale with the key and moves the carrier's sidebands by a fixed few Hz (a model " +
       "with the lanes' Strike and Feedback matched 1 partial; with both at 0, 11)",
   },
@@ -561,27 +553,24 @@ export const surgeon: InstrumentProfile = {
     reader: "partials",
     hzAtKey60: null,
     authority: source(
-      "crates/stock-devices/device-surgeon/src/device.rs:169 and voice.rs:177: a track note plays its key against " +
-        "440 in equal temperament; surgeon.md:36-37 \"While **Off**, Surgeon plays the notes of its track\"",
+      "crates/stock-devices/device-surgeon/src/device.rs:169 and voice.rs:180: a track note plays its key against " +
+        "A4 in equal temperament; surgeon.md:37-38 \"While **Off**, Surgeon plays the notes of its track\"",
     ),
   },
   // read early: the default sound (Length 0) is the shortest hit (SHORTEST 0.05 s to −60 dB, crates/stock-devices/device-surgeon/src/
   // pattern.rs:17,259). The window holds the sub-sine an octave under the key (Sine Pitch 0, "a plain sine under the
-  // sound, at the pitch or an octave below", surgeon.md:125; sine_ratio 0.5, pattern.rs:265), which moves with the key
+  // sound, at the pitch or an octave below", surgeon.md:126; sine_ratio 0.5, pattern.rs:265), which moves with the key
   pitchWindowMs: [5, 100],
   tuneControl: null,
   projectTuning: {
-    kind: "reported",
-    authority: source(
-      "crates/stock-devices/device-surgeon/src/voice.rs:177: 440 x 2^((pitch − 69) / 12), a literal 440; the manual " +
-        "sets the pattern's centre in Hz (surgeon.md:23) and makes no claim for track notes",
-    ),
+    kind: "follows",
+    authority: source("crates/stock-devices/device-surgeon/src/voice.rs:128,180: the note-on reads abi::base_frequency(), the frequency is computed against it"),
   },
   velocity: {
     kind: "reported",
-    authority: manual("surgeon.md:127", "**Velocity**: how much the velocity of a note changes its strike."),
+    authority: manual("surgeon.md:128", "**Velocity**: how much the velocity of a note changes its strike."),
   },
-  // Length 0: "from a short hit to a long decay" (surgeon.md:123), the gate envelope ends the note by itself
+  // Length 0: "from a short hit to a long decay" (surgeon.md:124), the gate envelope ends the note by itself
   sustains: false,
   onsetLimitFrames: ONSET_ONE_FRAME,
   onsetReason: ONSET_ONE_FRAME_REASON,

@@ -22,7 +22,7 @@ value, adapter constants), `automation.md` (parameter adapters, unit values) and
 
 ## The modulation audit
 `modulation-audit-debug-demo.html` (unlisted; `?rate=44100`, `?row=<id>`, `?family=<name>`), a real click on Run audit
-once "Ready" shows: 84 rows, offline, silent, about nine seconds. One row per measurable claim of the modulation manual
+once "Ready" shows: 82 rows, offline, silent, about nine seconds. One row per measurable claim of the modulation manual
 (`packages/app/manual/public/modulation.md` upstream) and per engine rule it leaves out, read off Werkstatt probe
 stems on the 10-pulse update grid, plus seven `control-*` rows that must read `differs`. Note and finding table:
 `debug/2026-12-17-modulation/note.md` (each finding in its own `debug/2026-12-17-<topic>/` folder).

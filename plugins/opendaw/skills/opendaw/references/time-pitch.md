@@ -82,7 +82,7 @@ with default markers.
 The NoStretch baseline by hand (an A/B check that an artifact belongs to a stretch mode): in one transaction
 `region.playMode.defer()`, `timeBase` to `TimeBase.Seconds`, and `duration` / `loopDuration` in SECONDS (the
 audible length); then delete the old play-mode box if nothing else points at it. `AudioContentModifier.toNotStretched`
-does the same and also moves a non-zero loop offset (through the warp map) into `waveformOffset` (upstream: packages/studio/core/src/project/audio/AudioContentModifier.ts at the 0.1.8 tag).
+does the same and also moves a non-zero loop offset (through the warp map) into `waveformOffset` (upstream: packages/studio/core/src/project/audio/AudioContentModifier.ts at the 0.1.9 tag).
 
 A swap does not move `engine.position` (only `play`, `stop`, `setPosition` do). A swap mid-playback can be
 heard as a restart because the new granular voice starts at the enclosing transient segment's onset. Do not
@@ -99,7 +99,7 @@ the region's content start), `seconds` (position in the file). Read through `ada
   (`WarpMarkerGuard`, installed by every `Project`). Equal positions mid-transaction are fine, so shifting
   many markers needs no ordering (upstream: packages/studio/core/src/project/audio/WarpMarkerGuard.ts).
   Loading a project drops duplicate-position markers on all three play-mode boxes, Signalsmith included
-  (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.1.8 tag).
+  (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.1.9 tag).
 - Outside `[first.position, last.position)` the engine plays SILENCE — no extrapolation (varispeed releases
   its voice with the 20 ms fade; granular and Signalsmith stop rendering). Add a lead-in anchor at or before
   the content start and an outro anchor after the last audible beat; the range is half-open, so the last
@@ -205,7 +205,7 @@ and write tempo events from the beat map.
 - `waveformOffset` trims the file's lead-in without touching `loopOffset`.
 - `timelineBox.loopArea` is PPQN, so a loop end stays musically aligned under a rigid and a conformed map
   alike. Its default `to` is 15360 (`PPQN.fromSignature(4, 1)`, four bars of 4/4; upstream:
-  packages/studio/forge-boxes/src/schema/std/timeline/TimelineBox.ts at the 0.1.8 tag): set it from the
+  packages/studio/forge-boxes/src/schema/std/timeline/TimelineBox.ts at the 0.1.9 tag): set it from the
   conformed map in setup AND in every transaction that changes the timeline length (the warped end in ticks
   is not the raw end in seconds).
 
@@ -234,16 +234,18 @@ const sections = Array.from(track.iterateAll());
 
 `project.rootBox.baseFrequency`: A4 in Hz, default 440, range `BaseFrequencyRange` (400–480) with
 `Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. The instruments that read it at note-on:
-Vaporisateur, Neon, Korpus, Tubular, Guitar, every pitched OpenDrum voice, and a Composite through its layers. Cubed
-and Surgeon do not: both compute their frequency against a fixed 440 Hz (Cubed's own Tuning knob still applies). An
-Apparat script gets no project A4: the host passes it the key, velocity and cents only, and its globals hold
-`sampleRate` alone, so a script follows the project tuning only if it is given the value another way. The samplers
+Vaporisateur, Neon, Korpus, Guitar, Cubed (its own Tuning knob applies on top), Surgeon, every pitched
+OpenDrum voice, and a Composite through its layers. Tubular reads it once, when the engine creates the device: a later
+change does not reach a running Tubular (read from crates/stock-devices/device-tubular/src/lib.rs, not rendered). An Apparat or Werkstatt script reads it as the global
+`baseFrequency`, beside `sampleRate`; a script that computes against a literal 440 ignores the project tuning. The samplers
 (Nano, Playfield, Sampler, Soundfont), audio regions, clips and sample playback are unaffected (upstream crate:
 crates/engine/src/lib.rs `host_base_frequency`, crates/stock-devices/device-*/src,
 crates/stock-devices/opendrum/opendrum-device/src/lib.rs; Cubed crates/stock-devices/device-cubed/src/voice.rs,
-Surgeon crates/stock-devices/device-surgeon/src/voice.rs; measured, offline at 48 and 44.1 kHz: 440 → 466.16 Hz
-moves Vaporisateur, Neon, Korpus, Tubular, Guitar, Composite and the pitched OpenDrum voices but the clap 0.999 to
-1.009 semitones, the clap (read off its noise bands, not a pitch) 0.98 to 1.04 across the two rates, and Cubed, Surgeon with its pattern Off and an Apparat script computing against 440 by 0; Nano, Playfield
+Surgeon crates/stock-devices/device-surgeon/src/voice.rs; upstream: packages/studio/core-wasm/src/script-bridge.ts;
+measured, offline at 48 and 44.1 kHz: 440 → 466.16 Hz
+moves Vaporisateur, Neon, Korpus, Tubular, Guitar, Cubed, Surgeon with its pattern Off, an Apparat script computing
+against `baseFrequency`, Composite and the pitched OpenDrum voices but the clap 0.999 to 1.009 semitones, and the clap
+(read off its noise bands, not a pitch) 0.98 to 1.04 across the two rates; Nano, Playfield
 and Sampler render bit-identical). To make audio follow the project tuning, derive cents and apply them through a play
 mode with independent pitch:
 

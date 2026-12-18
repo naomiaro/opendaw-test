@@ -18,7 +18,7 @@ vi.mock("@opendaw/studio-core", async () => ({
 
 const IDS = [
   "random-seed-deterministic", "random-seed-changes", "random-loop-repeats", "random-loop-zero-never", "random-levels-quantise",
-  "random-levels-zero-continuous", "random-levels-one", "random-smooth-glides", "random-phase", "random-bias-focus", "macro-no-time-base",
+  "random-levels-zero-continuous", "random-levels-one-continuous", "random-smooth-glides", "random-phase", "random-bias-focus", "macro-no-time-base",
 ];
 
 const gridOf = (spec: ModRender, rate: number) => ({ rate, bpm: spec.scene.bpm, startPulse: spec.startPulse ?? 0 });
@@ -42,7 +42,7 @@ interface Noise {
 const drawOf = ({ seed, loop = 0, levels = 0 }: Noise) => (index: number): number => {
   const raw = fakeDraw(seed, loop > 0 ? ((index % loop) + loop) % loop : index);
   // "quantises the output to that many values": an even grid of `levels` values over −1..1, the nearest one taken;
-  // fewer than two values leave the draw as it is (the row reading that is random-levels-one)
+  // fewer than two values leave the draw as it is (the row reading that is random-levels-one-continuous)
   if (levels < 2) return raw;
   const grid = Array.from({ length: levels }, (_, k) => -1 + (2 * k) / (levels - 1));
   return grid.reduce((best, level) => (Math.abs(level - raw) < Math.abs(best - raw) ? level : best));
@@ -69,7 +69,7 @@ const settingsOf = (scene: ModScene, probe: ProbeKey) => {
 const noiseOf = (spec: ModRender, change: (probe: ProbeKey, noise: Noise) => Noise = (_p, n) => n): Partial<Record<ProbeKey, Noise>> =>
   Object.fromEntries(spec.probes.map((probe) => {
     const s = settingsOf(spec.scene, probe);
-    return [probe, change(probe, { seed: s.seed, loop: s.loop, levels: s.levels, smooth: s.smooth, phaseSteps: s.phase * (s.loop > 0 ? s.loop : 1) })];
+    return [probe, change(probe, { seed: s.seed, loop: s.loop, levels: s.levels, smooth: s.smooth, phaseSteps: s.phase })];
   }));
 
 describe("RANDOM_ROWS", () => {
@@ -84,7 +84,7 @@ describe("RANDOM_ROWS", () => {
   it("pins Loop 8, Levels 5 and Levels 1 where the plan names them", () => {
     expect(settingsOf(renderRowOf(RANDOM_ROWS, "random-loop-repeats").renders[0].scene, "A").loop).toBe(8);
     expect(settingsOf(renderRowOf(RANDOM_ROWS, "random-levels-quantise").renders[0].scene, "A").levels).toBe(5);
-    expect(settingsOf(renderRowOf(RANDOM_ROWS, "random-levels-one").renders[0].scene, "A").levels).toBe(1);
+    expect(settingsOf(renderRowOf(RANDOM_ROWS, "random-levels-one-continuous").renders[0].scene, "A").levels).toBe(1);
   });
 });
 
@@ -124,10 +124,9 @@ const CASES: Record<string, { holds: (spec: ModRender) => Partial<Record<ProbeKe
     holds: (spec) => noiseOf(spec),
     defects: { "32 levels": (spec) => noiseOf(spec, (_p, n) => ({ ...n, levels: 32 })) },
   },
-  "random-levels-one": {
-    // the manual's reading: one value; the engine's (expected to be measured): continuous
-    holds: (spec) => noiseOf(spec, (p, n) => (p === "A" ? { ...n, levels: 2, loop: 1 } : n)),
-    defects: { "continuous below two levels": (spec) => noiseOf(spec, (p, n) => (p === "A" ? { ...n, levels: 0 } : n)) },
+  "random-levels-one-continuous": {
+    holds: (spec) => noiseOf(spec),
+    defects: { "one value": (spec) => noiseOf(spec, (p, n) => (p === "A" ? { ...n, levels: 2, loop: 1 } : n)) },
   },
   "random-smooth-glides": {
     holds: (spec) => noiseOf(spec),
@@ -138,7 +137,10 @@ const CASES: Record<string, { holds: (spec: ModRender) => Partial<Record<ProbeKe
   },
   "random-phase": {
     holds: (spec) => noiseOf(spec),
-    defects: { "Phase scaled within one step": (spec) => noiseOf(spec, (p, n) => (p === "A" ? { ...n, phaseSteps: 0.25 } : n)) },
+    defects: {
+      "Phase scaled to the Loop": (spec) => noiseOf(spec, (p, n) => (p === "A" ? { ...n, phaseSteps: 2 } : n)),
+      "Phase ignored": (spec) => noiseOf(spec, (_p, n) => ({ ...n, phaseSteps: 0 })),
+    },
   },
 };
 
@@ -164,9 +166,9 @@ for (const [id, { holds, defects }] of Object.entries(CASES)) {
   });
 }
 
-describe("random-levels-one", () => {
+describe("random-levels-one-continuous", () => {
   it("throws MotionFloorError when the Levels-0 companion B does not move either", () => {
-    const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
+    const row = renderRowOf(RANDOM_ROWS, "random-levels-one-continuous");
     const spec = row.renders[0];
     const frames = Math.ceil((spec.seconds ?? 1) * 48000);
     expect(() => row.judge([renderOfStems([new Float32Array(frames).fill(0.6), new Float32Array(frames).fill(0.5)])], { rate: 48000 })).toThrow(MotionFloorError);
@@ -247,31 +249,29 @@ describe("random-levels-zero-continuous compares bit for bit", () => {
   }
 });
 
-describe("random-levels-one connectivity", () => {
+describe("random-levels-one-continuous connectivity", () => {
   for (const rate of RATES) {
-    it(`differs when A is disconnected (its base throughout), though that is one value at ${rate} Hz`, () => {
-      const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
+    it(`differs when A is disconnected (its base throughout) at ${rate} Hz`, () => {
+      const row = renderRowOf(RANDOM_ROWS, "random-levels-one-continuous");
       const spec = row.renders[0];
       const b = synthNoise(spec, rate, noiseOf(spec));
       const frames = b.channels[2].length;
       const render = renderOfStems([new Float32Array(frames).fill(0.5), b.channels[2]]);
       const verdict = row.judge([render], { rate });
       expect(verdict.status, verdict.figure).toBe("differs");
-      expect(verdict.figure).toContain("one value holds");
-      expect(verdict.figure).toContain("sit at its unmodulated base");
+      expect(verdict.figure).toContain("Levels 1 on A: 1 distinct values");
     });
   }
 });
 
-describe("random-levels-one figure", () => {
+describe("random-levels-one-continuous figure", () => {
   for (const rate of RATES) {
     it(`counts the distinct values bit for bit at ${rate} Hz`, () => {
-      const row = renderRowOf(RANDOM_ROWS, "random-levels-one");
+      const row = renderRowOf(RANDOM_ROWS, "random-levels-one-continuous");
       const spec = row.renders[0];
-      const render = synthNoise(spec, rate, noiseOf(spec, (p, n) => (p === "A" ? { ...n, levels: 0 } : n)));
-      const verdict = row.judge([render], { rate });
-      expect(verdict.status).toBe("differs");
-      expect(verdict.figure).toMatch(/Levels 1 on A: 48 distinct values \(bit for bit\) in 48 steps, one expected/);
+      const verdict = row.judge([synthNoise(spec, rate, noiseOf(spec))], { rate });
+      expect(verdict.status).toBe("as-claimed");
+      expect(verdict.figure).toMatch(/Levels 1 on A: 48 distinct values \(bit for bit\) in 48 steps/);
     });
   }
 });
@@ -279,11 +279,11 @@ describe("random-levels-one figure", () => {
 describe("random-phase figure", () => {
   const row = renderRowOf(RANDOM_ROWS, "random-phase");
   for (const rate of RATES) {
-    it(`names the grid and shift the render uses when Phase moves A a quarter step at ${rate} Hz`, () => {
+    it(`names the grid and shift the render uses when Phase moves A two steps at ${rate} Hz`, () => {
       const spec = row.renders[0];
-      const verdict = row.judge([synthNoise(spec, rate, noiseOf(spec, (p, n) => (p === "A" ? { ...n, phaseSteps: 0.25 } : n)))], { rate });
+      const verdict = row.judge([synthNoise(spec, rate, noiseOf(spec, (p, n) => (p === "A" ? { ...n, phaseSteps: 2 } : n)))], { rate });
       expect(verdict.status).toBe("differs");
-      expect(verdict.figure).toContain("A is held on the grid offset 0.25 step and plays at its step k what B plays at step k + 0");
+      expect(verdict.figure).toContain("A is held on the grid offset 0 step and plays at its step k what B plays at step k + 2");
     });
   }
 });

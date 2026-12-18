@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MOD_FAMILIES, MOD_ROWS, resolveRows } from "./modulationRows";
 
-/** Every row of the audit: 77 claims and 7 positive controls */
-const TOTAL_ROWS = 84;
+/** Every row of the audit: 75 claims and 7 positive controls */
+const TOTAL_ROWS = 82;
 
 describe("the row table", () => {
   it("has unique ids", () => {

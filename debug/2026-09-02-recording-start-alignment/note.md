@@ -6570,6 +6570,35 @@ something the release introduced; recorded as an observation in `docs/known-vend
 1.02 ms; 0.0.180 1 and 25 of 60, up to 1.08 ms; none at 48 000 on either device). Sub-millisecond, as
 the 44.1 kHz device's frame-rounding rows, but more of them; not an SDK finding on this evidence.
 
+## Standing sweep on 0.1.9 (2026-12-18)
+
+`@opendaw/studio-sdk@0.1.9` (`buildFeatures: ["recordingStart"]` → `release` profile). `engine.wasm` changed (solo, modulator
+clock, tempo map); the recorder, the stop path and the stamps are untouched (read from the diff;
+`changelogs/sdk-0.1.8-to-0.1.9-changes.md`). Chrome, the Playwright browser, the tab visible, a fresh `node_modules`, **the
+Mac's output device at 44.1 kHz** (the built-in speakers as default output).
+
+### Single tape
+
+| file | rate | rows | error rows | cells `aligned` | finalized | netted medians |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1797616193586.json` | 48000 | 60 | 0 | 10 of 10 | 60 of 60 | +1.10…+1.17 ms |
+| `recaudit-summary-1797616600459.json` | 44100 | 60 | 0 | 10 of 10 | 60 of 60 | +1.09…+1.19 ms |
+
+48 kHz 1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6, the 0.1.8 tally bucket for bucket; 44.1 kHz 1.17 ×23, 1.18 ×18, 1.19 ×9,
+1.09 ×6, 1.16 ×4 (0.1.7's buckets, counts shifted between neighbours). Head deficit none. Tail deficit 0 of 60 at 48 kHz; at
+44.1 kHz one repeat, `nominal-start/97.3` r2 0.16 ms, the intermittent sub-millisecond 44.1 kHz tail this register carries.
+
+### Multi-mic and forced
+
+| file | rows | error rows | netted, every row | cells | largest raw skew | clock discontinuities (stalls) |
+|---|---|---|---|---|---|---|
+| `recaudit-mt-summary-1797617007075.json` (`multitrack-all`) | 32 | 0 | +1.167 | both `aligned` | 0.00 | 0 (0) |
+| `recaudit-mt-summary-1797617138930.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 207 (112) |
+| `recaudit-mt-summary-1797617207038.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 227 (122) |
+| `recaudit-mt-summary-1797617275129.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 225 (120) |
+
+All 48 forced rows at 0 / 0 quanta, no tail deficit. One-quantum events on 0.1.9: **0 in 76** (stop-lead). Nothing moved.
+
 ## Standing sweep on 0.1.8 (2026-12-17)
 
 `@opendaw/studio-sdk@0.1.8` (`buildFeatures: ["recordingStart"]` → `release` profile). A two-commit release: `RecordMidi`'s

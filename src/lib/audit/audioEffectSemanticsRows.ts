@@ -239,12 +239,18 @@ function unreadableRow(spec: {
 /**
  * Fold §1 Oversampling: "2x, 4x or 8x", "2x ... (default)". `overSampling` is no automatable parameter, so `describe`
  * leaves it out; the box's run-time schema gives its choice count (constraints) and labels (if the schema has any),
- * the live field its default. The manual lists 2x first and calls it the default, so its default index is 0. Without
- * labels a matching count and default cannot tell 2x from another first choice: then the row is `reported`, with the
- * schema's own description of the field quoted.
+ * the live field its default. The manual lists 2x first and calls it the default, so its default index is 0. The schema
+ * has no labels, so the choices are read from its description of the field ("0 = 2x, 1 = 4x, 2 = 8x"). Without either a
+ * matching count and default cannot tell 2x from another first choice: then the row is `reported`.
  */
 const FOLD_OVERSAMPLING_CHOICES = ["2x", "4x", "8x"];
 const FOLD_OVERSAMPLING_DEFAULT = 0;
+
+/** The choices a field's description lists as "index = name", in index order; undefined when it does not list 0, 1, 2, … */
+export function choicesInDescription(text: string | undefined): string[] | undefined {
+  const listed = [...(text ?? "").matchAll(/(\d+) = ([^,)]+)/g)];
+  return listed.length > 0 && listed.every((match, index) => Number(match[1]) === index) ? listed.map(match => match[2].trim()) : undefined;
+}
 
 const foldOversamplingRow: AesRangeRow = {
   kind: "range", id: "range-fold-oversampling", device: "fold", factory: Fold,
@@ -260,8 +266,8 @@ const foldOversamplingRow: AesRangeRow = {
     const count = kind.type === "length" ? kind.length : kind.type === "values" ? kind.values.length
       : kind.type === "range" ? kind.max - kind.min + 1 : null;
     const defaultIndex = intField(box, "overSampling").getValue();
-    const labels = schema.parameter?.labels;
     const described = schema.parameter?.description ?? schema.description;
+    const labels = schema.parameter?.labels ?? choicesInDescription(described);
     const values = {
       ...NO_RANGE, manualCount: FOLD_OVERSAMPLING_CHOICES.length, schemaCount: count,
       manualDefaultIndex: FOLD_OVERSAMPLING_DEFAULT, schemaDefaultIndex: defaultIndex,
@@ -302,13 +308,13 @@ const COMPRESSOR_RANGES: readonly AesRangeRow[] = [
 
 const GATE_RANGES: readonly AesRangeRow[] = [
   rangeRow({ id: "range-gate-attack", device: "gate", factory: Gate, label: "Attack range",
-    claim: "Gate §2.1 Attack: 0 ms to 50 ms", fields: ["attack"], min: 0, max: 50, unit: "ms" }),
+    claim: "Gate §2.1 Attack: 0 ms to 1000 ms", fields: ["attack"], min: 0, max: 1000, unit: "ms" }),
   rangeRow({ id: "range-gate-hold", device: "gate", factory: Gate, label: "Hold range",
     claim: "Gate §2.2 Hold: 0 ms to 500 ms", fields: ["hold"], min: 0, max: 500, unit: "ms" }),
   rangeRow({ id: "range-gate-release", device: "gate", factory: Gate, label: "Release range",
     claim: "Gate §2.3 Release: 1 ms to 2000 ms", fields: ["release"], min: 1, max: 2000, unit: "ms" }),
   rangeRow({ id: "range-gate-threshold", device: "gate", factory: Gate, label: "Threshold range",
-    claim: "Gate §3.1 Threshold: −60 dB to 0 dB", fields: ["threshold"], min: -60, max: 0, unit: "dB" }),
+    claim: "Gate §3.1 Threshold: −80 dB to 0 dB", fields: ["threshold"], min: -80, max: 0, unit: "dB" }),
   rangeRow({ id: "range-gate-return", device: "gate", factory: Gate, label: "Return range",
     claim: "Gate §3.2 Return: 0 dB to 24 dB", fields: ["return"], min: 0, max: 24, unit: "dB" }),
   rangeRow({ id: "range-gate-floor", device: "gate", factory: Gate, label: "Floor range",

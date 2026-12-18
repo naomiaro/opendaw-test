@@ -15,7 +15,7 @@ Transactions and `Option`: see core.md.
 Rules:
 - **None of these opens a transaction.** Call them inside `project.editing.modify()`; outside one the
   first box write throws ("Modification only prohibited in transaction mode.").
-  (upstream: packages/studio/adapters/src/modulation/Modulators.ts at the 0.1.8 tag)
+  (upstream: packages/studio/adapters/src/modulation/Modulators.ts at the 0.1.9 tag)
 - **One transaction per created modulator.** Creation reads `rootBoxAdapter.modulators.adapters()` to pick
   the new modulator's index and a unique label; modulators created earlier in the same transaction are
   not in that collection yet, so batching several `create*` calls in one `modify` gives them all index 0
@@ -86,7 +86,7 @@ Consequences:
   before `amount`, matching the engine for both polarities. They do not smooth: the `smooth` parameter's ramp from
   the previous step (a smoothstep over that share of the step) is applied by the engine alone;
   `patternAt(step, ascending)` repeats it for drawing a curve (upstream crate: crates/engine/src/modulation.rs;
-  upstream: packages/studio/adapters/src/modulation/StepsModulatorBoxAdapter.ts at the 0.1.8 tag).
+  upstream: packages/studio/adapters/src/modulation/StepsModulatorBoxAdapter.ts at the 0.1.9 tag).
 
 ## When modulators move
 
@@ -98,22 +98,16 @@ crates/engine/src/lib.rs `advance_modulation`)
 
 Measured on offline renders (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation/note.md):
 - **A loop jump re-phases both Sync and Free.** Every pass of a loop starts on the loop start's phase, so a modulator
-  longer than the loop repeats with it instead of drifting across passes (a 2-bar Sync sine and a 0.25 Hz Free sine in
-  a 1-bar loop: pass 2 equals pass 1 within 2.4e-7). The manual says both this and the opposite ("a loop does not
-  re-phase them"); the engine does this. A marker repeat behaves the same.
+  longer than the loop repeats with it instead of drifting across passes, as the manual says (a 2-bar Sync
+  sine and a 0.25 Hz Free sine in a 1-bar loop: pass 2 equals pass 1 within 2.4e-7). A marker repeat behaves the same.
 - A render or play from bar N lands Sync and Free on the song position's phase (a render from bar 3 equals bar 3 of a
   render from bar 1 within 2.4e-7, 2 ulp at 1.0); a locate, playing or stopped, re-aligns likewise.
-- **A Free modulator's first quantum after Play is stale.** For one render quantum it carries the phase the
-  free-running clock reached while stopped, then lands on the song position (a 2 Hz sine on a parameter at base 0.5, depth 0.4,
-  read 0.9 where 0.5 was due, in the first quantum only). Sync is right from the first quantum.
-- **Under tempo automation a Sync modulator does not follow the automated tempo** (the standing row): after a step
-  from 187.5 to 240 bpm a 1/4 Sync sine kept turning at 187.5 bpm's rate and drifted off the beat. Two one-off runs
-  with the stored bpm at 170 and 150 (the lane unchanged) show what it follows: the project's stored bpm, while the
-  automated tempo stays within about half a quantum's pulses of it; past that the engine re-anchors to the song
-  position every quantum, which lands it on the beat (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-17-modulation-sync-tempo-automation/note.md).
-  Do not rely on Sync staying locked through tempo changes. Free (Hz) ignores the project tempo when that tempo is constant (2 Hz
-  at 90 and at 150 bpm both on the model); Free under tempo automation was not run (read from the source, it advances
-  by seconds, not pulses).
+- Sync and Free are both right from the first render quantum after Play (a stop, then Play: within 5.5e-8 of
+  the song position's phase).
+- **Under tempo automation a Sync modulator follows the automated tempo**: it advances by the distance the song
+  position moved, so it stays on the beat through a step from 187.5 to 240 bpm (a 1/4 Sync sine, within 5.9e-8). Free
+  (Hz) ignores the project tempo when that tempo is constant (2 Hz at 90 and at 150 bpm both on the model); Free under
+  tempo automation was not run (read from the source, it advances by seconds, not pulses).
 - Sync Off with Free 0 holds still at its Phase; Sync and Free add; Phase is a share of the cycle on an LFO, of the
   pattern on Steps, and of ONE STEP on Random (a looped Random sequence at Phase 0.25 moves by a quarter step).
 - An automated Sync bends the phase from the quantum where it changes (the rate integrates; nothing jumps).

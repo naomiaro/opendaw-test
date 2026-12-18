@@ -981,11 +981,11 @@ OpenDAW's `Mixer` class automatically handles solo propagation through the routi
 
 | Action | Result |
 |--------|--------|
-| Solo a group | All tracks routed to that group are **virtually soloed** — they keep playing. All other groups and their tracks are muted. |
-| Solo a track | The track's output chain (its group, then master) is virtually soloed. Other tracks in the same group are muted. |
-| Solo master | Everything plays (effectively un-solos all). |
+| Solo a group | All tracks routed to that group are **virtually soloed** — they keep playing, and so does every bus the group feeds (its sends included). All other groups and their tracks are muted. |
+| Solo a track | Everything the track feeds is virtually soloed: its output chain (its group, then master) and the FX buses it sends to, so it keeps its returns. Other tracks in the same group are muted, their sends (Pre and Post) included. |
+| Solo master | Nothing: the master has no solo, its `solo` field does not count. |
 
-Virtual solo is bidirectional: the `Mixer` traverses both upstream (inputs to the soloed channel) and downstream (outputs from the soloed channel) to determine which channels should remain audible. No special handling is needed in your code — create the routing structure and the solo buttons work correctly.
+Virtual solo is bidirectional: the `Mixer` traverses both upstream (inputs to the soloed channel) and downstream (outputs and sends from the soloed channel) to determine which channels should remain audible. No special handling is needed in your code — create the routing structure and the solo buttons work correctly.
 
 ### Subscribing to Group State
 

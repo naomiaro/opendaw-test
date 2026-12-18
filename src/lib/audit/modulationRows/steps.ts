@@ -3,13 +3,13 @@
  * Steps (manual §4, §5, §7). A Steps modulator at 1/16 (240 pulses a step) at 240 bpm, an 8-step pattern of distinct
  * values so the order is readable, depth 0.4 on A (base 0.5, bipolar) or B (base 0.3, unipolar). The rows with a
  * fixed order are fitted at every update tick to the step model (`stepModel.ts`); Smooth is judged by property (the
- * manual names no curve); Random by the order it plays: each cycle is read step by step and must hold every step once
- * in a new order (the manual's "reorders per cycle"), and a later render must play what the first played at the same
+ * manual names no curve); Random by the steps it plays: read cycle by cycle, at least one must repeat a
+ * step (each position picks its own), not in a fixed Mode's order nor one order every cycle, and a later render must play what the first played at the same
  * position. The `emitted` row checks the engine against the SDK's own TypeScript mirror of a step's output.
  */
 import type { StepsModulatorBoxAdapter } from "@opendaw/studio-adapters";
 import type { MrStatus, MrVerdict } from "../mixerRoutingJudges";
-import { judgePermutationPerCycle, judgeSeries, MOTION_FLOOR, requireFinite, requireMotion } from "../modulationJudges";
+import { judgeSeries, MOTION_FLOOR, requireFinite, requireMotion } from "../modulationJudges";
 import type { ModScene, ModulatorSpec, ProbeKey } from "../modulationScene";
 import type { TransportRender } from "../modulationTransport";
 import { allOf, condition, requireRenders } from "./fit";
@@ -31,7 +31,8 @@ const COUNT = PATTERN.length;
 const SECONDS = 2;
 
 const STEPS_CLAIM = "manual §7: \"Mode folds the step order: Forward, Backward, Ping-Pong, Alternate or Random\"";
-const REORDER_CLAIM = "manual §7: \"Random reorders per cycle rather than running an endless stream, so it replays identically from the same position.\"";
+const PICK_CLAIM = "manual §7: \"Random picks a step at random for every position, so a step can repeat within a cycle and another can be left out.\"";
+const REPLAY_CLAIM = "manual §7: \"The pick depends only on the position, so it replays identically.\"";
 const SMOOTH_CLAIM = "manual §7: \"Smooth is the fraction of a step spent gliding from the previous one, so 0 steps hard and 1 ramps the whole way\"";
 
 export function stepsSpec(key: string, settings: Partial<Record<"count" | "rateSync" | "phase" | "smooth" | "direction", number>> = {},
@@ -137,7 +138,7 @@ const modeRow = (id: string, name: string, direction: number, rule: string) => {
   });
 };
 
-// steps-random-reorders / -replays: Random on A
+// steps-random-picks-per-position / -replays: Random on A
 const RANDOM_SECONDS = 3;
 const RANDOM = renderOf("8 steps in Random Mode on A, 3 s (six cycles)", [{ spec: stepsSpec("r", { direction: STEP_DIRECTION.random }), probe: "A" }],
   { seconds: RANDOM_SECONDS });
@@ -156,8 +157,8 @@ function playedSteps(render: TransportRender, spec: ModRender, ctx: ModContext) 
   });
 }
 
-const reorderJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
-  requireRenders("steps-random-reorders", renders, 1);
+const picksJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ctx: ModContext): MrVerdict => {
+  requireRenders("steps-random-picks-per-position", renders, 1);
   const played = playedSteps(renders[0], RANDOM, ctx);
   const unheld = played.filter((step) => !step.held).map((step) => step.index);
   const byIndex = new Map(played.map((step) => [step.index, step.k]));
@@ -168,12 +169,18 @@ const reorderJudge = (holds: MrStatus) => (renders: readonly TransportRender[], 
     cycles.push(cycle as number[]);
   }
   if (cycles.length < MIN_CYCLES) throw new Error(`read ${cycles.length} complete cycles from step 0, at least ${MIN_CYCLES} needed`);
-  const forward = cycles.filter((cycle) => cycle.every((k, i) => k === i)).length;
-  const permutation = judgePermutationPerCycle(holds, cycles.flat(), COUNT);
+  const repeating = cycles.filter((cycle) => new Set(cycle).size < COUNT).length;
+  // a repeat alone does not show a draw: Alternate's period of 14 repeats steps too, as does one fixed order looped
+  const order = cycles.flat();
+  const fixedMode = Object.entries(STEP_DIRECTION).find(([name, direction]) =>
+    name !== "random" && order.every((k, i) => k === stepOrder(direction, i, COUNT)))?.[0];
+  const looped = cycles.every((cycle) => cycle.join() === cycles[0].join());
   return allOf(holds, [
     { label: "held", verdict: condition(holds, unheld.length === 0, unheld.length === 0 ? `all ${played.length} steps held` : `steps ${unheld.join(", ")} not held`) },
-    { label: "each step once", verdict: { ...permutation, figure: `${permutation.figure}; cycles ${cycles.map((cycle) => cycle.join("")).join(" ")}` } },
-    { label: "reordered", verdict: condition(holds, forward < cycles.length, `${forward} of ${cycles.length} cycles play the forward order`, { forward }) },
+    { label: "picked per position", verdict: condition(holds, repeating > 0,
+      `${repeating} of ${cycles.length} cycles repeat a step and leave another out; cycles ${cycles.map((cycle) => cycle.join("")).join(" ")}`, { repeating }) },
+    { label: "no fixed order", verdict: condition(holds, fixedMode === undefined && !looped,
+      fixedMode !== undefined ? `the steps are Mode ${fixedMode}'s order` : looped ? "every cycle plays the same order" : "neither a fixed Mode's order nor one order every cycle") },
   ]);
 };
 
@@ -248,13 +255,13 @@ export const STEPS_ROWS: readonly ModAnyRow[] = [
   modeRow("steps-mode-ping-pong", "Ping-Pong", STEP_DIRECTION.pingPong, "a forward pass then a backward pass, the ends twice (0…7 7…0)"),
   modeRow("steps-mode-alternate", "Alternate", STEP_DIRECTION.alternate, "a bounce that does not repeat the ends (0…7 6…1)"),
   renderRow({
-    id: "steps-random-reorders", family: "steps", label: "Random plays every step once per cycle, in a new order",
-    claim: `${REORDER_CLAIM} (each 8-step cycle read step by step over six cycles: every step once, not always forward)`,
-    authority: "manual", renders: [RANDOM], judge: reorderJudge,
+    id: "steps-random-picks-per-position", family: "steps", label: "Random picks each position's step on its own",
+    claim: `${PICK_CLAIM} (each 8-step cycle read step by step over six cycles: at least one repeats a step, the cycles are not all the same, and the order is no fixed Mode's)`,
+    authority: "manual", renders: [RANDOM], judge: picksJudge,
   }),
   renderRow({
     id: "steps-random-replays", family: "steps", label: "Random replays from the same position",
-    claim: `${REORDER_CLAIM} (a render from pulse 3840 plays at each step what a render from 0 played there)`,
+    claim: `${REPLAY_CLAIM} (a render from pulse 3840 plays at each step what a render from 0 played there)`,
     authority: "manual", renders: [RANDOM, REPLAY_LATER], judge: replayJudge,
   }),
   renderRow({
@@ -264,7 +271,7 @@ export const STEPS_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "steps-phase", family: "steps", label: "Phase offsets where the pattern starts",
-    claim: "manual §5: \"Phase offsets where the shape starts.\" (a Steps shape is its pattern: Phase 0.25 of 8 steps starts it 2 steps in)",
+    claim: "manual §5: \"Phase offsets where the shape starts: on an LFO by a share of its cycle, on Steps by a share of the pattern, on Random by a share of one step.\" (a Steps shape is its pattern: Phase 0.25 of 8 steps starts it 2 steps in)",
     authority: "manual", renders: [PHASE], judge: fitRow(PHASE),
   }),
 ];

@@ -1,3 +1,4 @@
+import { SchemaFields } from "@opendaw/lib-box";
 import { describe, expect, it, vi } from "vitest";
 import { UUID, ValueMapping } from "@opendaw/lib-std";
 import { CaptureAudioBox } from "@opendaw/studio-boxes";
@@ -8,7 +9,7 @@ import { floatField, intField, schemaBoxOf } from "@/lib/deviceFields";
 import { stereoProbeSignal } from "./audioEffectSemanticsSignals";
 import type { AesContext } from "./audioEffectSemanticsJudges";
 import {
-  AES_ROWS, BARE_UNIT_IDENTITY, RANGE_ROWS, insertDevice, resolveRows, type AesRangeRow,
+  AES_ROWS, BARE_UNIT_IDENTITY, RANGE_ROWS, choicesInDescription, insertDevice, resolveRows, type AesRangeRow,
 } from "./audioEffectSemanticsRows";
 
 // The package index reaches for AudioWorkletNode, which Node does not have: the module under test gets the factories
@@ -117,21 +118,15 @@ describe("range rows", () => {
     }
   });
 
-  it("reads the known mismatches as not OK, and only those", () => {
-    const notOk = RANGE_ROWS.filter(row => runRange(row).status !== row.expected).map(row => row.id);
-    expect(notOk.sort()).toEqual(["range-fold-oversampling", "range-gate-attack", "range-gate-threshold"]);
+  it("reads every row OK against the installed schema", () => {
+    expect(RANGE_ROWS.filter(row => runRange(row).status !== row.expected).map(row => row.id)).toEqual([]);
   });
 
-  it("Gate threshold: manual −60, schema −80", () => {
-    const verdict = runRange(rangeRow("range-gate-threshold"));
-    expect(verdict.status).toBe("differs");
-    expect(verdict.values).toMatchObject({ manualMin: -60, schemaMin: -80, manualMax: 0, schemaMax: 0 });
-  });
-
-  it("Gate attack: manual 50 ms, schema 1000 ms", () => {
-    const verdict = runRange(rangeRow("range-gate-attack"));
-    expect(verdict.status).toBe("differs");
-    expect(verdict.values).toMatchObject({ manualMax: 50, schemaMax: 1000 });
+  it("Gate threshold and attack hold at the schema's −80 dB and 1000 ms, and differ on a moved mapping", () => {
+    expect(runRange(rangeRow("range-gate-threshold")).values).toMatchObject({ manualMin: -80, schemaMin: -80, manualMax: 0, schemaMax: 0 });
+    expect(runRange(rangeRow("range-gate-attack")).values).toMatchObject({ manualMax: 1000, schemaMax: 1000 });
+    expect(withMapping(rangeRow("range-gate-threshold"), "threshold", ValueMapping.linear(-60, 0)).status).toBe("differs");
+    expect(withMapping(rangeRow("range-gate-attack"), "attack", ValueMapping.linear(0, 50)).status).toBe("differs");
   });
 
   it("Gate floor: the manual's −∞ is judged on the silent bottom, the finite minimum reported", () => {
@@ -153,11 +148,19 @@ describe("range rows", () => {
     expect(runRange(rangeRow("range-stereo-tool-volume")).values).toMatchObject({ schemaFiniteMin: -72, schemaMax: 12 });
   });
 
-  it("Fold oversampling reads count and default from the box; without labels it stays reported", () => {
+  it("Fold oversampling reads count and default from the box and the choices from the schema's description", () => {
     const verdict = runRange(rangeRow("range-fold-oversampling"));
     expect(verdict.values).toMatchObject({ manualCount: 3, schemaCount: 3, manualDefaultIndex: 0, schemaDefaultIndex: 0 });
-    expect(verdict.status).toBe("reported");
-    expect(verdict.figure).toMatch(/labels are not readable/);
+    expect(verdict.status).toBe("as-claimed");
+    expect(verdict.figure).toContain("labels 2x, 4x, 8x");
+  });
+
+  it("reads the choices a description lists, and none from one that lists them out of order or not at all", () => {
+    expect(choicesInDescription("Oversampling (0 = 2x, 1 = 4x, 2 = 8x, default 0)")).toEqual(["2x", "4x", "8x"]);
+    expect(choicesInDescription("Oversampling (0 = off, 1 = 2x, 2 = 4x, default 0)")).toEqual(["off", "2x", "4x"]);
+    expect(choicesInDescription("Oversampling (1 = 2x, 0 = off)")).toBeUndefined();
+    expect(choicesInDescription("Drive in dB")).toBeUndefined();
+    expect(choicesInDescription(undefined)).toBeUndefined();
   });
 
   it("Fold oversampling reads a changed default as differs", () => {
@@ -165,6 +168,27 @@ describe("range rows", () => {
     const { box, descriptions } = installed(row);
     transact(box.graph as Parameters<typeof transact>[0], () => intField(box, "overSampling").setValue(1));
     expect(row.check(descriptions, box).status).toBe("differs");
+  });
+
+  it("Fold oversampling reads a description whose index 0 is off as differs", () => {
+    const row = rangeRow("range-fold-oversampling");
+    const { box, descriptions } = installed(row);
+    const wrong = "Oversampling (0 = off, 1 = 2x, 2 = 4x, default 0)";
+    const fields = Object.fromEntries(Object.entries(box.schema.class.fields).map(([key, field]) => [key,
+      SchemaFields.identifierOf((field as { name: string }).name) === "overSampling"
+        ? { ...field, description: wrong, ...("parameter" in field && field.parameter !== undefined ? { parameter: { ...field.parameter, description: wrong } } : {}) }
+        : field]));
+    const schema = { ...box.schema, class: { ...box.schema.class, fields } };
+    const relabelled = new Proxy(box, {
+      get: (target, key) => {
+        if (key === "schema") return schema;
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const verdict = row.check(descriptions, relabelled);
+    expect(verdict.status, verdict.figure).toBe("differs");
+    expect(verdict.figure).toContain("labels off, 2x, 4x");
   });
 
   it("choice rows read their labels: Revamp order, Delay and Tidal fractions", () => {

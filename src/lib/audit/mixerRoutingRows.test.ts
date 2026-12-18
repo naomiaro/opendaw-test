@@ -282,12 +282,12 @@ describe("the strip, flow and bus judges", () => {
 describe("strip-fader-range", () => {
   const rangeRow = MR_ROWS.find((candidate): candidate is MrRangeRow => candidate.id === "strip-fader-range" && candidate.kind === "range");
   const unitWith = (constraints: Constraints.Float32) => ({ audioUnit: { volume: { constraints } } });
-  it("holds at the manual's −54..+6 dB and differs at the schema's −96..+6", () => {
+  it("holds at the manual's −96..+6 dB and differs at −54..+6", () => {
     if (rangeRow === undefined) throw new Error("no range row strip-fader-range");
-    expect(rangeRow.check(unitWith({ min: -54, mid: -9, max: 6, scaling: "decibel" })).status).toBe("as-claimed");
-    const schema = rangeRow.check(unitWith({ min: -96, mid: -9, max: 6, scaling: "decibel" }));
+    expect(rangeRow.check(unitWith({ min: -96, mid: -9, max: 6, scaling: "decibel" })).status).toBe("as-claimed");
+    const schema = rangeRow.check(unitWith({ min: -54, mid: -9, max: 6, scaling: "decibel" }));
     expect(schema.status).toBe("differs");
-    expect(schema.values).toMatchObject({ schemaMin: -96, schemaMax: 6, manualMin: -54, manualMax: 6 });
+    expect(schema.values).toMatchObject({ schemaMin: -54, schemaMax: 6, manualMin: -96, manualMax: 6 });
   });
   it("throws on a volume field without a numeric range", () => {
     if (rangeRow === undefined) throw new Error("no range row strip-fader-range");

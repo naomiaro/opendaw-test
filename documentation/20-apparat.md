@@ -58,7 +58,7 @@ class Processor {
   noteOn(pitch, velocity, cent, id) {
     this.voices.push({
       id, velocity,
-      freq: 440 * Math.pow(2, (pitch - 69 + cent / 100) / 12),
+      freq: baseFrequency * Math.pow(2, (pitch - 69 + cent / 100) / 12),
       phase: 0, gain: 0, gate: true, releaseTime: this.release
     })
   }
@@ -112,7 +112,7 @@ The engine instantiates the class and calls:
 | `paramChanged(label, value)` | no | A `// @param` value changed. Values arrive already mapped to the declared range. The engine also pushes **every current value once after (re)instantiation**, which is how a hot-swapped script picks up existing slider/automation positions. |
 | `samples` | assigned by engine | Object mapping each `// @sample` label to its audio data (`null` until loaded) — see below. |
 
-`sampleRate` is a global in the worklet scope. `block` carries `{index, p0, p1, s0, s1, bpm, flags}` — the same shape Werkstatt receives; see [Ch. 11 — the Block object](./11-effects.md#werkstatt) for the field and flag tables. Unlike a Werkstatt generator, an Apparat script normally doesn't need to check `block.flags & 4` (playing): it only sounds when notes arrive — Stop releases every held note via `noteOff`, and `reset()` covers transport reset.
+`sampleRate` and `baseFrequency` (the project's A4 in Hz, 440 by default) are globals in the worklet scope; compute pitches against `baseFrequency` so the instrument follows the project tuning. `block` carries `{index, p0, p1, s0, s1, bpm, flags}` — the same shape Werkstatt receives; see [Ch. 11 — the Block object](./11-effects.md#werkstatt) for the field and flag tables. Unlike a Werkstatt generator, an Apparat script normally doesn't need to check `block.flags & 4` (playing): it only sounds when notes arrive — Stop releases every held note via `noteOff`, and `reset()` covers transport reset.
 
 ### Output validation and the limiter
 

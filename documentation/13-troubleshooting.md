@@ -96,7 +96,7 @@ The engine started but you don't hear anything.
    - `await project.engine.queryLoadingComplete()` before `play()`, or
    - subscribe to `sampleLoader.state` and only start playback after `"loaded"`.
 3. **Output device** — confirm the system output device is what you expect. Browser tabs sometimes route to a different default than the OS.
-4. **Track not muted, no other track soloed** — check `audioUnitBox.mute.getValue()` and `audioUnitBox.solo.getValue()`. If *any* track is solo'd, all non-solo tracks go silent ([Ch. 05 internals — channel strip](./internals/05-devices-and-effects.md#channel-strip-and-aux-sends)).
+4. **Track not muted, no other track soloed** — check `audioUnitBox.mute.getValue()` and `audioUnitBox.solo.getValue()`. If *any* track is solo'd, the other tracks go silent, except what the solo'd track feeds or, for a solo'd bus, what feeds it ([Ch. 05 internals — channel strip](./internals/05-devices-and-effects.md#channel-strip-and-aux-sends)).
 5. **Volume not at −∞** — `volume` on the channel strip is in dB; very negative values are inaudible. Default is `0` (unity gain).
 6. **Region inside the loop bounds** — if you have a loop region active and your clip is outside it, you'll never hear it.
 7. **Tape track points at an `AudioFileBox` with a valid sample** — if `loaderState === "error"`, the file failed to load and the track plays silence.
@@ -211,7 +211,7 @@ A stalled OPFS operation reports itself: the worker warns `[OPFS] <operation> '<
 
 ### Silent export
 
-- **No track is unmuted** — `OfflineEngineRenderer` honours mute/solo. If a solo is active when you start export, only the solo'd track is in the result.
+- **No track is unmuted** — `OfflineEngineRenderer` honours mute/solo. If a solo is active when you start export, only the solo'd track is in the result, with the buses it feeds (its group and its FX returns).
 - **Silence detector cut early** — the default is "stop after 10 seconds below −72 dB", checked only once the render has passed `minDurationSeconds`. `OfflineEngineRenderer.start` and `renderSection` with a tail set that to the range's length, so a gap inside the song does not end them; what can be cut is a very quiet ring-out after the range end, or a direct `render` call without `minDurationSeconds`. Adjust:
 
   ```typescript

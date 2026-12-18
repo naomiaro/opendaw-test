@@ -72,6 +72,26 @@ export const cut = <REGION extends AnyRegionBoxAdapter>(
 
 Callers that only need the side effect can ignore the return value. Callers that want to chain operations on the right-hand piece (apply a fade, set a label, copy to another track) can `.unwrap()` the returned Option.
 
+#### `RegionEditing.changeSpeed(region, factor): boolean`
+
+Plays a region faster or slower by re-timing its content: factor `2` is twice as fast in half the length, `0.5` half as
+fast in twice the length. The region's position stays.
+
+```typescript
+project.editing.modify(() => {
+  if (RegionEditing.canChangeSpeed(region)) RegionEditing.changeSpeed(region, 2);
+});
+```
+
+- Works on note regions and on audio regions with warp markers. Every other region returns `false` and is left as it is.
+- A note region is consolidated first, so a mirrored region stops sharing its events; then its notes, `duration`,
+  `loopDuration` and `loopOffset` are scaled, rounded to whole pulses.
+- An audio region's warp markers are moved (rounded to whole pulses); its fades, `duration`, `loopDuration` and
+  `loopOffset` are scaled.
+- A `factor` that is not a finite positive number throws.
+- A factor below 1 lengthens the region and checks nothing after it, so it can run into the next region on the track.
+  Check that the range from the region's current end to its new end is free first (`RegionOverlap.hasSpace`).
+
 **Example Usage:**
 ```typescript
 import { RegionEditing } from "@opendaw/studio-adapters";
