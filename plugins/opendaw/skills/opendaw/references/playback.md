@@ -159,7 +159,9 @@ project.editing.modify(() => {
   length. It scales the notes (after `consolidate()`, so a mirrored region stops sharing its events) or the warp
   markers and fades, with `duration`, `loopDuration` and `loopOffset`; the position stays. It works on note regions and
   on audio regions with warp markers; any other region returns `false` and is untouched (`canChangeSpeed(region)` asks
-  first). A factor that is not finite and positive throws. Run it inside `editing.modify` (upstream:
+  first). A factor that is not finite and positive throws. A factor below 1 lengthens the region with no overlap
+  check: test the range from its current end to its new end with `RegionOverlap.hasSpace` first. Run it inside
+  `editing.modify` (upstream:
   packages/studio/adapters/src/timeline/RegionEditing.ts at the 0.1.9 tag).
 - `adapter.copyTo({ target?, position?, duration?, loopOffset?, loopDuration?, consolidate? })` creates a
   copy (fades, gain, `waveformOffset`, a clone of the play mode included). `target` is the destination

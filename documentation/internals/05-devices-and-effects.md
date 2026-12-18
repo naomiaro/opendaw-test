@@ -310,7 +310,7 @@ Four things to notice:
 
 The strip does **not** decide solo. Solo is a cross-unit fact — it silences *other* strips — so the strip only reads a `forced_silent` flag that the engine resolves for it.
 
-`AuxSendProcessor` (`crates/engine-env/src/aux_send.rs`) is structurally the same node with a smaller surface: send gain (dB) plus send pan, no mute or solo, the same linear balance law and the same `LinearRamp` de-clicking. It taps the unit's post-effects buffer before the strip (`routing` Pre) or the strip's output (`routing` Post, the box default), and its output is summed into the target bus.
+`AuxSendProcessor` (`crates/engine-env/src/aux_send.rs`) is structurally the same node with a smaller surface: send gain (dB) plus send pan, no mute or solo of its own (the engine silences it with its unit under solo), the same linear balance law and the same `LinearRamp` de-clicking. It taps the unit's post-effects buffer before the strip (`routing` Pre) or the strip's output (`routing` Post, the box default), and its output is summed into the target bus.
 
 ### Solo resolution
 

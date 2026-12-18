@@ -7,7 +7,7 @@
 
 ## Repro
 
-`modulation-audit-debug-demo.html?row=random-levels-one` (or `?family=random`), a real click on Run audit once
+`modulation-audit-debug-demo.html?row=random-levels-one-continuous` (or `?family=random`), a real click on Run audit once
 "Ready" shows; then `&rate=44100`. Offline, silent, no hardware.
 
 ## What happens
@@ -55,4 +55,4 @@ Possibly one manual issue with the loop, Steps Random and Random Phase questions
 ## Answer on 0.1.9 (2026-12-18)
 
 §8 now says "At 0 and 1 it stays continuous". The row is `random-levels-one-continuous` now: 48 distinct values in 48
-steps is the claim, one value reads `differs`. As-claimed at both page rates (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)).
+steps is the claim, one value reads `differs`. As-claimed at both page rates (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)).

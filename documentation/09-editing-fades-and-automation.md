@@ -89,6 +89,8 @@ project.editing.modify(() => {
 - An audio region's warp markers are moved (rounded to whole pulses); its fades, `duration`, `loopDuration` and
   `loopOffset` are scaled.
 - A `factor` that is not a finite positive number throws.
+- A factor below 1 lengthens the region and checks nothing after it, so it can run into the next region on the track.
+  Check that the range from the region's current end to its new end is free first (`RegionOverlap.hasSpace`).
 
 **Example Usage:**
 ```typescript

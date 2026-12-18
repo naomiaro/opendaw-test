@@ -234,4 +234,4 @@ sentence), `steps-random-reorders` is `steps-random-picks-per-position`, `random
 `random-levels-one-continuous`, `random-phase` expects a share of one step.
 
 **Expected from 0.1.9 on:** 82 rows (75 claims, 7 controls), `data-counts="82,0,0"` at both page rates. Measured so:
-`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz), Chrome through Playwright, the Mac's output device at 44.1 kHz. A row not OK is the finding.
+`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz), Chrome through Playwright, the Mac's output device at 44.1 kHz. A row not OK is the finding.

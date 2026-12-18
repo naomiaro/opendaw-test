@@ -12,7 +12,7 @@ offline audits filed (openDAW#622–#625, #630–#639, all closed). What matters
    silenced unit was heard through a bus the solo kept open. `Engine::update_solo` and the main-thread `Mixer` follow the
    same rules. **Measured:** the mixer audit's untouched rows turned not OK exactly there, and the rewritten rows hold at
    both page rates (`debug/2026-12-16-mixer-routing/note.md`, "SDK 0.1.9"). The Sink half is read from the code
-   (`crates/engine/src/audio_sink.rs`), not rendered. No demo solos a unit that has a send, so no demo sounds different
+   (`crates/engine-env/src/audio_sink.rs`), not rendered. No demo solos a unit that has a send, so no demo sounds different
    (the Mixer Groups demo solos tracks and buses without sends; read from its code).
 2. **Modulators keep their phase on Play and under tempo automation (`f4e353e3d`, openDAW#630, #632).** A Free modulator
    starts on the song position from the first quantum after Play; before, one quantum carried the phase of the time spent
@@ -62,7 +62,8 @@ default Apparat script and starter prompt on `baseFrequency`; Changelog 1.2 entr
 - **Audit rows follow the answers.** Mixer 61 → 62 rows (the sender, Pre-send and master solo rows rewritten, one added),
   modulation 84 → 82 (the two rows that quoted the removed loop sentence are gone, three rewritten), audio effects 197
   (Gate, Fold, Delay and Crusher claims), instrument contract 259 (tuning judged on Cubed, Surgeon and Apparat),
-  instrument claims (Cubed's row reads the corrected manual). No audit has an expected not-OK row left but FX containers.
+  instrument claims (Cubed's row reads the corrected manual). Of the audits that check the
+  manuals' claims, only FX containers still has expected not-OK rows.
 - **Sweeps:** the full set, since `engine.wasm` changed. Chrome, the tab visible, **the Mac's output device at 44.1 kHz**; every
   row read against its register:
   - sample-rate **240 of 240**, every family maximum as on 0.1.8 (metronome 0.08, loop-wrap 0.54, seam 0.2,

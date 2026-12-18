@@ -194,6 +194,19 @@ describe("steps-random-picks-per-position", () => {
       expect(verdict.figure).toContain("0 of 6 cycles repeat");
     });
   }
+  it("differs on the fixed Modes that repeat steps within eight, and on one drawn order played every cycle", () => {
+    const drawn = [3, 1, 3, 6, 0, 7, 5, 5];
+    const orders: [string, (i: number) => number][] = [
+      ["alternate", (i) => stepOrder(STEP_DIRECTION.alternate, i, 8)],
+      ["pingPong", (i) => stepOrder(STEP_DIRECTION.pingPong, i, 8)],
+      ["every cycle plays the same order", (i) => drawn[((i % 8) + 8) % 8]],
+    ];
+    for (const [name, order] of orders) {
+      const verdict = row.judge([synthOrder(row.renders[0], 48000, order)], { rate: 48000 });
+      expect(verdict.status, `${name}: ${verdict.figure}`).toBe("differs");
+      expect(verdict.figure).toContain(name);
+    }
+  });
   it("differs when a step is not held", () => {
     const spec = row.renders[0];
     const render = synthFromTicks(spec, 48000, (probe, ticks) => {

@@ -4,7 +4,7 @@
  * values so the order is readable, depth 0.4 on A (base 0.5, bipolar) or B (base 0.3, unipolar). The rows with a
  * fixed order are fitted at every update tick to the step model (`stepModel.ts`); Smooth is judged by property (the
  * manual names no curve); Random by the steps it plays: read cycle by cycle, at least one must repeat a
- * step (each position picks its own), and a later render must play what the first played at the same
+ * step (each position picks its own), not in a fixed Mode's order nor one order every cycle, and a later render must play what the first played at the same
  * position. The `emitted` row checks the engine against the SDK's own TypeScript mirror of a step's output.
  */
 import type { StepsModulatorBoxAdapter } from "@opendaw/studio-adapters";
@@ -170,10 +170,17 @@ const picksJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ct
   }
   if (cycles.length < MIN_CYCLES) throw new Error(`read ${cycles.length} complete cycles from step 0, at least ${MIN_CYCLES} needed`);
   const repeating = cycles.filter((cycle) => new Set(cycle).size < COUNT).length;
+  // a repeat alone does not show a draw: Alternate's period of 14 repeats steps too, as does one fixed order looped
+  const order = cycles.flat();
+  const fixedMode = Object.entries(STEP_DIRECTION).find(([name, direction]) =>
+    name !== "random" && order.every((k, i) => k === stepOrder(direction, i, COUNT)))?.[0];
+  const looped = cycles.every((cycle) => cycle.join() === cycles[0].join());
   return allOf(holds, [
     { label: "held", verdict: condition(holds, unheld.length === 0, unheld.length === 0 ? `all ${played.length} steps held` : `steps ${unheld.join(", ")} not held`) },
     { label: "picked per position", verdict: condition(holds, repeating > 0,
       `${repeating} of ${cycles.length} cycles repeat a step and leave another out; cycles ${cycles.map((cycle) => cycle.join("")).join(" ")}`, { repeating }) },
+    { label: "no fixed order", verdict: condition(holds, fixedMode === undefined && !looped,
+      fixedMode !== undefined ? `the steps are Mode ${fixedMode}'s order` : looped ? "every cycle plays the same order" : "neither a fixed Mode's order nor one order every cycle") },
   ]);
 };
 
@@ -249,7 +256,7 @@ export const STEPS_ROWS: readonly ModAnyRow[] = [
   modeRow("steps-mode-alternate", "Alternate", STEP_DIRECTION.alternate, "a bounce that does not repeat the ends (0…7 6…1)"),
   renderRow({
     id: "steps-random-picks-per-position", family: "steps", label: "Random picks each position's step on its own",
-    claim: `${PICK_CLAIM} (each 8-step cycle read step by step over six cycles: at least one repeats a step)`,
+    claim: `${PICK_CLAIM} (each 8-step cycle read step by step over six cycles: at least one repeats a step, the cycles are not all the same, and the order is no fixed Mode's)`,
     authority: "manual", renders: [RANDOM], judge: picksJudge,
   }),
   renderRow({

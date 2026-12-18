@@ -1,6 +1,6 @@
 import {describe, expect, it} from "vitest";
 import {
-    F32_ULP_TOL, judgeBracketed, judgeConstant, judgeDiffers, judgeIdentical, judgeLevels, judgePeriod,
+    F32_ULP_TOL, judgeBracketed, judgeConstant, judgeIdentical, judgeLevels, judgePeriod,
     judgeRepeat, judgeSeries, MOTION_FLOOR, MotionFloorError, NonFiniteSeriesError, requireMotion
 } from "./modulationJudges";
 
@@ -58,18 +58,6 @@ describe("modulationJudges", () => {
         expect(() => judgeIdentical("as-source", empty, empty.slice(), {allowStill: true})).toThrow(/empty series/);
         expect(() => judgeIdentical("as-source", empty, Float32Array.from(ramp(8)), {allowStill: true, bitwise: true})).toThrow(/empty series/);
     });
-    it("judgeDiffers refuses series of different lengths", () => {
-        const a = Float32Array.from(ramp(8));
-        expect(() => judgeDiffers("as-claimed", a, Float32Array.from(ramp(9)).map(x => 1 - x))).toThrow(/8 and 9 values/);
-    });
-    it("judgeDiffers", () => {
-        const a = Float32Array.from(ramp(8));
-        const b = a.map(x => 1 - x);
-        expect(judgeDiffers("differs", a, b).status).toBe("differs");
-        expect(judgeDiffers("as-claimed", a, b).status).toBe("as-claimed");
-        expect(judgeDiffers("as-claimed", a, a.slice()).status).toBe("differs");
-        expect(() => judgeDiffers("as-claimed", new Float32Array(8), b)).toThrow(MotionFloorError);
-    });
     it("judgeConstant", () => {
         expect(judgeConstant("as-claimed", [0.3, 0.3, 0.3000001], 1e-5).status).toBe("as-claimed");
         expect(judgeConstant("as-claimed", [0.3, 0.4], 1e-5).status).toBe("differs");
@@ -111,8 +99,6 @@ describe("modulationJudges", () => {
                 ["bracket hi", () => judgeBracketed("as-source", good, good, bad(v), 1e-6)],
                 ["identical a", () => judgeIdentical("as-claimed", f32(bad(v)), f32(good))],
                 ["identical b", () => judgeIdentical("as-claimed", f32(good), f32(bad(v)), {allowStill: true})],
-                ["differs a", () => judgeDiffers("differs", f32(bad(v)), f32(good))],
-                ["differs b", () => judgeDiffers("differs", f32(good), f32(bad(v)))],
                 ["constant", () => judgeConstant("as-claimed", [1, 1, v], 1e-6)],
                 ["period values", () => judgePeriod("as-claimed", bad(v), pulses, 480, 1)],
                 ["period pulses", () => judgePeriod("as-claimed", good, bad(v), 480, 1)],

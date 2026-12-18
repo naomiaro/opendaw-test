@@ -391,8 +391,7 @@ const CUBED_PITCH_OVERRIDES: readonly Override[] = [
     path: "envMod",
     value: 0,
     reason:
-      "\"At 0% the filter stays where **Cutoff** sets it and the sound is static\" (cubed.md:61): no sweep under the " +
-      "pitch read",
+      "\"At 0% a small sweep remains, as on the original unit\" (cubed.md:61): the least sweep under the pitch read",
   },
   {
     path: "cutoff",
@@ -469,7 +468,7 @@ export const cubed: InstrumentProfile = {
     "once per block and are interpolated across it (voice.rs:415,445-446): from the note frame the accent term " +
     "approaches accent_vca_depth 1.349 (generated.rs:105; Accent 1, a full charge, voice.rs:250-260) with " +
     "accent_vca_rc_ms 2.8 (generated.rs:103) and the MEG term meg_to_vca_depth 0.19 (generated.rs:115, voice.rs:" +
-    "262-266) alike, at least 0.0073 per frame at 48 kHz and 0.0077 at 44.1 kHz (a 128-frame block, the slowest " +
+    "265-269) alike, at least 0.0073 per frame at 48 kHz and 0.0077 at 44.1 kHz (a 128-frame block, the slowest " +
     "per frame). −65 dBFS lies 23 dB (x 14.5) over the leak's −88.2, so the product of the VCA and the ladder's " +
     "output must reach 14.5 x vca_leak x the idle peak: even from a zero crossing of the idle waveform (65.4 Hz, " +
     "rising 2 pi x 65.4 / rate of its peak per frame) that is frame 8 at 48 kHz and 7 at 44.1 kHz. Doubled for what " +

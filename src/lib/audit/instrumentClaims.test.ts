@@ -65,9 +65,9 @@ describe("judgeCubedEnvMod", () => {
   it("reads FIXED on a small falling span with both controls", () => {
     expect(judgeCubedEnvMod({ "env-mod-0": span(5.5, -25.7, -31.2), "control-swept": swept, "control-static": steady }).verdict).toBe("FIXED");
   });
-  it("reads BUG PRESENT on a static Env Mod 0, and on one that sweeps as far as Env Mod 1", () => {
+  it("reads BUG PRESENT on a static Env Mod 0, and on one that sweeps half as far as Env Mod 1 or more", () => {
     expect(judgeCubedEnvMod({ "env-mod-0": span(0.1, -31.2, -31.2), "control-swept": swept, "control-static": steady }).verdict).toBe("BUG PRESENT");
-    expect(judgeCubedEnvMod({ "env-mod-0": span(22, -17, -39), "control-swept": swept, "control-static": steady }).verdict).toBe("BUG PRESENT");
+    expect(judgeCubedEnvMod({ "env-mod-0": span(12, -20, -32), "control-swept": swept, "control-static": steady }).verdict).toBe("BUG PRESENT");
   });
   it("reads a rising span, or one between static and swept, as INCONCLUSIVE", () => {
     expect(judgeCubedEnvMod({ "env-mod-0": span(5.5, -31.2, -25.7), "control-swept": swept, "control-static": steady }).verdict).toBe("INCONCLUSIVE");

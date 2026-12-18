@@ -87,10 +87,10 @@ describe("the solo judges", () => {
     ["solo-mutes-others", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
     ["solo-member-keeps-bus", [{ A: 0, B: S, C: S }, { A: 0, B: 0, C: 0 }], [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
     ["solo-bus-keeps-feeders", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
-    ["solo-sender-keeps-fx-return", [{ A: 0, B: 0 }, { A: 0, B: 0 }], [{ A: S, B: 0 }, { A: 0, B: 0 }]],
+    ["solo-sender-keeps-fx-return", [{ A: 0, B: 0, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: S }, { A: 0, B: 0, C: 0 }]],
     ["solo-silences-pre-send", [{ A: 0, B: S, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }], [{ A: 0, B: 0, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }]],
     ["solo-on-master-does-not-count", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
-    // the input walk from the master not recursing through g: A (in g) silenced, B and C kept
+    // a master solo counted, with only the units routed straight to the master kept: A (in g) silenced, B and C kept
     ["solo-on-master-silences-nothing", [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
     ["solo-nested-keeps-both-buses", [{ A: 0, B: S, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: S, C: 0 }, { A: 0, B: 0, C: 0 }]],
     ["solo-master-strip-applied", [{ A: -6, B: S }, { A: -6, B: -6 }], [{ A: 0, B: S }, { A: -6, B: -6 }]],

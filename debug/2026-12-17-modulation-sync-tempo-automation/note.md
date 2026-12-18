@@ -84,4 +84,4 @@ Nothing.
 
 A Sync modulator advances by the distance the song position moved in the quantum (`f4e353e3d`, `TempoMap::is_automated`
 and `pulses_after`), not by the stored bpm. Measured: through the step 187.5 → 240 bpm the Sync sine stays on the model,
-worst 5.9e-8 at 48 kHz (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)). The one-off runs with other stored bpms were not repeated.
+worst 5.9e-8 at 48 kHz (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)). The one-off runs with other stored bpms were not repeated.

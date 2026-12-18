@@ -180,7 +180,7 @@ export const drumClap: InstrumentProfile = {
   releaseLimitSeconds: 3.4,
   releaseAuthority: source(
     "the room's second stage lasts Room Decay 0.41 s x ROOM_TAIL_TIME 6 = 2.46 s to −60 dB (crates/stock-devices/opendrum/opendrum/src/clap.rs:" +
-      "50,175), exponential to its floor 1e-4 (clap.rs:177): idle 4/3 x 2.46 = 3.28 s after the last hand, which " +
+      "50,176), exponential to its floor 1e-4 (clap.rs:177): idle 4/3 x 2.46 = 3.28 s after the last hand, which " +
       "starts within 3 x Gap 11.5 ms (attack 1 ms, hold 8 ms, clap.rs:42-43). Drive 0. Rounded up to 3.4 s from the " +
       "note-on; longer than the probe's 2 s after the note: the render is sized from this limit",
   ),

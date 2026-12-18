@@ -369,7 +369,7 @@ class Processor {
     id: "sample-rate",
     title: "The sampleRate Global",
     description:
-      "sampleRate is the only global variable available in a Werkstatt script. " +
+      "sampleRate is a global variable in a Werkstatt script, beside baseFrequency (the project's A4 in Hz). " +
       "It reflects the AudioContext sample rate (typically 44100 or 48000). " +
       "Use it to compute phase increments, filter coefficients, and delay times.",
     script: `// @param frequency 4 0.5 20 exp Hz

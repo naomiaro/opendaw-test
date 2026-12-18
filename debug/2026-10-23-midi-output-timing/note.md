@@ -383,7 +383,7 @@ bus, the Mac's output device at 44.1 kHz, `frameDriver=hidden-safe`.
 - **Run A** `1797619465427`: both PAGE cells `bus-true`; both engine cells `on-time` (live medians 10.00 / 10.00 and 9.98 /
   10.00 ms; pair drift −1.20..2.87 ms).
 - **Run B** (`jank=mid`) `1797619553834`: both PAGE cells `bus-true`; both engine cells `on-time`, inside-block medians 9.96 and
-  9.97 ms, live medians 10.00 / 10.00 and 10.00 / 10.01 ms (pair drift −6.21..2.85 ms).
+  9.97 ms (the table prints one repeat per cell; the other repeats read 7.65 and 9.41), live medians 10.00 / 10.00 and 10.00 / 10.01 ms (pair drift −6.21..2.85 ms).
 - **Run C** `1797619641527`: every PAGE cell `bus-true`, every engine cell `on-time` (live medians 9.88–10.06 ms); the 120 bpm
   PAGE cell's pair drifted to −3.97 ms.
 

@@ -1,3 +1,4 @@
+import { SchemaFields } from "@opendaw/lib-box";
 import { describe, expect, it, vi } from "vitest";
 import { UUID, ValueMapping } from "@opendaw/lib-std";
 import { CaptureAudioBox } from "@opendaw/studio-boxes";
@@ -167,6 +168,27 @@ describe("range rows", () => {
     const { box, descriptions } = installed(row);
     transact(box.graph as Parameters<typeof transact>[0], () => intField(box, "overSampling").setValue(1));
     expect(row.check(descriptions, box).status).toBe("differs");
+  });
+
+  it("Fold oversampling reads a description whose index 0 is off as differs", () => {
+    const row = rangeRow("range-fold-oversampling");
+    const { box, descriptions } = installed(row);
+    const wrong = "Oversampling (0 = off, 1 = 2x, 2 = 4x, default 0)";
+    const fields = Object.fromEntries(Object.entries(box.schema.class.fields).map(([key, field]) => [key,
+      SchemaFields.identifierOf((field as { name: string }).name) === "overSampling"
+        ? { ...field, description: wrong, ...("parameter" in field && field.parameter !== undefined ? { parameter: { ...field.parameter, description: wrong } } : {}) }
+        : field]));
+    const schema = { ...box.schema, class: { ...box.schema.class, fields } };
+    const relabelled = new Proxy(box, {
+      get: (target, key) => {
+        if (key === "schema") return schema;
+        const value = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const verdict = row.check(descriptions, relabelled);
+    expect(verdict.status, verdict.figure).toBe("differs");
+    expect(verdict.figure).toContain("labels off, 2x, 4x");
   });
 
   it("choice rows read their labels: Revamp order, Delay and Tidal fractions", () => {

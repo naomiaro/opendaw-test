@@ -178,12 +178,15 @@ export const CUBED_STATIC_DB = 1;
 /** Harmonic 1 must stay above this in every window (the idle leak peaks near −88 dBFS) */
 export const CUBED_MIN_H1_DB = -60;
 
+/** Env Mod 0 may move the ratio by at most this share of what Env Mod 1 does and still count as the manual's "small sweep" */
+export const CUBED_SMALL_SHARE = 0.5;
+
 /**
  * FIXED (the device does what the manual says): with both controls holding (the swept control moves the ratio by
  * CUBED_SWEEP_DB or more, the static control by under CUBED_STATIC_DB), Env Mod 0 moves it by CUBED_SWEEP_DB or more,
- * falling (the first read above the last by CUBED_SWEEP_DB: a cutoff closing as the envelope falls), and by less than
- * Env Mod 1 does (the sweep is small). BUG PRESENT: Env Mod 0 moves it by under CUBED_STATIC_DB, the manual's small
- * sweep gone, or by as much as Env Mod 1. Anything else, or a control that does not hold, or a quiet harmonic 1: INCONCLUSIVE.
+ * falling (the first read above the last by CUBED_SWEEP_DB: a cutoff closing as the envelope falls), and by under
+ * CUBED_SMALL_SHARE of what Env Mod 1 does (the sweep is small). BUG PRESENT: Env Mod 0 moves it by under CUBED_STATIC_DB, the manual's small
+ * sweep gone, or by that share or more. Anything else, or a control that does not hold, or a quiet harmonic 1: INCONCLUSIVE.
  */
 export function judgeCubedEnvMod(spans: Readonly<Record<CubedSceneId, RatioSpan>>): ClaimJudgement {
   const failedControls: string[] = [];
@@ -196,7 +199,7 @@ export function judgeCubedEnvMod(spans: Readonly<Record<CubedSceneId, RatioSpan>
   const figures = `Env Mod 0: span ${target.spanDb.toFixed(2)} dB, first ${target.firstDb.toFixed(2)}, last ${target.lastDb.toFixed(2)}`;
   if (failedControls.length > 0) return { verdict: "INCONCLUSIVE", reason: `a control did not hold (${figures})`, failedControls };
   if (target.spanDb < CUBED_STATIC_DB) return { verdict: "BUG PRESENT", reason: `${figures}: no sweep remains at Env Mod 0`, failedControls };
-  if (target.spanDb >= swept.spanDb) return { verdict: "BUG PRESENT", reason: `${figures}: no smaller than Env Mod 1's ${swept.spanDb.toFixed(2)} dB`, failedControls };
+  if (target.spanDb >= CUBED_SMALL_SHARE * swept.spanDb) return { verdict: "BUG PRESENT", reason: `${figures}: not small against Env Mod 1's ${swept.spanDb.toFixed(2)} dB`, failedControls };
   if (target.spanDb >= CUBED_SWEEP_DB && target.firstDb - target.lastDb >= CUBED_SWEEP_DB) {
     return { verdict: "FIXED", reason: `${figures}: a small sweep remains at Env Mod 0`, failedControls };
   }

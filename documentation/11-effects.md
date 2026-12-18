@@ -2084,7 +2084,7 @@ process({src, out}, block) {
 }
 ```
 
-**Globals Available:** `sampleRate` — the AudioContext sample rate
+**Globals Available:** `sampleRate` — the AudioContext sample rate; `baseFrequency` — the project's A4 in Hz
 
 #### Parameter Declarations (`// @param`)
 

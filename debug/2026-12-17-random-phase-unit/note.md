@@ -54,4 +54,4 @@ Possibly one manual issue with the loop, Steps Random and Levels 1 questions; th
 
 §5 now says Phase offsets the start "on an LFO by a share of its cycle, on Steps by a share of the pattern, on Random
 by a share of one step". `random-phase` expects that: at Phase 0.25 the step boundaries move a quarter step and every step
-keeps its value. As-claimed at both page rates (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)).
+keeps its value. As-claimed at both page rates (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)).

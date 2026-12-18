@@ -7,7 +7,7 @@
 
 ## Repro
 
-`modulation-audit-debug-demo.html?row=steps-random-reorders` (or `?family=steps`), a real click on Run audit once
+`modulation-audit-debug-demo.html?row=steps-random-picks-per-position` (or `?family=steps`), a real click on Run audit once
 "Ready" shows; then `&rate=44100`. Offline, silent, no hardware. The row reads each step's held value, maps it to the
 pattern index that sends it, and checks every 8-step cycle for each index once.
 
@@ -61,4 +61,4 @@ Possibly one manual issue with the loop, Levels 1 and Random Phase questions; th
 
 §7 now says "Random picks a step at random for every position, so a step can repeat within a cycle and another can be
 left out. The pick depends only on the position, so it replays identically." The row is `steps-random-picks-per-position`
-now: at least one of six cycles must repeat a step. As-claimed at both page rates (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)).
+now: at least one of six cycles must repeat a step, the cycles must not all be the same, and the order must be no fixed Mode's. As-claimed at both page rates (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)).

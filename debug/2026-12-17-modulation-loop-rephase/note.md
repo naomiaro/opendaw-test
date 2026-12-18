@@ -8,10 +8,10 @@
 
 ## Repro
 
-`modulation-audit-debug-demo.html?row=loop-does-not-rephase-sync` and `?row=loop-does-not-rephase-free` (or
-`?family=transport`, which also runs `realign-at-loop-jump`), a real click on Run audit once "Ready" shows; then
-`&rate=44100`. Offline, silent, no hardware. Each row is self-classifying: `as-claimed` when pass 2 differs from
-pass 1, `differs` when the passes are identical.
+`modulation-audit-debug-demo.html?row=realign-at-loop-jump` (or `?family=transport`), a real click on Run audit once
+"Ready" shows; then `&rate=44100`. Offline, silent, no hardware. The row is self-classifying: `as-claimed` when the passes
+are identical. On 0.1.8 the finding was read on two rows since removed, `loop-does-not-rephase-sync` and `-free`, which
+held the manual's old sentence and read `differs` on identical passes.
 
 ## What happens
 
@@ -70,4 +70,4 @@ Random Phase); the grouping is the user's.
 
 §5 now says "So every pass of a loop starts on the same phase, and a modulator longer than the loop repeats with it."
 The rows `loop-does-not-rephase-sync` and `-free` quoted the removed sentence and are gone; `realign-at-loop-jump`, which
-always read the engine's rule, carries the new sentence and reads as-claimed at both page rates (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)).
+always read the engine's rule, carries the new sentence and reads as-claimed at both page rates (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)).

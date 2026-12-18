@@ -66,4 +66,4 @@ The size is one quantum (2.7 ms at 48 kHz) per resume; small, but a discontinuit
 
 The free-running clock is set to the song position before the first quantum after Play is resolved (`f4e353e3d`,
 `advance_modulation` in `crates/engine/src/lib.rs`). Measured: every tick after the resume is on the model, worst 5.5e-8
-at 48 kHz (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)).
+at 48 kHz (`modulation-summary-1797620300623.json` (48 kHz), `modulation-summary-1797620301640.json` (44.1 kHz)).

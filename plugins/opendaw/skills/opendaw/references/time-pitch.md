@@ -234,8 +234,9 @@ const sections = Array.from(track.iterateAll());
 
 `project.rootBox.baseFrequency`: A4 in Hz, default 440, range `BaseFrequencyRange` (400–480) with
 `Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. The instruments that read it at note-on:
-Vaporisateur, Neon, Korpus, Tubular, Guitar, Cubed (its own Tuning knob applies on top), Surgeon, every pitched
-OpenDrum voice, and a Composite through its layers. An Apparat or Werkstatt script reads it as the global
+Vaporisateur, Neon, Korpus, Guitar, Cubed (its own Tuning knob applies on top), Surgeon, every pitched
+OpenDrum voice, and a Composite through its layers. Tubular reads it once, when the engine creates the device: a later
+change does not reach a running Tubular (read from crates/stock-devices/device-tubular/src/lib.rs, not rendered). An Apparat or Werkstatt script reads it as the global
 `baseFrequency`, beside `sampleRate`; a script that computes against a literal 440 ignores the project tuning. The samplers
 (Nano, Playfield, Sampler, Soundfont), audio regions, clips and sample playback are unaffected (upstream crate:
 crates/engine/src/lib.rs `host_base_frequency`, crates/stock-devices/device-*/src,

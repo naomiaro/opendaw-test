@@ -108,13 +108,12 @@ const twoUnits = (solo: boolean): SceneSpec => ({ regions: regionsOf("A", "B"), 
 
 /** A soloed and B unsoloed, each with a Post send to fx, A's own output into the muted dry bus; B to the master */
 const senderScene = (solo: boolean): SceneSpec => ({
-  regions: regionsOf("A", "B"),
+  regions: regionsOf("A", "B", "C"),
   buses: [FX, DRY],
   routes: { A: DRY.key },
   strips: { A: { solo }, B: { solo }, [DRY.key]: { mute: true } },
   sends: [{ from: "A", to: FX.key }],
 });
-
 
 /** A and B into g, C to the master; A soloed when `solo` */
 const memberScene = (solo: boolean): SceneSpec =>
@@ -179,13 +178,13 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "solo-sender-keeps-fx-return", family: "solo", authority: "manual", label: "A soloed sender keeps its FX return",
-    claim: "\"The buses it feeds, through its output or its sends, stay audible, so a soloed track keeps its FX returns.\" (mixer.md §1.9 Mute / Solo) — A soloed with a Post send to fx (its own output into the muted dry bus), B soloed to the master as the floor: A's return and B at 0 dB, as with nothing soloed (companion)",
+    claim: "\"The buses it feeds, through its output or its sends, stay audible, so a soloed track keeps its FX returns.\" (mixer.md §1.9 Mute / Solo) — A soloed with a Post send to fx (its own output into the muted dry bus), B soloed to the master as the floor: A's return and B at 0 dB, C (to the master, not soloed) silent; with nothing soloed (companion) all three at 0 dB",
     seconds: TONE_SECONDS,
     renders: [
       { label: "A and B soloed, A's send to fx, return beside B", scene: senderScene(true) },
       { label: "nothing soloed (companion)", scene: senderScene(false) },
     ],
-    judge: heard({ A: 0, B: 0 }, { A: 0, B: 0 }),
+    judge: heard({ A: 0, B: 0, C: "silent" }, { A: 0, B: 0, C: 0 }),
   }),
   renderRow({
     id: "solo-silences-pre-send", family: "solo", authority: "manual",
