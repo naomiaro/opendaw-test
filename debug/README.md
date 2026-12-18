@@ -6,7 +6,7 @@ Documented bugs and open questions from working with the OpenDAW SDK. Each inves
 
 Drafts that are written and not posted. Find them at any time with `ls debug/*/drafts/TO-REVIEW-*`.
 
-None at the moment.
+- [The open retry also keeps the file handle referenced — a comment on openDAW commit `9d6c7f9ab`](./2026-12-18-sync-access-handle-gc/drafts/TO-REVIEW-openDAW-commit-9d6c7f9ab.md): a note for later edits, nothing to fix in the current release.
 
 ## Layout
 
