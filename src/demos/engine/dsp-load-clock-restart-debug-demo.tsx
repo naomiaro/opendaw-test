@@ -11,9 +11,10 @@
 // births and terminations are seen through a wrapped `Worker` constructor; nothing in the SDK is changed.
 //
 // Arms: the preference left on (control); a Werkstatt that burns more than a block (positive control: a real overload
-// reads as one and reaches `Project.handleCpuOverload`); the preference off for 300 ms, three times; off for 3 s; one
-// engine released before the next starts, twice; the 300 ms toggle again while a second project's engine holds a lease
-// (control: the clock never restarts); eight quick toggles. `handleCpuOverload` is counted and passed through, with "stop-playback-when-overloading" at its default, true. Verdict: `judge` in dspLoadClock.ts.
+// reads as one and reaches `Project.handleCpuOverload`); the preference off for 300 ms, three times; off for 1.5 s; off
+// for 3 s; one engine released before the next starts, twice; the 300 ms toggle again while a second project's engine
+// holds a lease (control: the clock never restarts); eight quick toggles. `handleCpuOverload` is counted and passed
+// through, with "stop-playback-when-overloading" at its default, true. Verdict: `judge` in dspLoadClock.ts.
 import React, { useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Badge, Button, Card, Code, Container, Flex, Heading, Table, Text, Theme } from "@radix-ui/themes";
@@ -41,6 +42,7 @@ const BEFORE_MS = 1000;
 const AFTER_MS = 3200;
 const RECOVERY_MS = 1000;
 const SHORT_OFF_MS = 300;
+const MIDDLE_OFF_MS = 1500;
 const LONG_OFF_MS = 3000;
 const LOAD_UNITS = 4;
 const SLOT_BURST_MS = 1;
@@ -182,14 +184,14 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       // the ring holds 512 blocks; past that the order is lost
       if (longestFrameGap > 400 * budgetMs) throw new Error(`no frame for ${Math.round(longestFrameGap)} ms: blocks were overwritten unread`);
     };
-    const collect = async (ms: number, carried = 0) => {
-      if (carried === 0) blocks = [];
+    const collect = async (ms: number, carriedMs = 0, offMs = 0) => {
       const started = performance.now();
-      longestFrameGap = 0;
       await sleep(ms);
       assertFooting();
-      return blockStats(blocks, performance.now() - started + carried, budgetMs);
+      const wallMs = performance.now() - started + carriedMs;
+      return blockStats(blocks, wallMs, budgetMs, wallMs - offMs);
     };
+    const openWindow = () => { blocks = []; longestFrameGap = 0; };
     const play = async () => {
       engine.play();
       await withDeadline((async () => { while (!engine.isPlaying.getValue()) await sleep(10); })(), 10_000, "play");
@@ -209,24 +211,27 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
     };
 
     const arms: Row[] = [];
-    /** `act` restarts the clock (or not); the window after it starts at its call, so its own duration counts as wall time. */
-    const runArm = async (arm: ArmKind, label: string, act: () => Promise<void>, afterwards?: () => Promise<void>) => {
+    /** `act` restarts the clock (or not); the window after it starts at its call, so its own duration counts as wall time. It returns
+     *  how much of that the engine was not measuring. */
+    const runArm = async (arm: ArmKind, label: string, act: () => Promise<number>, afterwards?: () => Promise<void>) => {
       stage(label);
       await ensurePlaying();
       clocks = [];
+      openWindow();
       const beforeStats = await collect(BEFORE_MS);
       const workersBefore = workers.length;
       const callsBefore = overloadCalls;
-      blocks = [];
+      openWindow();
       loads.length = 0;
       const actedAt = performance.now();
-      await act();
-      const after = await collect(AFTER_MS, performance.now() - actedAt);
+      const offMs = await act();
+      const after = await collect(AFTER_MS, performance.now() - actedAt, offMs);
       const playingAtEnd = await advancing();
       const isPlayingAtEnd = engine.isPlaying.getValue();
       const calls = overloadCalls - callsBefore;
       if (afterwards !== undefined) await afterwards();
       await ensurePlaying();
+      openWindow();
       const recovery = await collect(RECOVERY_MS);
       const last = workersBefore > 0 ? workers[workersBefore - 1] : undefined;
       const next = workers[workersBefore];
@@ -243,13 +248,14 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       debug.dspLoadMeasurement = false;
       await sleep(offMs);
       debug.dspLoadMeasurement = true;
+      return offMs;
     };
 
     debug.dspLoadMeasurement = true;
     await play();
     await sleep(3000);
 
-    await runArm("left-on", "preference left on (control)", async () => {});
+    await runArm("left-on", "preference left on (control)", async () => 0);
 
     const compiler = ScriptCompiler.create({ headerTag: "werkstatt", registryName: "werkstattProcessors", functionName: "werkstatt" });
     const effects = audioEffectsFieldOf(project, units[0]);
@@ -258,12 +264,14 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       const box = editing.modify(() => api.insertEffect(effects, EffectFactories.AudioNamed.Werkstatt) as WerkstattDeviceBox).unwrap("insertEffect");
       burner = box;
       await withDeadline(compiler.compile(audioContext, editing, box, BURN_SCRIPT), 10_000, "compile");
+      return 0;
     }, async () => {
       editing.modify(() => burner?.delete());
       await sleep(500);
     });
 
     for (let i = 1; i <= 3; i++) await runArm("toggle", `preference off ${SHORT_OFF_MS} ms, then on (${i})`, () => toggle(SHORT_OFF_MS));
+    await runArm("toggle", `preference off ${MIDDLE_OFF_MS / 1000} s, then on`, () => toggle(MIDDLE_OFF_MS));
     await runArm("toggle-long-off", `preference off ${LONG_OFF_MS / 1000} s, then on`, () => toggle(LONG_OFF_MS));
 
     const startEngine = async () => {
@@ -273,7 +281,12 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       await play();
     };
     for (let i = 1; i <= 2; i++) {
-      await runArm("engine-gap", `engine released, then the next one started (${i})`, async () => { engine.releaseWorklet(); await startEngine(); });
+      await runArm("engine-gap", `engine released, then the next one started (${i})`, async () => {
+        const released = performance.now();
+        engine.releaseWorklet();
+        await startEngine();
+        return performance.now() - released;
+      });
     }
 
     stage("a second engine");
@@ -293,6 +306,7 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
     // each restart adds a worker that writes for a while: the run of over-budget blocks is what could stop playback
     await runArm("toggle-burst", "eight toggles, 100 ms off, 100 ms on", async () => {
       for (let n = 0; n < 8; n++) { await toggle(100); await sleep(100); }
+      return 800;
     });
 
     return {

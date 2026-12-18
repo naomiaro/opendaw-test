@@ -506,8 +506,8 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `drive-safari.ts`); `?input=mic` repeats the direct rows on the real microphone (the browser asks).
 - After an SDK upgrade that touches the DSP-load clock (`HRClockWorker`, `HRClock`, the perf buffer), run
   `dsp-load-clock-restart-debug-demo.html` once (real click, about 80 seconds, silent, no hardware). It restarts the
-  clock behind a playing engine and judges the measured blocks against the wall time. BUG PRESENT (5 of 5 restarts) is the
-  known reading; FIXED is the fix landing, INCONCLUSIVE a control that failed. Note
+  clock behind a playing engine and judges the measured blocks against the wall time. BUG PRESENT (6 of 6 restarts) is the
+  known reading in Chrome; FIXED there is the fix landing, INCONCLUSIVE a control that failed. Note
   `debug/2026-12-15-dsp-load-clock-restart/note.md`.
 - After SDK upgrades, also run `capture-armed-without-input-debug-demo.html` once (real click, about twenty seconds,
   silent, no microphone). It arms a capture with `getUserMedia` patched to reject. Expect FIXED with

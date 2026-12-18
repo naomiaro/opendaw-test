@@ -47,6 +47,16 @@ describe("judge", () => {
     expect(judge([...controls, arm("toggle"), arm("engine-gap")]).verdict).toBe("FIXED");
     expect(judge([...controls, arm("toggle"), arm("engine-gap", blockStats([], WALL, BUDGET))]).verdict).toBe("INCONCLUSIVE");
   });
+  it("not FIXED on a handful of blocks, nor with blocks still over budget", () => {
+    const few = blockStats([0.3], WALL, BUDGET);
+    const stillWrong = blockStats([...Array(380).fill(0.3), ...Array(9).fill(90)], WALL, BUDGET);
+    expect([windowKind(few), windowKind(stillWrong)]).toEqual(["clean", "clean"]);
+    for (const after of [few, stillWrong]) {
+      expect(judge([...controls, arm("toggle", after), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");
+    }
+  });
+  it("expects no blocks for the time the preference was off", () =>
+    expect(blockStats(Array(400).fill(0.3), WALL * 2, BUDGET, WALL).coverage).toBe(1));
   it("INCONCLUSIVE when a control fails or an arm is missing", () => {
     expect(judge([...controls.slice(1), arm("toggle", jumped), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");
     expect(judge([arm("left-on"), arm("overload"), arm("toggle-leased"), arm("toggle", jumped), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");

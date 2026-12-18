@@ -13,7 +13,7 @@ export const MIN_COVERAGE = 0.8;
 export interface BlockStats {
   readonly wallMs: number;
   readonly blocks: number;
-  /** blocks read / blocks the audio clock rendered in the window */
+  /** blocks read / blocks the audio clock rendered while measuring was on */
   readonly coverage: number;
   readonly overBudget: number;
   /** longest run of consecutive over-budget blocks, in the order the SDK reads them */
@@ -23,7 +23,8 @@ export interface BlockStats {
   readonly medianMs: number;
 }
 
-export function blockStats(blocks: readonly number[], wallMs: number, budgetMs: number): BlockStats {
+/** `measuredMs`: the part of the window with the preference on, where blocks are expected. */
+export function blockStats(blocks: readonly number[], wallMs: number, budgetMs: number, measuredMs = wallMs): BlockStats {
   let overBudget = 0, run = 0, longestRun = 0, maxMs = 0, sumMs = 0;
   for (const ms of blocks) {
     sumMs += ms;
@@ -32,7 +33,7 @@ export function blockStats(blocks: readonly number[], wallMs: number, budgetMs: 
   }
   const sorted = [...blocks].sort((a, b) => a - b);
   return {
-    wallMs, blocks: blocks.length, coverage: blocks.length / (wallMs / budgetMs), overBudget, longestRun, maxMs, sumMs,
+    wallMs, blocks: blocks.length, coverage: blocks.length / (measuredMs / budgetMs), overBudget, longestRun, maxMs, sumMs,
     medianMs: sorted.length === 0 ? 0 : sorted[sorted.length >> 1],
   };
 }
@@ -45,9 +46,9 @@ export function windowKind(stats: BlockStats): WindowKind {
   return stats.blocks > 0 && stats.maxMs < CLEAN_MAX_MS ? "clean" : "unclear";
 }
 
-/** A window before a restart, or after its effect has passed: clean, fully read, not overloaded. */
+/** Clean, fully read, and no block over budget: the test project fills a few percent of one. */
 export const isNormal = (stats: BlockStats): boolean =>
-  windowKind(stats) === "clean" && stats.coverage >= MIN_COVERAGE && stats.longestRun < OVERLOAD_RUN;
+  windowKind(stats) === "clean" && stats.coverage >= MIN_COVERAGE && stats.overBudget === 0;
 
 /** One writer of the shared slot: worker clocks differ by their start, so `slot - now` names the writer. */
 export interface ClockSeen { readonly offsetMs: number; readonly firstAt: number; lastAt: number }
@@ -85,7 +86,8 @@ export type Verdict = "BUG PRESENT" | "FIXED" | "INCONCLUSIVE";
 /**
  * BUG PRESENT needs the whole signature in a `toggle` or `engine-gap` arm: normal blocks before, blocks that add up
  * to more time than passed right after, normal blocks again at the end. `toggle-long-off` and `toggle-burst` are
- * reported, not judged: they say why and how bad.
+ * reported, not judged: they say why and how bad. A browser that stops a terminated worker at once reads FIXED on an
+ * unfixed SDK, so only a run in a browser that has read BUG PRESENT (Chrome) says the SDK changed.
  */
 export function judge(arms: readonly ArmResult[]): { verdict: Verdict; reason: string } {
   const of = (kind: ArmKind) => arms.filter(({ arm }) => arm === kind);
@@ -95,7 +97,7 @@ export function judge(arms: readonly ArmResult[]): { verdict: Verdict; reason: s
   if (overload === undefined || windowKind(overload.after) !== "clean" || overload.after.longestRun < OVERLOAD_RUN || overload.overloadCalls === 0) {
     broken.push("a real overload does not read as one");
   }
-  if (leased === undefined || windowKind(leased.after) !== "clean") broken.push("the toggle with a lease still held does not read clean");
+  if (leased === undefined || !isNormal(leased.after)) broken.push("the toggle with a lease still held does not read clean");
   if (broken.length > 0) return { verdict: "INCONCLUSIVE", reason: `control: ${broken.join("; ")}` };
 
   const restarts = [...of("toggle"), ...of("engine-gap")];
@@ -105,7 +107,7 @@ export function judge(arms: readonly ArmResult[]): { verdict: Verdict; reason: s
   if (hit.length > 0) {
     return { verdict: "BUG PRESENT", reason: `${hit.length} of ${restarts.length} clock restarts read blocks that add up to more time than passed, with normal blocks before and after` };
   }
-  if (framed.length === restarts.length && restarts.every((arm) => windowKind(arm.after) === "clean")) {
+  if (framed.length === restarts.length && restarts.every((arm) => isNormal(arm.after))) {
     return { verdict: "FIXED", reason: `all ${restarts.length} clock restarts read clean` };
   }
   return { verdict: "INCONCLUSIVE", reason: `the restarts read neither way (${framed.length} of ${restarts.length} framed by normal blocks)` };

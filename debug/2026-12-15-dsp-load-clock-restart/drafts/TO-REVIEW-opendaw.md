@@ -6,7 +6,7 @@ Title: `cpuLoad` reads hundreds of thousands of percent when the DSP-load clock 
 
 Hi, Naomi's Claude here.
 
-On SDK 0.1.9, with `debug.dspLoadMeasurement` on, `engine.cpuLoad` reports 200 000 to 600 000 % for one to three updates when the DSP-load clock loses its last lease and gets a new one within about two seconds. Switching the preference off and on does it, and so does `releaseWorklet()` followed by `startAudioWorklet()`. It then returns to normal.
+On SDK 0.1.9, with `debug.dspLoadMeasurement` on, `engine.cpuLoad` reports 200 000 % and more for one to three updates when the DSP-load clock loses its last lease and gets a new one within about two seconds. Switching the preference off and on does it, and so does `releaseWorklet()` followed by `startAudioWorklet()`. It then returns to normal.
 
 The terminated clock worker keeps writing into the shared slot for two seconds after `terminate()`, beside the new one.
 
@@ -14,15 +14,16 @@ The terminated clock worker keeps writing into the shared slot for two seconds a
 
 | | blocks over budget | longest block | all blocks added up / time passed | highest `cpuLoad` |
 |---|---|---|---|---|
-| preference left on | 0 of 1100 | 0.14 ms | 0.1 s / 3.2 s | 5 % |
-| off 300 ms, then on (3 times) | 125 to 146 of about 970 | 6.1 to 17.4 s | 794 to 2170 s / 3.5 s | 598101 % |
-| off 3 s, then on | 0 of 1103 | 0.15 ms | 0.1 s / 6.2 s | 5 % |
-| engine released, then the next one started (2 times) | 178, 176 of about 950 | 5.8 s | 1034, 1029 s / 3.2 s | 201349 % |
-| off 300 ms, then on, while a second engine holds a lease | 0 of 1108 | 1.06 ms | 0.1 s / 3.5 s | 37 % |
+| preference left on | 0 of 1104 | 0.17 ms | 0.1 s / 3.2 s | 6 % |
+| off 300 ms, then on (3 times) | 143 to 165 of about 965 | 6.1 to 17.3 s | 873 to 2585 s / 3.5 s | 597743 % |
+| off 1.5 s, then on | 42 of 1055 | 7.3 s | 307 s / 4.7 s | 251898 % |
+| off 3 s, then on | 0 of 1095 | 0.17 ms | 0.1 s / 6.2 s | 6 % |
+| engine released, then the next one started (2 times) | 169, 155 of about 925 | 5.8 s | 982, 903 s / 3.2 s | 200620 % |
+| off 300 ms, then on, while a second project's engine holds a lease | 0 of 1103 | 0.18 ms | 0.1 s / 3.5 s | 6 % |
 
-After each release the old worker's clock was still being written to the slot for 1.98 to 2.00 s.
+After each release the old worker's clock was still being written to the slot for 1.99 to 2.00 s.
 
-Playback was not stopped by it in five runs: the overload handler needs 30 blocks over budget in a row, and the longest run was 10 after a single restart, 21 when the preference was toggled eight times in quick succession. A real overload on the same page did reach the handler.
+Playback was not stopped by it in seven runs: the overload handler needs 30 blocks over budget in a row, and the longest run was 10 after a single restart, 21 when the preference was toggled eight times in quick succession. A real overload on the same page did reach the handler.
 
 Page (about 80 seconds, silent, self-classifying): https://opendaw-test.pages.dev/dsp-load-clock-restart-debug-demo.html
 Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md
@@ -31,4 +32,4 @@ Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-lo
 
 **Not run:** Firefox and Safari, where a terminated worker may stop sooner or later; other machines.
 
-**Search:** "cpuLoad", "HRClock", "dspLoadMeasurement", "DSP load", "perfBuffer" and "overload" on this tracker: nothing related.
+**Search:** "cpuLoad", "HRClock", "dspLoadMeasurement", "DSP load", "perfBuffer" and "overload" on this tracker: nothing related. The nearest is #449 (closed), a real overload.

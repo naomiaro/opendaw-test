@@ -95,10 +95,11 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
   facade that re-subscribes to each new engine node, so a subscription to its `cpuLoad` survives a worklet restart
   (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.9 tag). `engine.perfBuffer` /
   `perfIndex` hold the per-block milliseconds.
-- Keep a lease across an engine swap: start the new engine before releasing the old one. When the last lease goes and
+- Swapping to a new project, start its engine before releasing the old one's, so the DSP-load clock keeps a lease. When the last lease goes and
   a new one comes within about two seconds (preference off and on, `releaseWorklet()` then `startAudioWorklet()`),
   `cpuLoad` reads hundreds of thousands of percent for a few updates: in Chrome the terminated clock worker goes on
-  writing for 2 s beside the new one. Ignore the readings of that time. (measured:
+  writing for 2 s beside the new one. On one project, which cannot run two
+  engines ("Already connected"), ignore the first few seconds of readings. (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md)
 - With measurement on, 30 consecutive overrunning blocks put the engine to sleep (playback stops, a notice through
   `RuntimeNotifier.notify`) while the studio preference `engine["stop-playback-when-overloading"]` is true, its

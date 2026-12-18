@@ -933,8 +933,9 @@ upstream tracker, or are by design.
 - **Tracker:** none searched; measured behaviour, not reported.
 - **Where it bites here:** the SDK's DSP-load clock is a worker spinning `performance.now()` into shared memory. A second
   one started within those two seconds writes the same slot, and `engine.cpuLoad` reads hundreds of thousands of percent.
-- **Workaround:** start the next engine before releasing the old one, so the clock never restarts.
-- **Evidence:** 1.98 to 2.00 s after `terminate()` in each of the 7 rows that restart the clock (Chrome 159, macOS),
+- **Workaround:** start a new project's engine before releasing the old project's, so the clock never restarts; on one project
+  (which cannot run two engines) wait more than two seconds.
+- **Evidence:** 1.98 to 2.00 s after `terminate()` in each of the 8 rows that restart the clock (Chrome 159, macOS),
   `dsp-load-clock-restart-debug-demo.html`, `debug/2026-12-15-dsp-load-clock-restart/note.md`.
 - **Last checked:** 2026-12-18.
 

@@ -32,36 +32,39 @@ timed by one clock: that is what the verdict rests on, with normal blocks before
 
 | Arm | over budget / blocks | longest run | longest block, ms | sum / wall, ms | highest `cpuLoad` | old clock still written |
 |---|---|---|---|---|---|---|
-| preference left on (control) | 0 / 1100 | 0 | 0.14 | 84 / 3202 | 5 % | — |
-| a real overload, 4 ms of work per block (positive control) | 35 / 47 | 35 | 3.99 | 140 / 3202 | 138 % | — |
-| preference off 300 ms, then on (1) | 125 / 971 | 4 | 17360 | 2170042 / 3503 | 598101 % | 1989 ms |
-| (2) | 130 / 952 | 5 | 6107 | 793931 / 3504 | 210396 % | 1989 ms |
-| (3) | 146 / 974 | 6 | 6109 | 891993 / 3503 | 210479 % | 1999 ms |
-| preference off 3 s, then on | 0 / 1103 | 0 | 0.15 | 84 / 6204 | 5 % | 1997 ms |
-| engine released, then the next started (1) | 178 / 949 | 6 | 5810 | 1034244 / 3240 | 200176 % | 1981 ms |
-| (2) | 176 / 957 | 4 | 5844 | 1028617 / 3243 | 201349 % | 1992 ms |
-| preference off 300 ms, then on, a second engine holding a lease (control) | 0 / 1108 | 0 | 1.06 | 81 / 3503 | 37 % | — |
-| eight toggles, 100 ms off, 100 ms on | 340 / 1067 | 12 | 14489 | 1059386 / 4823 | 499196 % | 1988 ms |
+| preference left on (control) | 0 / 1104 | 0 | 0.17 | 84 / 3201 | 6 % | — |
+| a real overload, 4 ms of work per block (positive control) | 35 / 46 | 35 | 4.01 | 140 / 3202 | 138 % | — |
+| preference off 300 ms, then on (1) | 149 / 954 | 4 | 17349 | 2585126 / 3503 | 597743 % | 1996 ms |
+| (2) | 165 / 972 | 7 | 6107 | 1007683 / 3502 | 210400 % | 1999 ms |
+| (3) | 143 / 968 | 5 | 6108 | 873442 / 3502 | 210426 % | 1989 ms |
+| preference off 1.5 s, then on | 42 / 1055 | 3 | 7311 | 307149 / 4702 | 251898 % | 1992 ms |
+| preference off 3 s, then on | 0 / 1095 | 0 | 0.17 | 86 / 6201 | 6 % | 1999 ms |
+| engine released, then the next started (1) | 169 / 924 | 5 | 5810 | 982010 / 3216 | 200190 % | 2000 ms |
+| (2) | 155 / 930 | 5 | 5823 | 902613 / 3241 | 200620 % | 2000 ms |
+| preference off 300 ms, then on, a second engine holding a lease (control) | 0 / 1103 | 0 | 0.18 | 83 / 3502 | 6 % | — |
+| eight toggles, 100 ms off, 100 ms on | 357 / 1064 | 13 | 14491 | 912244 / 4825 | 499257 % | 1987 ms |
 
 Before each arm and in its last second every block was under 0.2 ms.
 
-Runs: two of the page as it stands, BUG PRESENT with 5 of 5 restarts in both. Three runs of a longer version of it (five
-300 ms toggles, two of 5 s off, windows of 4 s; the first stopped on a fault in the page's own control after its
-restart arms) misread at 21 of 21 restarts and at none of six long-off toggles, with readings up to 825735 %.
+Runs: two of the page as it stands, BUG PRESENT with 6 of 6 restarts in both. Five runs of earlier versions of it (no
+1.5 s arm; three of them with more repeats and longer windows) misread at 31 of 31 restarts and at none of eight long-off
+toggles (3 or 5 s), with readings up to 825735 %. The first of the five stopped after those arms: it tried to start a
+second engine on the same project, which throws "Already connected"
+(`packages/lib/fusion/src/live-stream/LiveStreamReceiver.ts:164`).
 
-- **Why, separated:** off for 3 s (5 s in the longer version) the old worker is gone before the new one starts, and nothing is misread. Off for
-  300 ms it is not, and every time it is. With the lease held by a second engine the same 300 ms toggle reads clean.
+- **Why, separated:** off for 3 s the old worker is gone before the new one starts, and nothing is misread. Off for
+  300 ms or 1.5 s it is still writing, and the blocks are misread every time. With the lease held by a second engine the same 300 ms toggle reads clean.
 - **The size of the jump is the age difference of the two workers:** 6.1 s in toggles 2 and 3, the page's own
   time between two restarts.
 - **Can it stop playback?** 30 over-budget blocks in a row call `Project.handleCpuOverload`, which sleeps the engine
-  while `stop-playback-when-overloading` is on (its default, and on here). Not reached in any of the five runs: the longest run
-  was 10 after a single restart and 21 over eight quick-toggle arms. The positive control did reach it: one call,
+  while `stop-playback-when-overloading` is on (its default, and on here). Not reached in any of the seven runs: the longest
+  run was 10 after a single restart and 21 over ten quick-toggle arms. The positive control did reach it: one call,
   playback stopped.
 
 ### Seen on the way, not followed up
 
 After the real overload put the engine to sleep, `engine.isPlaying` read `true` while the position stood still, in
-all five runs. Not traced, no page of its own.
+all seven runs. Not traced, no page of its own.
 
 ## Not measured
 
@@ -81,7 +84,7 @@ Read from code, at the 0.1.9 tag, except where the table measures it:
   after `terminate()`, so the 0 does not stay either.
 - `packages/studio/core-processors/src/HRClock.ts:9-11`: `end()` is the slot minus the value at `start()`.
 - `packages/studio/core-wasm/src/processor.ts:485`, `:538-544`: each block's elapsed time is stored when it is above 0.
-  A jump to the younger clock is negative and dropped (the restart arms are missing about a tenth of their blocks); a
+  A jump to the younger clock is negative and dropped (the restart arms are missing about an eighth of their blocks); a
   jump to the older one is stored.
 - `packages/studio/core/src/EngineWorklet.ts:339-344`: one lease per engine while the preference is on, released when it
   goes off or the engine terminates. `:494-515`: the worst block of each second becomes `cpuLoad`; 30 in a row over
@@ -99,17 +102,19 @@ Read from code, at the 0.1.9 tag, except where the table measures it:
 
 ## Working around it
 
-Start the next engine before releasing the old one (the Freeze vs Bounce demo does), or leave more than two seconds
-between the last release and the next lease.
+Keep a lease across the change: start the NEW project's engine before releasing the old project's (the Freeze vs Bounce
+demo does). One project cannot run two engines ("Already connected"), so on the same project leave more than two seconds
+between the release and the next lease, or ignore `cpuLoad` for the first few seconds.
 
 ## After a fix
 
-The page reads FIXED: every restart arm's sum stays under the wall time, with the controls as above.
+The page reads FIXED in Chrome: every restart arm fully read with no block over budget, the controls as above. In a
+browser that has never read BUG PRESENT, FIXED can also mean that it stops a terminated worker at once.
 
 ## Tracker search
 
 2026-12-18, `gh search issues` on andremichelle/openDAW for "cpuLoad", "HRClock", "dspLoadMeasurement", "DSP load",
-"perfBuffer", "overload": nothing on this. `plans/done/worklet-clock.md` describes an earlier request-and-response
+"perfBuffer", "overload": nothing on this (the nearest, #449, closed, is a real overload). `plans/done/worklet-clock.md` describes an earlier request-and-response
 clock whose counters reject a pair of timestamps that do not belong together; the shipped clock has no such check.
 
 ## Fix ideas (internal, never in the issue)
