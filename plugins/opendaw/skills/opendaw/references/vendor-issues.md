@@ -75,6 +75,10 @@ channels (spec: as many as the track); Firefox and Safari deliver one. A followi
 stereo algorithm in Chrome (centre ×1, hard ×2) and its mono one elsewhere (×0.71 / ×1). Force the count after the
 source (a `GainNode` with `channelCount` and `channelCountMode: "explicit"`); take the input's channel count from
 `track.getSettings()`, not from the node.
+- **`createSyncAccessHandle()`'s promise never settles if its `FileSystemFileHandle` is garbage-collected in
+  flight** (Chrome 158 and 159; Chromium 598654578). In your own worker, keep the handle in a field, a collection, or a local that is
+  read after the promise settles; a local that is not read again is dropped once the function is optimized. The
+  SDK's OPFS worker keeps its handle (measured: no open lost in 11 000 with a collection forced in each).
 
 ## Chromium — watched
 
@@ -99,10 +103,6 @@ until a browser restart. 1000 pairs or 50 nodes at a time keep real time. Cap gr
   SDK's recording processor does).
 - **`suspend` / `resume` / `close` promises can settle out of order.** Watch close-on-unmount during a pending
   resume (hot reload, navigation).
-- **`createSyncAccessHandle()`'s promise never settles if its `FileSystemFileHandle` is garbage-collected in
-  flight** (Chrome 158 and 159; Chromium 598654578). In your own worker, keep the handle in a field, a collection, or a local that is
-  read after the promise settles; a local that is not read again is dropped once the function is optimized. The
-  SDK's OPFS worker keeps its handle (measured: no open lost in 11 000 with a collection forced in each).
 - **OPFS:** after an unclean shutdown with a handle open, every `createSyncAccessHandle()` in the origin fails with
   `UnknownError` until site data is cleared; ~21 fsyncs per file create/delete; per-`write()` overhead; a write past
   quota does not throw.
