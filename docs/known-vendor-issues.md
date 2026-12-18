@@ -566,6 +566,29 @@ on the two Bugzillas): the SDK's `MidiDevices` is a Web MIDI client, and the MID
   `debug/2026-11-23-stream-source-channel-count/note.md`.
 - **Last checked:** 2026-11-23, Chrome 158.0.8127.89, Firefox 159.0.1, Safari 18.6.
 
+### Chromium [598654578](https://issues.chromium.org/issues/598654578) — `createSyncAccessHandle()`'s promise does not settle when its handle is collected in flight
+
+- **Tracker:** filed from here 2026-12-18, no answer yet. Nearest: [40196160](https://issues.chromium.org/issues/40196160) (the same class of
+  defect, fixed 2021) and [587986255](https://issues.chromium.org/issues/587986255) (a path refused after its worker is gone, not the same).
+- **Symptom:** a garbage collection while `createSyncAccessHandle()` is pending, with nothing else referencing the `FileSystemFileHandle`,
+  leaves the promise pending for good, neither resolved nor rejected. Stock Chrome, 800 opens per arm: 723 (Chrome 159) and 796 (158) lost
+  with the reference dropped, each with its handle collected while the open was pending; 0 with it kept. `getFile()` and
+  `createWritable()` are not affected. The file is not locked afterwards.
+- **Ordinary code is exposed:** `const handle = await dir.getFileHandle(name); return await handle.createSyncAccessHandle()` loses opens
+  once Maglev has compiled it (from about the 500th call with a collection in every open), because the local is not read again.
+- **Likely cause (read, no build run):** Chromium's `file_system_file_handle.cc` binds the handle weakly across its storage-access check,
+  since 126 (`36bab0937a77`); every other method of the handle keeps itself alive.
+- **Where it bites here:** nowhere in the SDK now. The worker of SDK 0.0.182 sticks under forced collections with the line the export
+  audit's stall printed in November (`[OPFS] write '…' runs for 5.0s at 'create sync access handle'`) and then holds that path's lock for
+  its life. Since 0.0.190 the worker's retry loop keeps the handle referenced: 0 of 11 000 opens lost under the same forcing on 0.1.9.
+  Own worker code is exposed: this repo's flush probe (`src/lib/audit/chromiumOpfsWorker.ts`, `flush`) keeps no reference to its handle
+  (read, not seen to stall).
+- **Workaround:** keep the `FileSystemFileHandle` in a variable that is read after the promise settles, or in a field or a collection. A local
+  that is not read again is not enough.
+- **Evidence:** `debug/2026-12-18-sync-access-handle-gc/note.md` (probes beside it; `repro-snippet.js` is the short one);
+  first met in `debug/2026-11-06-export-regression/note.md`, "The OPFS hang".
+- **Last checked:** 2026-12-18, Chrome 159.0.8154.112 (Playwright's) and 158.0.8127.89 (the user's), macOS 15.6.1.
+
 ## Watched — read from the tracker, not reproduced here
 
 ### Chromium [40909520](https://issues.chromium.org/issues/40909520) / [541725401](https://issues.chromium.org/issues/541725401) / [40068799](https://issues.chromium.org/issues/40068799) — OPFS: slow `flush()` on Mac, and a quota overrun that returns a sentinel
@@ -905,32 +928,6 @@ must account for each, and each entry says what it costs and how it is accounted
 upstream tracker, or are by design.
 
 ## Chromium
-
-### Chrome — `createSyncAccessHandle()`'s promise does not settle when its handle is collected in flight
-
-- **Tracker:** none yet. A draft waits for a read:
-  `debug/2026-12-18-sync-access-handle-gc/drafts/TO-REVIEW-chromium-sync-access-handle-does-not-settle.md`; once filed, this entry moves to
-  Chromium, Measured here. Searched 2026-11-06 and 2026-12-18 in the user's Chrome: no matching issue. Nearest:
-  [40196160](https://issues.chromium.org/issues/40196160) (the same class of defect, fixed 2021) and
-  [587986255](https://issues.chromium.org/issues/587986255) (a path refused after its worker is gone, not the same).
-- **Symptom:** a garbage collection while `createSyncAccessHandle()` is pending, with nothing else referencing the `FileSystemFileHandle`,
-  leaves the promise pending for good, neither resolved nor rejected. Stock Chrome, 800 opens per arm: 723 (Chrome 159) and 796 (158) lost
-  with the reference dropped, each with its handle collected while the open was pending; 0 with it kept. `getFile()` and
-  `createWritable()` are not affected. The file is not locked afterwards.
-- **Ordinary code is exposed:** `const handle = await dir.getFileHandle(name); return await handle.createSyncAccessHandle()` loses opens
-  once Maglev has compiled it (from about the 500th call with a collection in every open), because the local is not read again.
-- **Likely cause (read, no build run):** Chromium's `file_system_file_handle.cc` binds the handle weakly across its storage-access check,
-  since 126 (`36bab0937a77`); every other method of the handle keeps itself alive.
-- **Where it bites here:** nowhere in the SDK now. The worker of SDK 0.0.182 sticks under forced collections with the line the export
-  audit's stall printed in November (`[OPFS] write '…' runs for 5.0s at 'create sync access handle'`) and then holds that path's lock for
-  its life. Since 0.0.190 the worker's retry loop keeps the handle referenced: 0 of 11 000 opens lost under the same forcing on 0.1.9.
-  Own worker code is exposed: this repo's flush probe (`src/lib/audit/chromiumOpfsWorker.ts`, `flush`) keeps no reference to its handle
-  (read, not seen to stall).
-- **Workaround:** keep the `FileSystemFileHandle` in a variable that is read after the promise settles, or in a field or a collection. A local
-  that is not read again is not enough.
-- **Evidence:** `debug/2026-12-18-sync-access-handle-gc/note.md` (probes beside it; `repro-snippet.js` is the short one);
-  first met in `debug/2026-11-06-export-regression/note.md`, "The OPFS hang".
-- **Last checked:** 2026-12-18, Chrome 159.0.8154.112 (Playwright's) and 158.0.8127.89 (the user's), macOS 15.6.1.
 
 ### Chrome — a worker in an endless loop runs for two more seconds after `terminate()`
 

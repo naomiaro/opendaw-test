@@ -1,11 +1,8 @@
-**Not posted.** Target: the Chromium tracker (issues.chromium.org), as a new issue, component Blink>Storage>FileSystem, posted through the
-browser on Naomi's word. Evidence and what was not run: [`note.md`](../note.md). The tracker was searched again on 2026-12-18: no matching issue.
+**Posted 2026-12-18** as [Chromium 598654578](https://issues.chromium.org/issues/598654578) by the user through the tracker's wizard, component Blink>Storage. Evidence and what was
+not run: [`note.md`](../note.md).
 
-For the read before posting, not part of the issue:
-- It names a suspect commit from reading the source. No build before and after it was run, and the text says so.
-- The links to this repo work once the PR is merged.
-- The tracker renders the fields as Markdown: keep the snippet in its fenced block (589817009 lost its backticks outside one).
-- openDAW is left out: its current worker is not exposed (0.0.190 and later), so there is nothing for the tracker in it.
+The wizard has two fields of 5,000 characters: everything up to "Measured per open" went into the steps, the rest into the description, with the
+wrapped lines joined. The link at the end was posted to the commit `907d126` instead of `main`.
 
 **Title (97 characters):** createSyncAccessHandle() never settles if its FileSystemFileHandle is garbage-collected meanwhile
 
