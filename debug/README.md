@@ -8,10 +8,7 @@ Drafts that are written and not posted. Find them at any time with `ls debug/*/d
 
 - [`engine.isPlaying` goes back to true after `engine.sleep()` — openDAW](./2026-12-18-engine-sleep-is-playing/drafts/TO-REVIEW-openDAW.md): measured on 0.1.9, ready for a read.
 
-From the export regression harness, 2026-11-06 (the two openDAW drafts were filed as openDAW#533 and #534 on 2026-11-08):
-
-- [`createSyncAccessHandle`'s promise does not settle under allocation pressure — Chromium, NOT READY TO POST](./2026-11-06-export-regression/drafts/TO-REVIEW-chromium-sync-access-handle-does-not-settle.md): reproduced without the SDK. Its head lists the evidence still missing. The tracker search is done, no matching issue.
-
+- [`createSyncAccessHandle()` never settles when its file handle is collected meanwhile — Chromium](./2026-12-18-sync-access-handle-gc/drafts/TO-REVIEW-chromium-sync-access-handle-does-not-settle.md): reproduced without the SDK on Chrome 158 and 159, with a 35-line snippet and the likely cause in Chromium's source. For the Chromium tracker, not openDAW: the SDK's worker is not exposed since 0.0.190.
 
 ## Layout
 
@@ -50,6 +47,7 @@ From the export regression harness, 2026-11-06 (the two openDAW drafts were file
 
 | Started | Investigation | What | Status | Repro page | Drafts |
 |---|---|---|---|---|---|
+| 2026-12-18 | [sync-access-handle-gc](./2026-12-18-sync-access-handle-gc/note.md) | Does `createSyncAccessHandle()` still never settle when its file handle is garbage-collected meanwhile, and does it reach the SDK? | **Chromium defect, measured on Chrome 158 and 159, draft waits for a read.** Per open, stock Chrome: 723 and 796 of 800 lost with the reference dropped, each with its handle collected while pending; 0 of 800 with it kept. Likely cause read in the source: a weak binding across the storage-access check, since 126. The 0.0.182 worker sticks at write 527 under forced collections; the installed one lost none of 11 000 opens | [`repro-snippet.js`](./2026-12-18-sync-access-handle-gc/repro-snippet.js), [`per-open-probe.js`](./2026-12-18-sync-access-handle-gc/per-open-probe.js) | [draft](./2026-12-18-sync-access-handle-gc/drafts/TO-REVIEW-chromium-sync-access-handle-does-not-settle.md) |
 | 2026-12-18 | [engine-sleep-is-playing](./2026-12-18-engine-sleep-is-playing/note.md) | What does `engine.isPlaying` say once an overload has put the engine to sleep? | **Measured (0.1.9), BUG PRESENT:** true, with the position standing and the output silent; a play/stop button that follows it calls stop every time. `engine.wake()` right after the sleep turns it false: the stop had arrived, the state sent while asleep is old | [`engine-sleep-is-playing-debug-demo.html`](../engine-sleep-is-playing-debug-demo.html) | [waiting for a read](./2026-12-18-engine-sleep-is-playing/drafts/TO-REVIEW-openDAW.md) |
 | 2026-12-18 | [rejected-marker-edit-stays](./2026-12-18-rejected-marker-edit-stays/note.md) | Is an edit that WarpMarkerGuard rejects rolled back? | **Measured (0.1.9, Node):** no, it stays with no undo step and blocks later marker edits until the pair is separated. Filed as openDAW#642. | `src/lib/warpMarkerRejectedEdit.test.ts` | [openDAW#642](./2026-12-18-rejected-marker-edit-stays/drafts/posted-openDAW-642-rejected-marker-edit-stays.md) |
 | 2026-12-18 | [tubular-live-tuning](./2026-12-18-tubular-live-tuning/note.md) | Does an existing Tubular follow a change of the project's A4? | **Measured (0.1.9, live, 48 / 44.1 kHz):** no, each keeps the A4 of its creation; 15 other pitched instruments follow. Filed as openDAW#641. | [`tubular-live-tuning-debug-demo.html`](../tubular-live-tuning-debug-demo.html) | [openDAW#641](./2026-12-18-tubular-live-tuning/drafts/posted-openDAW-641-tubular-live-tuning.md) |

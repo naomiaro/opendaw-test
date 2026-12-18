@@ -150,8 +150,9 @@ report `channelCount`.
 ## Observations (measured, no tracker)
 
 - **`createSyncAccessHandle()`'s promise never settles if its `FileSystemFileHandle` is garbage-collected in
-  flight** (Chrome). Keep the file handle referenced until the promise settles. The SDK's OPFS worker hits it
-  rarely: a stall reported as `runs for 5.0s at 'create sync access handle'` and a 0-byte file.
+  flight** (Chrome 158 and 159). In your own worker, keep the handle in a field, a collection, or a local that is
+  read after the promise settles; a local that is not read again is dropped once the function is optimized. The
+  SDK's OPFS worker keeps its handle (measured: no open lost in 11 000 with a collection forced in each).
 - **Animation frames stop for a hidden document and a fully covered window** (Chrome; by design). The SDK's
   main-thread view of the engine runs on them: see `limitations.md`.
 - **On a resampled context, `outputLatency` can step by whole milliseconds mid-session** (Chrome), moving take
