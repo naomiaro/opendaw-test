@@ -1,6 +1,6 @@
 # An edit the warp marker guard rejects stays in the project
 
-**Status:** measured on SDK 0.1.9. Not filed; draft: [TO-REVIEW-openDAW.md](./drafts/TO-REVIEW-openDAW.md).
+**Status:** measured on SDK 0.1.9. Filed 2026-12-18: [openDAW#642](https://github.com/andremichelle/openDAW/issues/642) ([as posted](./drafts/posted-openDAW-642-rejected-marker-edit-stays.md)).
 
 ## Repro
 

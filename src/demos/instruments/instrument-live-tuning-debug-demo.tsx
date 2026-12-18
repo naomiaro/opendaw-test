@@ -185,6 +185,7 @@ const App: React.FC = () => {
           <BackLink />
           <Flex align="center" gap="3"><MoisesLogo /><Heading size="7">Instruments: live project tuning</Heading></Flex>
           <DebugLinkBar links={[
+            { label: "openDAW#641", href: "https://github.com/andremichelle/openDAW/issues/641", kind: "demo" },
             { label: "Note: debug/2026-12-18-tubular-live-tuning/note.md", href: "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-tubular-live-tuning/note.md", kind: "note" },
           ]} />
           <Text size="2" color="gray">

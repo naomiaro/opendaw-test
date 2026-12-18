@@ -1,7 +1,7 @@
 # A soloed bus does not keep its members' FX returns
 
-**Status:** measured on SDK 0.1.9. A question, not a clear defect: the manual states the rule for a soloed track only. Not
-filed; draft: [TO-REVIEW-openDAW.md](./drafts/TO-REVIEW-openDAW.md).
+**Status:** measured on SDK 0.1.9. A question, not a clear defect: the manual states the rule for a soloed track only. Filed
+2026-12-18: [openDAW#643](https://github.com/andremichelle/openDAW/issues/643) ([as posted](./drafts/posted-openDAW-643-solo-bus-member-fx-return.md)).
 
 ## Repro
 

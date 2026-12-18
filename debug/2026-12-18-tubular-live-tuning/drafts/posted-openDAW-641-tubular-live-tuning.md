@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-18:** https://github.com/andremichelle/openDAW/issues/641
 **Target:** andremichelle/openDAW (issue)
 **Title:** Tubular keeps the project A4 it was created with: changing `RootBox.baseFrequency` does not retune it
 

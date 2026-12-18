@@ -1,6 +1,6 @@
 # Tubular keeps the A4 it was created with
 
-**Status:** measured on SDK 0.1.9. Not filed; draft: [TO-REVIEW-openDAW.md](./drafts/TO-REVIEW-openDAW.md).
+**Status:** measured on SDK 0.1.9. Filed 2026-12-18: [openDAW#641](https://github.com/andremichelle/openDAW/issues/641) ([as posted](./drafts/posted-openDAW-641-tubular-live-tuning.md)).
 
 ## Repro
 
