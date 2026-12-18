@@ -22,18 +22,21 @@ semitones against the same instrument type at A4 440, expected +0.9999 and 0):
 At 44.1 kHz the same: the Tubulars read 0.0000 / 0.0000 and +0.9999 / +0.9999, Vaporisateur +1.0001 / 0.0000. Three runs,
 the same verdict each time.
 
+Fifteen other pitched instruments played the same way (Vaporisateur, Neon, Korpus, Apparat, Guitar, Cubed, Surgeon and eight of
+the openDrum voices) all follow the change on the live engine, at both rates. Tubular is the only one that does not.
+
 In #637 I listed Tubular among the instruments that follow A4. That was measured in offline renders, where every render
 creates the device anew at the A4 it is given, so it could not show this.
 
 Page: https://opendaw-test.pages.dev/tubular-live-tuning-debug-demo (`?rate=44100` for the second rate; nothing is heard).
+The other instruments: https://opendaw-test.pages.dev/instrument-live-tuning-debug-demo
 Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-tubular-live-tuning/note.md
 
 Read from the source: `crates/stock-devices/device-tubular/src/lib.rs:106` stores `abi::base_frequency()` in `init`, and the
 note-on at `:120` uses the stored value. The engine itself follows the field live (`crates/engine/src/lib.rs:2674-2676`:
 "live edits retune NEW notes only").
 
-Not run: changing A4 while the transport runs or a note sounds, a Tubular inside a Composite, and the other pitched
-instruments live (in the code they read A4 at note-on).
+Not run: changing A4 while the transport runs or a note sounds, and a Tubular inside a Composite.
 
 Searched the tracker (open and closed) for "Tubular", "Tubular tuning", "baseFrequency" and "project tuning": the nearest is
 #637.

@@ -30,14 +30,22 @@ between the passes. Semitones against the same device type at A4 440; an instrum
 Three runs, BUG PRESENT each time: `tubular-live-tuning-1797621271038.json` and `…-1797621301839.json` (48 kHz),
 `…-1797621286450.json` (44.1 kHz). The table holds the last 48 kHz run; the other reads the same to 0.001 Hz.
 
+### The other pitched instruments
+
+`instrument-live-tuning-debug-demo.html` (then `?rate=44100`; a real click on Run, about 80 seconds, nothing is heard) plays 16
+instruments one after the other on one live engine, at A4 440 and again at 466.16 on the same devices. Only Tubular kept its
+pitch (0.0000 at both rates). The other 15 moved +0.9946 to +1.0032 semitones (+0.9999 asked): Vaporisateur, Neon, Korpus, Apparat (a
+script that reads `baseFrequency`), Guitar, Cubed, Surgeon (slot Off), and openDrum's Bell, Cymbal, Hat, Kick, Perc, Rim,
+Snare and Tom. Left out: the Clap (noise), the Shaker (no pitch), the samplers (they ignore A4) and the Composite. Files:
+`instrument-live-tuning-1797621700143.json` (48 kHz), `instrument-live-tuning-1797621804316.json` (44.1 kHz).
+
 The instrument contract audit reads Tubular as following A4 and is right about what it measures: an offline render starts a
 fresh device at the A4 of its copy. So an export of the same project can sound at another pitch than its live playback
 (inferred from the two measurements; no export was compared with live playback here).
 
 ## Not measured
 
-A4 changed while the transport runs or a note sounds; a Tubular inside a Composite; other live instruments than Vaporisateur
-(Neon, Korpus, Guitar, Cubed, Surgeon and openDrum read A4 at note-on in the code); whether reloading the project or
+A4 changed while the transport runs or a note sounds; a Tubular inside a Composite; the Clap live; whether reloading the project or
 restarting the engine picks the new A4 up (from the code it does, the device is created again).
 
 ## Mechanism (read from the source)
@@ -50,7 +58,7 @@ restarting the engine picks the new A4 up (from the code it does, the device is 
 
 ## After a fix
 
-The page reads FIXED: both Tubulars follow A4 up and back.
+`tubular-live-tuning-debug-demo.html` reads FIXED (both Tubulars follow A4 up and back) and the survey ALL FOLLOW.
 
 ## Fix idea (internal, not for the issue)
 

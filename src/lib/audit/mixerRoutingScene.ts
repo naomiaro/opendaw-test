@@ -21,7 +21,7 @@
 import { asInstanceOf, UUID, type Class, type Editing } from "@opendaw/lib-std";
 import { EffectDeviceSchemaBox, type BoxGraph, type PointerField } from "@opendaw/lib-box";
 import {
-  AudioBusBox, AudioUnitBox, AuxSendBox, TrackBox, WerkstattDeviceBox, type BoxIO,
+  AudioBusBox, AudioSinkDeviceBox, AudioUnitBox, AuxSendBox, TrackBox, WerkstattDeviceBox, type BoxIO,
 } from "@opendaw/studio-boxes";
 import { AudioBusFactory, InstrumentFactories, ScriptCompiler, type ProjectSkeleton } from "@opendaw/studio-adapters";
 import { AudioSendRouting, AudioUnitType, Colors, IconSymbol } from "@opendaw/studio-enums";
@@ -69,7 +69,9 @@ export interface BusSpec {
 
 export type DeviceSpec =
   | { on: UnitKey | BusKey; kind: "latency"; script: string }
-  | { on: UnitKey | BusKey; kind: "waveshaper"; settings: Record<string, number> };
+  | { on: UnitKey | BusKey; kind: "waveshaper"; settings: Record<string, number> }
+  /** A Sink into bus `into`, Pass Through at its default (−inf dB), so the unit is heard through that bus alone */
+  | { on: UnitKey | BusKey; kind: "sink"; into: BusKey };
 
 export interface SceneSpec {
   /** Signal key per unit; a unit without one has no region and stays silent */
@@ -152,7 +154,10 @@ export function applyScene(
     checkChannel(from, "a send");
     checkBus(to, `the send from ${from}`);
   }
-  for (const { on } of spec.devices ?? []) checkChannel(on, "a device");
+  for (const device of spec.devices ?? []) {
+    checkChannel(device.on, "a device");
+    if (device.kind === "sink") checkBus(device.into, `the Sink on ${device.on}`);
+  }
   const regionSamples: [UnitKey, string, UUID.Bytes][] = [];
   for (const [unitKey, signal] of Object.entries(spec.regions) as [string, string | undefined][]) {
     if (signal === undefined) continue;
@@ -289,6 +294,20 @@ export function buildScene(
         .unwrap(`no Werkstatt was created on ${device.on}`);
       if (box.code.getValue() !== code) throw new Error(`the Werkstatt on ${device.on} does not hold script "${device.script}"`);
       assertPointsAt(box.host, field, `the Werkstatt on ${device.on}`);
+    } else if (device.kind === "sink") {
+      const target = buses.get(device.into);
+      if (target === undefined) throw new Error(`no bus "${device.into}"`);
+      const bus = findAs(copy.boxGraph, target.bus, AudioBusBox, `bus ${device.into}`);
+      const box = copy.editing
+        .modify(() => {
+          const sink = asInstanceOf(copy.api.insertEffect(field, EffectFactories.AudioNamed.Sink), AudioSinkDeviceBox);
+          sink.targetBus.refer(bus.input);
+          return sink;
+        })
+        .unwrap(`no Sink was created on ${device.on}`);
+      assertPointsAt(box.host, field, `the Sink on ${device.on}`);
+      assertPointsAt(box.targetBus, bus.input, `the Sink on ${device.on}'s target`);
+      if (box.pass.getValue() !== Number.NEGATIVE_INFINITY) throw new Error(`the Sink on ${device.on} passes ${box.pass.getValue()} dB, expected −inf`);
     } else {
       const box = copy.editing
         .modify(() => {

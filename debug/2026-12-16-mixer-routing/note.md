@@ -396,8 +396,9 @@ openDAW#624 and #625 as answered above. With the rows untouched the audit read 5
   and every feeder kept"; `solo-on-master-silences-nothing` could not.
 - `solo-bus-drops-member-fx-return` (new): a soloed bus keeps its member but not the FX bus the member sends to
   ([its own note](../2026-12-18-solo-bus-member-fx-return/note.md)).
+- `solo-sink-track-keeps-bus`, `solo-sink-bus-keeps-track`, `solo-silences-sink` (new): solo treats a Sink like a routing
+  (sink.md §4), and a unit silenced by solo feeds no bus through its Sink.
 
-**Expected from 0.1.9 on:** 63 rows, `data-counts="63,0,0"` at both page rates (measured so:
-`mixer-routing-summary-1797621247898.json` at 48 kHz, `mixer-routing-summary-1797621248907.json` at 44.1 kHz, the Mac's
-output device at 44.1 kHz). Not rendered here: a Sink on a unit silenced by solo (read from the crate, `audio_sink.rs`;
-upstream's own tests cover it).
+**Expected from 0.1.9 on:** 66 rows, `data-counts="66,0,0"` at both page rates (measured so:
+`mixer-routing-summary-1797621502423.json` at 48 kHz, `mixer-routing-summary-1797621503432.json` at 44.1 kHz, the Mac's
+output device at 44.1 kHz).

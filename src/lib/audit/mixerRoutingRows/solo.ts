@@ -15,7 +15,7 @@
  * feeds (its output, its audio sinks and its sends) recursively, and from each soloed BUS to all its feeders (routed
  * units, aux senders, sinks), recursively. The master's own solo does not count. A silenced unit's sends and sinks are
  * silenced with it (`SendParams.silent`), a Pre send included, which taps `pre_strip()` (`audio_unit/routing.rs`
- * `resolve_sends`, flow.ts ROUTING_TAP) before the strip whose `forced_silent` applies. The sink half is not rendered here.
+ * `resolve_sends`, flow.ts ROUTING_TAP) before the strip whose `forced_silent` applies. The `solo-sink-*` rows render the sink half.
  */
 import { sineSignal, type AesSignal } from "../audioEffectSemanticsSignals";
 import { peakDb } from "../audioEffectSemanticsReaders";
@@ -138,6 +138,23 @@ const groupSendScene = (solo: boolean): SceneSpec => ({
   strips: { [G.key]: { solo }, [FX.key]: { volumeDb: FX_PATH_DB } },
   sends: [{ from: "A", to: FX.key }],
 });
+/** The Sink rows' bus level: off unity, so a unit heard at it came through its Sink and g */
+export const SINK_BUS_DB = -6;
+/** A with a Sink into g (g at SINK_BUS_DB), B to the master; `solo` soloed, or nothing */
+const sinkScene = (solo: "A" | "g" | null): SceneSpec => ({
+  regions: regionsOf("A", "B"),
+  buses: [G],
+  strips: { A: { solo: solo === "A" }, [G.key]: { volumeDb: SINK_BUS_DB, solo: solo === "g" } },
+  devices: [{ on: "A", kind: "sink", into: G.key }],
+});
+/** A into g, B with a Sink into g, C to the master; A soloed when `solo` */
+const silencedSinkScene = (solo: boolean): SceneSpec => ({
+  regions: regionsOf("A", "B", "C"),
+  buses: [G],
+  routes: { A: G.key },
+  strips: { A: { solo }, [G.key]: { volumeDb: SINK_BUS_DB } },
+  devices: [{ on: "B", kind: "sink", into: G.key }],
+});
 /** A and the master soloed, B to the master */
 const masterAndMemberScene: SceneSpec = { regions: regionsOf("A", "B"), strips: { A: SOLO, master: SOLO } };
 /** A into g, B and C to the master; the master soloed when `solo` */
@@ -218,6 +235,36 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
       { label: "nothing soloed (companion)", scene: groupSendScene(false) },
     ],
     judge: heard({ A: 0, B: "silent" }, { A: GROUP_AND_FX_DB, B: 0 }),
+  }),
+  renderRow({
+    id: "solo-sink-track-keeps-bus", family: "solo", authority: "manual", label: "A soloed track keeps the bus its Sink feeds",
+    claim: `"Solo treats the Sink like a routing: soloing the track keeps its bus audible" (sink.md §4) — A with a Sink into g (g at ${SINK_BUS_DB} dB), B to the master, A soloed: A at ${SINK_BUS_DB} dB (through g), B silent; with nothing soloed (companion) A at ${SINK_BUS_DB} dB, B at 0 dB`,
+    seconds: TONE_SECONDS,
+    renders: [
+      { label: "A sunk into g, B to the master, A soloed", scene: sinkScene("A") },
+      { label: "nothing soloed (companion, the floor)", scene: sinkScene(null) },
+    ],
+    judge: heardAgainstCompanion({ A: SINK_BUS_DB, B: "silent" }, { A: SINK_BUS_DB, B: 0 }),
+  }),
+  renderRow({
+    id: "solo-sink-bus-keeps-track", family: "solo", authority: "manual", label: "A soloed bus keeps the track whose Sink feeds it",
+    claim: `"soloing the bus keeps the track audible" (sink.md §4) — A with a Sink into g (g at ${SINK_BUS_DB} dB), B to the master, g soloed: A at ${SINK_BUS_DB} dB (through g), B silent; with nothing soloed (companion) A at ${SINK_BUS_DB} dB, B at 0 dB`,
+    seconds: TONE_SECONDS,
+    renders: [
+      { label: "A sunk into g, B to the master, g soloed", scene: sinkScene("g") },
+      { label: "nothing soloed (companion, the floor)", scene: sinkScene(null) },
+    ],
+    judge: heardAgainstCompanion({ A: SINK_BUS_DB, B: "silent" }, { A: SINK_BUS_DB, B: 0 }),
+  }),
+  renderRow({
+    id: "solo-silences-sink", family: "solo", authority: "source", label: "A unit silenced by solo feeds no bus through its Sink",
+    claim: `${UPDATE_SOLO}: a silenced unit's sinks are silenced with its strip — A soloed into g (at ${SINK_BUS_DB} dB) keeps g audible; B, not soloed, has a Sink into g; C to the master: A at ${SINK_BUS_DB} dB, B and C silent; with nothing soloed (companion) B reads ${SINK_BUS_DB} dB, so its Sink is proven to reach g`,
+    seconds: TONE_SECONDS,
+    renders: [
+      { label: "A soloed into g, B sunk into g, C to the master", scene: silencedSinkScene(true) },
+      { label: "nothing soloed (companion, the floor)", scene: silencedSinkScene(false) },
+    ],
+    judge: heardAgainstCompanion({ A: SINK_BUS_DB, B: "silent", C: "silent" }, { A: SINK_BUS_DB, B: SINK_BUS_DB, C: 0 }),
   }),
   renderRow({
     id: "solo-on-master-does-not-count", family: "solo", authority: "manual", label: "The master's solo keeps no channel audible",

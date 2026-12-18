@@ -177,6 +177,7 @@ export default defineConfig(() => ({
                 modulationAuditDebug: resolve(__dirname, "modulation-audit-debug-demo.html"),
                 instrumentContractAuditDebug: resolve(__dirname, "instrument-contract-audit-debug-demo.html"),
                 tubularLiveTuningDebug: resolve(__dirname, "tubular-live-tuning-debug-demo.html"),
+                instrumentLiveTuningDebug: resolve(__dirname, "instrument-live-tuning-debug-demo.html"),
                 instrumentClaimsDebug: resolve(__dirname, "instrument-claims-debug-demo.html"),
                 fxLateInsertDebug: resolve(__dirname, "fx-late-insert-debug-demo.html"),
                 masterMaximizerOversDebug: resolve(__dirname, "master-maximizer-overs-debug-demo.html"),
