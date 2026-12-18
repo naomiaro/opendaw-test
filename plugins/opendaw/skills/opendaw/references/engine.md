@@ -104,6 +104,10 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - With measurement on, 30 consecutive overrunning blocks put the engine to sleep (playback stops, a notice through
   `RuntimeNotifier.notify`) while the studio preference `engine["stop-playback-when-overloading"]` is true, its
   default. (upstream: packages/studio/core/src/EngineWorklet.ts, project/Project.ts `handleCpuOverload`)
+- After that sleep `engine.isPlaying` reads `true` while the position stands and the output is silent, so a toggle wired as
+  `isPlaying ? stop() : play()` calls `stop()` for ever and playback never comes back. Restart with `engine.play()`, or
+  call `engine.wake()` on the overload notice: `isPlaying` settles on false (this turns the DSP back on). (measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-engine-sleep-is-playing/note.md)
 - Dropout counts come from the browser: `audioContext.playbackStats.underrunEvents` (Chromium only; feature-check
   it). The SDK's `BufferUnderrunDetector` (studio-core) has no public getter and writes nothing to the console;
   `Project` does not construct it — an app that does gets, while playing, a once-a-second poll that after ten
