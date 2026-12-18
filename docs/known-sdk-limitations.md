@@ -111,6 +111,20 @@ checked.
 - **Last checked:** 2026-11-10, SDK 0.0.184, source read at the `@opendaw/studio-sdk@0.0.184` tag (the suspension
   during playback unchanged; `automation-suspended-after-stop-debug-demo.html`'s positive control still fires).
 
+## Region editing
+
+### `RegionEditing.changeSpeed` below 1 runs into the next region
+
+- **Behaviour (SDK 0.1.9):** a factor below 1 lengthens the region and checks nothing after it. With a neighbour right
+  behind it the two overlap: `project.invalid()` reads true, and `project.copy()` (export, offline render) trims the slowed
+  region back to its old length, so half of its content at 0.5 is missing there.
+- **Workaround:** test the range from the region's current end to its new end with `RegionOverlap.hasSpace` first.
+- **Evidence:** `src/lib/warpMarkerRejectedEdit.test.ts`, last describe block (Node).
+- **Decision not to file (2026-12-18):** the function works on one region adapter and has no project to resolve an overlap
+  with; setting `region.duration` checks nothing either (read from the source). `ProjectApi.createTrackRegion` and `duplicateRegion`, which do
+  have the project, resolve theirs. Reopen if upstream documents `changeSpeed` as safe next to a neighbour.
+- **Last checked:** 2026-12-18, SDK 0.1.9.
+
 ## Master output level
 
 ### The master Maximizer as created is not a brick wall: onsets pass over 0 dBFS for about 5 ms

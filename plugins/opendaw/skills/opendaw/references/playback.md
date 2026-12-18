@@ -160,7 +160,9 @@ project.editing.modify(() => {
   markers and fades, with `duration`, `loopDuration` and `loopOffset`; the position stays. It works on note regions and
   on audio regions with warp markers; any other region returns `false` and is untouched (`canChangeSpeed(region)` asks
   first). A factor that is not finite and positive throws. A factor below 1 lengthens the region with no overlap
-  check: test the range from its current end to its new end with `RegionOverlap.hasSpace` first. Run it inside
+  check: test the range from its current end to its new end with `RegionOverlap.hasSpace` first; a copy
+  (export, offline render) trims an overlapping region back. Warp markers are rounded to whole pulses: two that round
+  onto one pulse make the edit throw without rolling back (time-pitch.md, Warp markers). Run it inside
   `editing.modify` (upstream:
   packages/studio/adapters/src/timeline/RegionEditing.ts at the 0.1.9 tag).
 - `adapter.copyTo({ target?, position?, duration?, loopOffset?, loopDuration?, consolidate? })` creates a

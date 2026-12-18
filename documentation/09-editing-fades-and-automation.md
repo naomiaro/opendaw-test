@@ -90,7 +90,10 @@ project.editing.modify(() => {
   `loopOffset` are scaled.
 - A `factor` that is not a finite positive number throws.
 - A factor below 1 lengthens the region and checks nothing after it, so it can run into the next region on the track.
-  Check that the range from the region's current end to its new end is free first (`RegionOverlap.hasSpace`).
+  Check that the range from the region's current end to its new end is free first (`RegionOverlap.hasSpace`). An overlap
+  that stays is trimmed by `project.copy()`, so an export loses the end of the slowed region.
+- Two warp markers that round onto the same pulse make the edit throw, and the failed edit is not rolled back
+  (chapter 18, warp markers).
 
 **Example Usage:**
 ```typescript

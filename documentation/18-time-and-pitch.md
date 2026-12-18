@@ -467,7 +467,7 @@ region.optWarpMarkers.ifSome(collection => {
 - Always have a marker at PPQN 0 (or near it) and at the region's full duration. Without anchors at both ends, the linear interpolation has no slope at the edges and the engine bails.
 - Between any two consecutive markers the playback rate is constant. Add more markers to "lock" beats; remove them to let the rate flow.
 - Sort order is by PPQN — the SDK keeps the collection ordered for you via `MarkerComparator`.
-- **No two markers of one play-mode at the same position.** A `Project` checks every transaction that touches a warp marker: one that *ends* with two markers of one play-mode box on the same PPQN panics (`Warp markers at the same position …`) when it commits. Positions may coincide in between — shift a run of markers in any order inside one `editing.modify()`. Loading a project drops duplicate markers from `AudioPitchStretchBox`, `AudioTimeStretchBox` and `AudioSignalsmithBox`.
+- **No two markers of one play-mode at the same position.** A `Project` checks every transaction that touches a warp marker: one that *ends* with two markers of one play-mode box on the same PPQN panics (`Warp markers at the same position …`) when it commits. Positions may coincide in between — shift a run of markers in any order inside one `editing.modify()`. The panic does not roll the edit back: the markers stay on one position, there is no undo step for it, and every later marker edit in that region throws too until one of the two is moved away or deleted, so check the positions before you write them. Loading a project drops duplicate markers from `AudioPitchStretchBox`, `AudioTimeStretchBox` and `AudioSignalsmithBox`.
 
 ---
 
@@ -587,7 +587,7 @@ midiToHz(60, 440);   // 261.626 (middle C at standard tuning)
 midiToHz(60, 443);   // 263.408 (middle C at A=443 — sharp by ~11.76 cents)
 ```
 
-The Vaporisateur instrument calls `midiToHz(event.pitch + event.cent / 100.0, context.baseFrequency)` to compute oscillator frequency per note, so retuning the project shifts everything the synth plays. The other pitched instruments do the same at note-on: Neon, Korpus, Guitar, Cubed, Surgeon, the pitched openDrum voices, and a Composite through its layers. Tubular reads the value once, when the engine creates the device, so a later change does not reach a Tubular that is already running (read from the code). An Apparat or Werkstatt script reads the value as the global `baseFrequency`. The samplers (Nano, Playfield, Sampler, Soundfont) ignore it.
+The Vaporisateur instrument calls `midiToHz(event.pitch + event.cent / 100.0, context.baseFrequency)` to compute oscillator frequency per note, so retuning the project shifts everything the synth plays. The other pitched instruments do the same at note-on: Neon, Korpus, Guitar, Cubed, Surgeon, the pitched openDrum voices, and a Composite through its layers. Tubular reads the value once, when the engine creates the device, so a later change does not reach a Tubular that already exists. An Apparat or Werkstatt script reads the value as the global `baseFrequency`. The samplers (Nano, Playfield, Sampler, Soundfont) ignore it.
 
 ### What `baseFrequency` does NOT do
 

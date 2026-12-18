@@ -366,7 +366,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `src/lib/audit/audioEffectSemanticsRows.ts` and `audioEffectSemanticsRows/`, judges
   `src/lib/audit/audioEffectSemanticsJudges.ts`, note `debug/2026-12-16-audio-effect-semantics/note.md`.
 - After SDK upgrades, also run the mixer and routing audit: `mixer-routing-audit-debug-demo.html` then `?rate=44100` — a
-  real click on Run audit once "Ready" shows, deterministic, offline, no hardware, about five seconds (62 rows). Each row
+  real click on Run audit once "Ready" shows, deterministic, offline, no hardware, about five seconds (66 rows). Each row
   is one claim of the mixer manuals (fader, pan, mute, sends, buses, group buses, solo, delay compensation) or, marked
   `source`, a rule of the engine's source the manuals leave out (send Pre / Post, send pan, solo through nested
   buses), rendered offline; delay compensation is read inside ONE render (dry and latent paths panned apart),
@@ -374,7 +374,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `differs`. Expect every row OK (`as-claimed`, `as-source`; `differs` for the `control-*` rows), no expected not-OK rows.
   Any row not OK or an errored row is the finding (an `error` on the Pre-send pan or mute row can be the engine, not the
   harness). A `?family=` run leaves out the controls: follow it with `?family=control`. A
-  finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="62,0,0"` (ok, not ok, errored)
+  finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="66,0,0"` (ok, not ok, errored)
   and its summary in `.verify-output/mixer-routing-summary-<token>.json` (`done:no-summary` on a host without the
   sink, `done:upload-failed` when the upload failed otherwise: the rows stand, the file is missing).
   Rows `src/lib/audit/mixerRoutingRows.ts` and `mixerRoutingRows/`, judges `src/lib/audit/mixerRoutingJudges.ts`,

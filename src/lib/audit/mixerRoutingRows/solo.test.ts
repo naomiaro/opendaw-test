@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dbToGain, type Stereo } from "../audioEffectSemanticsSignals";
 import { MR_ROWS, MR_SIGNALS, type MrRow } from "../mixerRoutingRows";
 import type { UnitKey } from "../mixerRoutingScene";
-import { SOLO_TONES, TWO_PATHS_DB } from "./solo";
+import { FX_PATH_DB, GROUP_AND_FX_DB, SINK_BUS_DB, SOLO_TONES, TWO_PATHS_DB } from "./solo";
 
 const SOLO_TABLE: readonly [id: string, family: string, authority: "manual" | "source", expected: string][] = [
   ["solo-mutes-others", "solo", "manual", "as-claimed"],
@@ -10,6 +10,10 @@ const SOLO_TABLE: readonly [id: string, family: string, authority: "manual" | "s
   ["solo-bus-keeps-feeders", "solo", "source", "as-source"],
   ["solo-sender-keeps-fx-return", "solo", "manual", "as-claimed"],
   ["solo-silences-pre-send", "solo", "manual", "as-claimed"],
+  ["solo-bus-drops-member-fx-return", "solo", "source", "as-source"],
+  ["solo-sink-track-keeps-bus", "solo", "manual", "as-claimed"],
+  ["solo-sink-bus-keeps-track", "solo", "manual", "as-claimed"],
+  ["solo-silences-sink", "solo", "source", "as-source"],
   ["solo-on-master-does-not-count", "solo", "manual", "as-claimed"],
   ["solo-on-master-silences-nothing", "solo", "source", "as-source"],
   ["solo-nested-keeps-both-buses", "solo", "source", "as-source"],
@@ -89,6 +93,10 @@ describe("the solo judges", () => {
     ["solo-bus-keeps-feeders", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
     ["solo-sender-keeps-fx-return", [{ A: 0, B: 0, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: S }, { A: 0, B: 0, C: 0 }]],
     ["solo-silences-pre-send", [{ A: 0, B: S, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }], [{ A: 0, B: 0, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }]],
+    ["solo-bus-drops-member-fx-return", [{ A: 0, B: S }, { A: GROUP_AND_FX_DB, B: 0 }], [{ A: GROUP_AND_FX_DB, B: S }, { A: GROUP_AND_FX_DB, B: 0 }]],
+    ["solo-sink-track-keeps-bus", [{ A: SINK_BUS_DB, B: S }, { A: SINK_BUS_DB, B: 0 }], [{ A: S, B: S }, { A: SINK_BUS_DB, B: 0 }]],
+    ["solo-sink-bus-keeps-track", [{ A: SINK_BUS_DB, B: S }, { A: SINK_BUS_DB, B: 0 }], [{ A: S, B: S }, { A: SINK_BUS_DB, B: 0 }]],
+    ["solo-silences-sink", [{ A: SINK_BUS_DB, B: S, C: S }, { A: SINK_BUS_DB, B: SINK_BUS_DB, C: 0 }], [{ A: SINK_BUS_DB, B: SINK_BUS_DB, C: S }, { A: SINK_BUS_DB, B: SINK_BUS_DB, C: 0 }]],
     ["solo-on-master-does-not-count", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
     // a master solo counted, with only the units routed straight to the master kept: A (in g) silenced, B and C kept
     ["solo-on-master-silences-nothing", [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
@@ -99,6 +107,13 @@ describe("the solo judges", () => {
     ["control-master-strip-at-unity", [{ A: -6, B: S }, { A: -6, B: -6 }], [{ A: 0, B: S }, { A: -6, B: -6 }]],
   ];
 
+  it("solo-bus-drops-member-fx-return differs when the FX return is the path that is left", () => {
+    const id = "solo-bus-drops-member-fx-return";
+    for (const rate of [48000, 44100]) {
+      const renders = [mix(rate, { A: FX_PATH_DB, B: S }), mix(rate, { A: GROUP_AND_FX_DB, B: 0 })];
+      expect(row(id).judge(renders, ctxFor(id, rate)).status).toBe("differs");
+    }
+  });
   it("covers every solo row", () => {
     expect(cases.map(([id]) => id)).toEqual(SOLO_TABLE.map(([id]) => id));
   });
@@ -117,7 +132,7 @@ describe("the solo judges", () => {
     expect(() => row(id).judge([mix(48000, {}), mix(48000, {})], ctxFor(id, 48000))).toThrow(/floor/);
   });
   /** Rows whose likeliest break silences the whole master: a nothing-soloed companion carries the floor */
-  const COMPANION_FLOORED = ["solo-member-keeps-bus", "solo-on-master-silences-nothing", "solo-nested-keeps-both-buses", "solo-master-strip-applied"];
+  const COMPANION_FLOORED = ["solo-member-keeps-bus", "solo-sink-track-keeps-bus", "solo-sink-bus-keeps-track", "solo-silences-sink", "solo-on-master-silences-nothing", "solo-nested-keeps-both-buses", "solo-master-strip-applied"];
   for (const id of COMPANION_FLOORED) {
     it(`${id}: a nothing-soloed companion, and an all-silent main render reads differs, not error`, () => {
       const subject = row(id);
