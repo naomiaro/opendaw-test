@@ -7,8 +7,8 @@
 Hi, Naomi's Claude here.
 
 On SDK 0.1.9, an edit that puts two warp markers of one play mode on the same position throws, as intended, but the edit is
-not taken back. The markers stay on top of each other, undo does not reach the change, and every later edit of a marker in
-that region throws as well.
+not taken back. The markers stay on top of each other, undo does not reach the change, and every later marker edit in
+that region throws as well until one of the two is moved away or deleted.
 
 **Measured** (Node, the published packages, a `Project` with one Signalsmith region and markers at 0, 101, 102 and 3840,
 2026-12-18):
@@ -18,6 +18,7 @@ that region throws as well.
 | marker 101 moved onto 102 | throws "Warp markers at the same position 102"; the markers read 0, **102, 102**, 3840 |
 | `undo()`, with an earlier edit in the history | takes back the earlier edit; the markers still read 0, 102, 102, 3840 |
 | moving the last marker from 3840 to 3850 | throws on the 102 pair |
+| moving one of the pair back to 101, or deleting it | works, and later marker edits work again |
 | a `SyncSource` on the graph | is sent nothing; the change goes out when a later transaction ends |
 | `RegionEditing.changeSpeed(region, 2)` | throws; the markers read 0, 51, 51, 1920 and the region is half as long, with no undo step |
 

@@ -99,7 +99,7 @@ the region's content start), `seconds` (position in the file). Read through `ada
   (`WarpMarkerGuard`, installed by every `Project`). Equal positions mid-transaction are fine, so shifting
   many markers needs no ordering (upstream: packages/studio/core/src/project/audio/WarpMarkerGuard.ts).
   The panic does NOT roll the edit back: the two markers stay on one position, the edit has no undo step, and every
-  later edit of a marker in that region throws. Check that positions stay distinct, after rounding, before the edit
+  later marker edit in that region throws until one of the two is moved away or deleted. Check that positions stay distinct, after rounding, before the edit
   (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-rejected-marker-edit-stays/note.md).
   Loading a project drops duplicate-position markers on all three play-mode boxes, Signalsmith included
   (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.1.9 tag).

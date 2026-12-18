@@ -23,7 +23,7 @@ At 44.1 kHz the same: the Tubulars read 0.0000 / 0.0000 and +0.9999 / +0.9999, V
 the same verdict each time.
 
 Fifteen other pitched instruments played the same way (Vaporisateur, Neon, Korpus, Apparat, Guitar, Cubed, Surgeon and eight of
-the openDrum voices) all follow the change on the live engine, at both rates. Tubular is the only one that does not.
+the openDrum voices) all follow the change on the live engine, at both rates. Tubular is the only one of the 16 that does not.
 
 In #637 I listed Tubular among the instruments that follow A4. That was measured in offline renders, where every render
 creates the device anew at the A4 it is given, so it could not show this.
@@ -36,7 +36,7 @@ Read from the source: `crates/stock-devices/device-tubular/src/lib.rs:106` store
 note-on at `:120` uses the stored value. The engine itself follows the field live (`crates/engine/src/lib.rs:2674-2676`:
 "live edits retune NEW notes only").
 
-Not run: changing A4 while the transport runs or a note sounds, and a Tubular inside a Composite.
+Not run: changing A4 while the transport runs or a note sounds, a Tubular inside a Composite, and openDrum's Clap live.
 
 Searched the tracker (open and closed) for "Tubular", "Tubular tuning", "baseFrequency" and "project tuning": the nearest is
 #637.

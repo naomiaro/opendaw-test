@@ -99,10 +99,23 @@ describe("an edit the warp marker guard rejects", () => {
     project.terminate();
   });
 
+  it("is cleared by moving or deleting one of the stacked pair", async () => {
+    for (const repair of [(box: WarpMarkerBox) => box.position.setValue(101), (box: WarpMarkerBox) => box.delete()]) {
+      const { project, region } = await build();
+      const [, second, , last] = markersOf(region);
+      expect(() => project.editing.modify(() => second.position.setValue(102))).toThrow();
+      project.editing.modify(() => repair(second));
+      project.editing.modify(() => last.position.setValue(BAR + 10));
+      expect(new Set(positionsOf(region)).size).toBe(positionsOf(region).length);
+      expect(positionsOf(region).at(-1)).toBe(BAR + 10);
+      project.terminate();
+    }
+  });
+
   it("is not sent to a sync source until a later transaction ends", async () => {
     const { project, region } = await build();
-    const sent: unknown[] = [];
-    const messenger = { send: (message: unknown) => { sent.push(message); }, subscribe: () => Terminable.Empty, channel: () => messenger, terminate() {} };
+    const sent: string[] = []; // serialised at once: the source empties its update list after sending
+    const messenger = { send: (message: unknown) => { sent.push(JSON.stringify(message)); }, subscribe: () => Terminable.Empty, channel: () => messenger, terminate() {} };
     const sync = new SyncSource(project.boxGraph, messenger as never, false);
     const [, second] = markersOf(region);
     project.editing.modify(() => second.position.setValue(50));
@@ -111,6 +124,8 @@ describe("an edit the warp marker guard rejects", () => {
     expect(sent).toHaveLength(1);
     project.editing.modify(() => region.box.label.setValue("later edit"));
     expect(sent).toHaveLength(2);
+    const values = (sent[1].match(/"value":("[^"]*"|-?\d+)/g) ?? []);
+    expect(values).toEqual(['"value":102', '"value":"later edit"']);
     sync.terminate();
     project.terminate();
   });
@@ -137,10 +152,13 @@ describe("controls: the other ways an edit fails roll back", () => {
   it("a mandatory pointer left empty, found when the transaction ends", async () => {
     const { project, region } = await build();
     const [, second] = markersOf(region);
+    let reachedEnd = false;
     expect(() => project.editing.modify(() => {
       second.position.setValue(50);
       WarpMarkerBox.create(project.boxGraph, UUID.generate(), (box) => box.position.setValue(7)); // no owner
-    })).toThrow();
+      reachedEnd = true;
+    })).toThrow(/mandatory|requires/i);
+    expect(reachedEnd).toBe(true); // the edit function itself did not throw
     expect(positionsOf(region)).toEqual(START);
     project.terminate();
   });

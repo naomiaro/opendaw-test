@@ -20,6 +20,7 @@ position. `editing.modify` throws as intended, but the rejected edit is not take
 | marker 101 moved onto 102 | throws; the markers read 0, 102, 102, 3840 |
 | undo, with an earlier edit in the history | takes back the EARLIER edit; the markers stay 0, 102, 102, 3840; `canUndo()` is false |
 | the next edit of another marker in the region (3840 → 3850) | throws too, on the 102 pair |
+| one of the pair moved back to 101, or deleted | works, and later marker edits work again |
 | a `SyncSource` on the graph | is sent nothing; the change goes out when a later transaction ends |
 | `RegionEditing.changeSpeed(region, 2)` | throws; the markers read 0, 51, 51, 1920 and the region is half as long; `canUndo()` is false |
 | control: the edit function itself throws | rolled back, the markers read 0, 101, 102, 3840 |
