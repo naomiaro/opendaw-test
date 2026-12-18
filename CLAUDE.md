@@ -324,14 +324,15 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   hardware, about 25 seconds each. Expect `Done: no frames lost on any of 12 rows`; a row reading "defect present" is `renderSection` losing
   frames at a chunk boundary again (openDAW#530), and "differs from the formula" a loss nobody predicted. The two-pass rows read 0 early at both rates. Register `debug/2026-11-05-render-section-latency-gap/note.md`.
 - After SDK upgrades, also run the export regression audit: `export-regression-audit-debug-demo.html` then `?rate=44100` — a
-  real click on Run audit about 30 seconds after load, deterministic, no hardware, about 90 s after the 30 s wait (308 rows). Expect every row
+  real click on Run audit once it is enabled, deterministic, no hardware, about a minute (308 rows). Expect every row
   `identical` (the note's "Expected" line gives the clean / known split; a `known-finding` row is not a pass). A `changed` row is the finding: read `node scripts/audit/export-regression/table.ts <token>` (it needs the
   library clone for sample figures) and decide file or accept; a `failing` row with no label is a defect; a `no longer reproducing`
   line is a fix landing, so retire the label in `exportRegressionFindings.ts` and the note, then re-accept after a person's read
   (retired so far: openDAW#533 and #534 on 0.0.183, #536 on 0.0.184). `--accept <token> --library ~/Code/opendaw-export-wavs` only after a
   person's read, and it needs an explicit token; then in the library clone `git add wav`, commit and push (LFS), and commit the register here; the library is the private LFS repo
-  `naomiaro/opendaw-export-wavs` (GitHub Free: 10 GiB of storage and 10 GiB of bandwidth a month, every download counts). A run
-  with errored rows on one source is the known OPFS stall: repeat that page rate. Offline-only, so the two page rates are the
+  `naomiaro/opendaw-export-wavs` (GitHub Free: 10 GiB of storage and 10 GiB of bandwidth a month, every download counts). Errored rows are
+  a finding, also when they share one source: read the console for `[OPFS]` lines before repeating the rate (the old stall there is closed,
+  `debug/2026-12-18-sync-access-handle-gc/note.md`). Offline-only, so the two page rates are the
   standing sweep (the device-rate pass was a one-time proof; `--compare-device <tokenA> <tokenB>` if it is repeated). Register
   and reading recipe `debug/2026-11-06-export-regression/note.md`, rows `src/lib/audit/exportRegressionRows.ts`, labels `src/lib/audit/exportRegressionFindings.ts` and the note's finding table. A fresh machine needs `git lfs install` before cloning the library.
 - After SDK upgrades, also run the Nano play-modes audit: `nano-play-modes-debug-demo.html` then

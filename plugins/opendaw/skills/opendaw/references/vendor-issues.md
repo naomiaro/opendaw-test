@@ -76,6 +76,11 @@ stereo algorithm in Chrome (centre ×1, hard ×2) and its mono one elsewhere (×
 source (a `GainNode` with `channelCount` and `channelCountMode: "explicit"`); take the input's channel count from
 `track.getSettings()`, not from the node.
 
+**`createSyncAccessHandle()`'s promise never settles if its `FileSystemFileHandle` is garbage-collected in
+flight** (Chrome 158 and 159; Chromium 598654578). In your own worker, keep the handle in a field, a collection, or a local that is
+read after the promise settles; a local that is not read again is dropped once the function is optimized. The
+SDK's OPFS worker keeps its handle (measured: no open lost in 11 000 with a collection forced in each).
+
 ## Chromium — watched
 
 - **OPFS: slow `flush()` on Mac; a quota overrun returns a sentinel.** A write past quota comes back as a short
@@ -149,9 +154,6 @@ report `channelCount`.
 
 ## Observations (measured, no tracker)
 
-- **`createSyncAccessHandle()`'s promise never settles if its `FileSystemFileHandle` is garbage-collected in
-  flight** (Chrome). Keep the file handle referenced until the promise settles. The SDK's OPFS worker hits it
-  rarely: a stall reported as `runs for 5.0s at 'create sync access handle'` and a 0-byte file.
 - **Animation frames stop for a hidden document and a fully covered window** (Chrome; by design). The SDK's
   main-thread view of the engine runs on them: see `limitations.md`.
 - **On a resampled context, `outputLatency` can step by whole milliseconds mid-session** (Chrome), moving take
@@ -219,7 +221,7 @@ Each write-up is the entry in the full register (figures, probes, last-checked b
 | Enhanced Security, no SAB | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#webkit-328462--enhanced-security-disables-sharedarraybuffer) | https://bugs.webkit.org/show_bug.cgi?id=328462 · https://bugs.webkit.org/show_bug.cgi?id=327924 |
 | No Web MIDI in WebKit | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#webkit-107250--no-web-midi-api) | https://bugs.webkit.org/show_bug.cgi?id=107250 |
 | Across vendors | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#across-vendors) | setSinkId: https://bugzilla.mozilla.org/show_bug.cgi?id=1942786 · https://bugs.webkit.org/show_bug.cgi?id=280303; worklet `performance.now()`: https://github.com/WebAudio/web-audio-api/issues/2413 · https://issues.chromium.org/issues/392542574 · https://bugzilla.mozilla.org/show_bug.cgi?id=2001624 · https://bugs.webkit.org/show_bug.cgi?id=326586 |
-| Sync handle promise never settles | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#chrome--createsyncaccesshandles-promise-does-not-settle-when-its-handle-is-collected-in-flight) | none |
+| Sync handle promise never settles | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#chromium-598654578--createsyncaccesshandles-promise-does-not-settle-when-its-handle-is-collected-in-flight) | https://issues.chromium.org/issues/598654578 |
 | Frames stop when hidden | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#chrome--animation-frames-stop-for-a-hidden-document-and-a-fully-covered-window) | none (by design) |
 | `outputLatency` steps | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#chrome--on-a-context-resampled-to-the-device-the-reported-outputlatency-can-step-by-whole-milliseconds-mid-session) | none |
 | Rate of the default output | [write-up](https://github.com/naomiaro/opendaw-test/blob/main/docs/known-vendor-issues.md#chrome--a-context-takes-the-rate-of-the-default-output-when-it-is-created-so-plugging-in-headphones-changes-the-next-page-loads-rate) | none (by design) |

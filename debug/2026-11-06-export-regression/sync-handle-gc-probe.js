@@ -5,6 +5,8 @@
 // Every arm opens a file in a dedicated worker. In the arms with `burn`, a microtask allocates 800 MB of ArrayBuffers right
 // after the call, so a collection runs before the reply can be delivered. "lost" counts promises still pending 2 s or more after
 // the arm's last open.
+// 2026-12-18, Chrome 159: this burn no longer collects the handles reliably, so a clean reading here says nothing. Use
+// ../2026-12-18-sync-access-handle-gc/per-open-probe.js, which checks per open that a collection ran.
 async function syncHandleGcProbe() {
   const worker = `
 const FOLDER = "samples/v2/probe-sync-handle-gc";
