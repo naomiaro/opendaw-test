@@ -512,7 +512,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
 - After an SDK upgrade that touches `engine.sleep()` / `wake()` or the engine state, run
   `engine-sleep-is-playing-debug-demo.html` once (real click, about 20 seconds, silent, no hardware). BUG PRESENT (a
   sleeping engine reads `isPlaying` true) is the known reading; FIXED is the fix landing. Note
-  `debug/2026-12-18-engine-sleep-is-playing/note.md`.
+  `debug/2026-12-18-engine-sleep-is-playing/note.md` (openDAW#645).
 - After SDK upgrades, also run `capture-armed-without-input-debug-demo.html` once (real click, about twenty seconds,
   silent, no microphone). It arms a capture with `getUserMedia` patched to reject. Expect FIXED with
   `data-after-refusal="disarmed"`, `data-signal="notice"`, `data-retry="no-retry"`: a refused input disarms the capture
