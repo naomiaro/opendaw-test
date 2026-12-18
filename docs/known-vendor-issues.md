@@ -924,7 +924,8 @@ upstream tracker, or are by design.
 - **Where it bites here:** nowhere in the SDK now. The worker of SDK 0.0.182 sticks under forced collections with the line the export
   audit's stall printed in November (`[OPFS] write '…' runs for 5.0s at 'create sync access handle'`) and then holds that path's lock for
   its life. Since 0.0.190 the worker's retry loop keeps the handle referenced: 0 of 11 000 opens lost under the same forcing on 0.1.9.
-  Own worker code is exposed.
+  Own worker code is exposed: this repo's flush probe (`src/lib/audit/chromiumOpfsWorker.ts`, `flush`) keeps no reference to its handle
+  (read, not seen to stall).
 - **Workaround:** keep the `FileSystemFileHandle` in a variable that is read after the promise settles, or in a field or a collection. A local
   that is not read again is not enough.
 - **Evidence:** `debug/2026-12-18-sync-access-handle-gc/note.md` (probes beside it; `repro-snippet.js` is the short one);

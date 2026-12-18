@@ -7,7 +7,7 @@ For the read before posting, not part of the issue:
 - The tracker renders the fields as Markdown: keep the snippet in its fenced block (589817009 lost its backticks outside one).
 - openDAW is left out: its current worker is not exposed (0.0.190 and later), so there is nothing for the tracker in it.
 
-**Title (95 characters):** createSyncAccessHandle() never settles if its FileSystemFileHandle is garbage-collected meanwhile
+**Title (97 characters):** createSyncAccessHandle() never settles if its FileSystemFileHandle is garbage-collected meanwhile
 
 ---
 
@@ -95,7 +95,7 @@ them did not. With `--no-maglev --no-turbofan` all 3000 settled; with `--no-turb
 opens many files this way starts to lose opens once the function is compiled by Maglev, which no longer keeps `handle` alive across the `await`.
 Reading `handle` after the `await` prevents it (0 of 3000).
 
-The file is not locked afterwards: every file of a lost open could be opened again at once in the same worker.
+The file is not locked afterwards: every file of a lost open could be opened again afterwards in the same worker, within milliseconds.
 
 **Likely cause, from reading the source (159.0.8154.112 and main on 2026-12-18); I did not build or bisect**
 

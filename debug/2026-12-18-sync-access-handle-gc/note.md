@@ -16,7 +16,7 @@ rejection. Keeping a reference to the handle until the promise settles prevents 
 
 | File | What it is |
 |---|---|
-| [`repro-snippet.js`](./repro-snippet.js) | 35 lines for DevTools on any https page, stock Chrome, about 5 s. 10 opens without and 10 with an allocation after the call |
+| [`repro-snippet.js`](./repro-snippet.js) | 30 lines for DevTools on any https page, stock Chrome, about 5 s. 10 opens without and 10 with an allocation after the call |
 | [`per-open-probe.js`](./per-open-probe.js) | One record per open, eight arms, one arm per call. Paste into DevTools. Up to 800 MB per open, so one arm at a time (a Web Lock refuses a second) |
 | [`run-with-gc.mjs`](./run-with-gc.mjs) | The same probe in a Chrome started with `--expose-gc`: `gc()` inside every call, no allocation. `V8_FLAGS` adds engine flags |
 | [`run-sdk-worker.mjs`](./run-sdk-worker.mjs), [`sdk-worker-probe.js`](./sdk-worker-probe.js) | Writes files through an openDAW `OpfsWorker` (the installed release, or a path) with `gc()` inside every open |
@@ -38,7 +38,7 @@ below use a fresh worker for every 10 opens, one worker at a time.
 
 ## Measured
 
-macOS 15.6.1, 2026-12-18. Memory did not move during the runs (free plus inactive 16.3 to 18.6 GB, swap unchanged). No promise rejected in
+macOS 15.6.1, 2026-12-18. Memory did not move during the runs (free plus inactive 16.3 to 18.9 GB, swap unchanged). No promise rejected in
 any arm.
 
 **The snippet:** without the allocation 10 of 10 settled, with it **0 of 10**, in 5 of 5 runs on Chrome 159.0.8154.112 (Playwright) and 3 of
@@ -57,7 +57,8 @@ An open was lost exactly when its handle was gone, with no exception either way.
 open; the slowest open that settled took 12.5 ms. In an earlier run with one worker for 800 opens, a lost open was still pending after
 139.8 s.
 
-**`gc()` inside every call**, Chrome 159, headless:
+**`gc()` inside every call**, Chrome 159, headless. "Collection hit" is a lower bound: the sentinel can survive a collection that takes the
+handle (168 times in the first row), so "Handles gone" is the direct reading there.
 
 | Arm | Opens | Lost | Handles gone while pending | Collection hit |
 |---|---|---|---|---|
@@ -76,8 +77,9 @@ read again. This is the November note's guess about the first losses at opens 17
 
 **The file stays free.** Every lost file was opened again in the same worker, at most 2.5 ms each in the stock-Chrome runs.
 
-**One run did not finish.** With six of these Chromes running at once, the process holding the first three `gc()` arms printed nothing for
-3.5 minutes and was stopped. Run again as three processes, each arm finished in 11 s. The cause is not known.
+**One run never started.** With six of these Chromes launched at once, the process for the first three `gc()` arms printed its version line
+and nothing else. 18 minutes later that Chrome still had no page (renderer) process, so it was stuck opening its page, before the probe. Why is not known. Run
+again as three processes, each arm finished in 11 s.
 
 ## The SDK's worker
 
@@ -94,7 +96,8 @@ That the unforced November stalls were this remains an inference, now a much str
 
 **Why the current worker is safe (read, `OpfsWorker.ts:164-171`, and the same loop in `studio-core/dist/workers-main.js`).** The retry loop
 added in `9d6c7f9ab` (0.0.190) passes `fileHandle` again on the next attempt, so it stays referenced across the await. The 10 s timeout and
-the three retries never ran here. `emptyFile` (`:219-224`) reads `handle.name` after its await, which has the same effect.
+the three retries never ran here. `emptyFile` (`:219-224`) and its caller (`:264`) still use the handle after the await, which
+has the same effect.
 
 **The export audit's "known OPFS stall" no longer applies.** Besides the runs above, four full runs at 44.1 kHz on
 0.1.9, each clicked about a second after load (November's worst case, 3 of 4 stalled), were 308 of 308 `identical` with no errored row and no
