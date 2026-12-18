@@ -126,6 +126,14 @@ const preSendScene = (solo: boolean): SceneSpec => ({
   strips: { A: { solo } },
   sends: [{ from: "B", to: G.key, routing: "pre" }],
 });
+/** A into g with a Post send to fx, B to the master; g soloed when `solo` */
+const groupSendScene = (solo: boolean): SceneSpec => ({
+  regions: regionsOf("A", "B"),
+  buses: [G, FX],
+  routes: { A: G.key },
+  strips: { [G.key]: { solo } },
+  sends: [{ from: "A", to: FX.key }],
+});
 /** A and the master soloed, B to the master */
 const masterAndMemberScene: SceneSpec = { regions: regionsOf("A", "B"), strips: { A: SOLO, master: SOLO } };
 /** A into g, B and C to the master; the master soloed when `solo` */
@@ -196,6 +204,16 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
       { label: "nothing soloed (companion)", scene: preSendScene(false) },
     ],
     judge: heard({ A: 0, B: "silent", C: "silent" }, { A: 0, B: TWO_PATHS_DB, C: 0 }),
+  }),
+  renderRow({
+    id: "solo-bus-drops-member-fx-return", family: "solo", authority: "source", label: "A soloed bus does not keep its members' FX returns",
+    claim: `${UPDATE_SOLO}: the output walk starts at soloed units only, so a member kept by its soloed bus does not keep the bus it sends to — A into g with a Post send to fx, B to the master, g soloed: A at 0 dB (the path through g alone), B silent; with nothing soloed (companion) A reads ${fmt(TWO_PATHS_DB)} dB, both paths. The manual states the rule for a soloed track, not for the members of a soloed bus`,
+    seconds: TONE_SECONDS,
+    renders: [
+      { label: "A into g with a send to fx, B to the master, g soloed", scene: groupSendScene(true) },
+      { label: "nothing soloed (companion)", scene: groupSendScene(false) },
+    ],
+    judge: heard({ A: 0, B: "silent" }, { A: TWO_PATHS_DB, B: 0 }),
   }),
   renderRow({
     id: "solo-on-master-does-not-count", family: "solo", authority: "manual", label: "The master's solo keeps no channel audible",

@@ -10,6 +10,7 @@ const SOLO_TABLE: readonly [id: string, family: string, authority: "manual" | "s
   ["solo-bus-keeps-feeders", "solo", "source", "as-source"],
   ["solo-sender-keeps-fx-return", "solo", "manual", "as-claimed"],
   ["solo-silences-pre-send", "solo", "manual", "as-claimed"],
+  ["solo-bus-drops-member-fx-return", "solo", "source", "as-source"],
   ["solo-on-master-does-not-count", "solo", "manual", "as-claimed"],
   ["solo-on-master-silences-nothing", "solo", "source", "as-source"],
   ["solo-nested-keeps-both-buses", "solo", "source", "as-source"],
@@ -89,6 +90,7 @@ describe("the solo judges", () => {
     ["solo-bus-keeps-feeders", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
     ["solo-sender-keeps-fx-return", [{ A: 0, B: 0, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: S }, { A: 0, B: 0, C: 0 }]],
     ["solo-silences-pre-send", [{ A: 0, B: S, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }], [{ A: 0, B: 0, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }]],
+    ["solo-bus-drops-member-fx-return", [{ A: 0, B: S }, { A: TWO_PATHS_DB, B: 0 }], [{ A: TWO_PATHS_DB, B: S }, { A: TWO_PATHS_DB, B: 0 }]],
     ["solo-on-master-does-not-count", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
     // a master solo counted, with only the units routed straight to the master kept: A (in g) silenced, B and C kept
     ["solo-on-master-silences-nothing", [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],

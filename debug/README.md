@@ -6,6 +6,8 @@ Documented bugs and open questions from working with the OpenDAW SDK. Each inves
 
 Drafts that are written and not posted. Find them at any time with `ls debug/*/drafts/TO-REVIEW-*`.
 
+- [Tubular keeps the project A4 it was created with — openDAW](./2026-12-18-tubular-live-tuning/drafts/TO-REVIEW-openDAW.md): measured, ready for a read.
+- [Question: is a soloed bus meant to drop its members' FX returns? — openDAW](./2026-12-18-solo-bus-member-fx-return/drafts/TO-REVIEW-openDAW.md): measured, ready for a read.
 - [`cpuLoad` reads seconds-long blocks after the DSP-load clock restarts — openDAW, NOT READY TO POST](./2026-12-15-dsp-load-clock-restart/drafts/TO-REVIEW-opendaw.md): console probe only; a repro page comes first.
 
 From the export regression harness, 2026-11-06 (the two openDAW drafts were filed as openDAW#533 and #534 on 2026-11-08):
@@ -50,6 +52,8 @@ From the export regression harness, 2026-11-06 (the two openDAW drafts were file
 
 | Started | Investigation | What | Status | Repro page | Drafts |
 |---|---|---|---|---|---|
+| 2026-12-18 | [tubular-live-tuning](./2026-12-18-tubular-live-tuning/note.md) | Does an existing Tubular follow a change of the project's A4? | **Measured (0.1.9, live, 48 / 44.1 kHz):** no, each keeps the A4 of its creation; Vaporisateur follows. Draft waits for a read. |
+| 2026-12-18 | [solo-bus-member-fx-return](./2026-12-18-solo-bus-member-fx-return/note.md) | Does a soloed bus keep its members' FX returns? | **Measured (0.1.9, offline, 48 / 44.1 kHz):** no, the member drops from +6.02 to 0 dB. A question; draft waits for a read. |
 | 2026-12-17 | [clap-room-ignores-key](./2026-12-17-clap-room-ignores-key/note.md) | Does the clap's room follow the key as Tone does (opendrum-clap.md:17)? | **FIXED in 0.1.9 (measured, openDAW#639).** **Measured (0.1.8), BUG PRESENT at both page rates:** room off, key 48 / 72 render bit-identical to Tone 500 / 2000; room on, the key's room centroid +7.57 / −7.87 st (48 kHz) from the Tone's. The room's high-pass sits at Tone · 0.95 with no key (clap.rs:270) | [`instrument-claims-debug-demo.html`](../instrument-claims-debug-demo.html) (`?row=clap-room`) | [openDAW#639](https://github.com/andremichelle/openDAW/issues/639) |
 | 2026-12-17 | [cubed-env-mod-residual](./2026-12-17-cubed-env-mod-residual/note.md) | Is Cubed's filter static at Env Mod 0 (cubed.md:61)? | **Answered in 0.1.9: the device is meant, the manual corrected (openDAW#638).** **Measured (0.1.8), BUG PRESENT at both page rates:** at Env Mod 0, Cutoff 0 harmonic 5 falls 5.53 dB against harmonic 1 over a held note (controls 22.8 and 0.20 dB). `env_mod_residual` 0.20359 keeps the envelope on the cutoff (voice.rs:205). A question: manual or engine | [`instrument-claims-debug-demo.html`](../instrument-claims-debug-demo.html) (`?row=cubed-env-mod`) | [openDAW#638](https://github.com/andremichelle/openDAW/issues/638) |
 | 2026-12-17 | [instrument-project-tuning](./2026-12-17-instrument-project-tuning/note.md) | Which instruments follow the project's A4? | **FIXED in 0.1.9 (measured, openDAW#637).** **Measured (0.1.8), both page rates:** A4 440 → 466.16 Hz moves every synth and pitched drum 0.999–1.009 st; Cubed, Surgeon (Off) and Apparat (a 440 script) read 0 st. A question: nothing user-facing says which should follow | [`instrument-contract-audit-debug-demo.html`](../instrument-contract-audit-debug-demo.html) (`?check=tuning`) | [openDAW#637](https://github.com/andremichelle/openDAW/issues/637) |
