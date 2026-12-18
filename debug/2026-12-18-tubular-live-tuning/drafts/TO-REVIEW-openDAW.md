@@ -15,7 +15,7 @@ semitones against the same instrument type at A4 440, expected +0.9999 and 0):
 
 | instrument | A4 440 | A4 466.16 | A4 440 again |
 |---|---|---|---|
-| Vaporisateur, 48 kHz | 261.626 Hz | 277.182 Hz (+0.9999) | 261.626 Hz (0.0000) |
+| Vaporisateur, 48 kHz | 261.626 Hz | 277.183 Hz (+0.9999) | 261.626 Hz (0.0000) |
 | **Tubular created at 440**, 48 kHz | 261.623 Hz | **261.623 Hz (0.0000)** | 261.623 Hz (0.0000) |
 | **Tubular created at 466.16**, 48 kHz | — | 277.179 Hz (+0.9999) | **277.179 Hz (+0.9999)** |
 

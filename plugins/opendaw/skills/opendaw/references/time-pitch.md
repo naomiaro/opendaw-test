@@ -236,8 +236,9 @@ const sections = Array.from(track.iterateAll());
 `Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. The instruments that read it at note-on:
 Vaporisateur, Neon, Korpus, Guitar, Cubed (its own Tuning knob applies on top), Surgeon, every pitched
 OpenDrum voice, and a Composite through its layers. Tubular reads it once, when the engine creates the device: a later
-change does not reach an existing Tubular, so its offline render can sound at another pitch than its live playback
-(measured live at 48 and 44.1 kHz; upstream crate: crates/stock-devices/device-tubular/src/lib.rs). An Apparat or
+change does not reach an existing Tubular (measured live at 48 and 44.1 kHz; upstream crate:
+crates/stock-devices/device-tubular/src/lib.rs). An offline render creates the device anew, so it can sound at another
+pitch than live playback (inferred, not compared). An Apparat or
 Werkstatt script reads it as the global `baseFrequency`, beside `sampleRate`; a script that computes against a literal 440 ignores the project tuning. The samplers
 (Nano, Playfield, Sampler, Soundfont), audio regions, clips and sample playback are unaffected (upstream crate:
 crates/engine/src/lib.rs `host_base_frequency`, crates/stock-devices/device-*/src,

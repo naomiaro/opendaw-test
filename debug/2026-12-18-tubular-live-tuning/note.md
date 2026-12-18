@@ -20,14 +20,15 @@ between the passes. Semitones against the same device type at A4 440; an instrum
 
 | instrument | A4 440 | A4 466.16 | A4 440 again |
 |---|---|---|---|
-| Vaporisateur (control), 48 kHz | 261.626 Hz | 277.182 Hz (+0.9999) | 261.626 Hz (0.0000) |
+| Vaporisateur (control), 48 kHz | 261.626 Hz | 277.183 Hz (+0.9999) | 261.626 Hz (0.0000) |
 | Tubular created at 440, 48 kHz | 261.623 Hz | 261.623 Hz (0.0000) | 261.623 Hz (0.0000) |
 | Tubular created at 466.16, 48 kHz | — | 277.179 Hz (+0.9999) | 277.179 Hz (+0.9999) |
 | Vaporisateur (control), 44.1 kHz | 261.624 Hz | 277.182 Hz (+1.0001) | 261.624 Hz (0.0000) |
 | Tubular created at 440, 44.1 kHz | 261.624 Hz | 261.624 Hz (0.0000) | 261.624 Hz (0.0000) |
 | Tubular created at 466.16, 44.1 kHz | — | 277.180 Hz (+0.9999) | 277.180 Hz (+0.9999) |
 
-Three runs (two at 48 kHz, one at 44.1 kHz), BUG PRESENT each time.
+Three runs, BUG PRESENT each time: `tubular-live-tuning-1797621271038.json` and `…-1797621301839.json` (48 kHz),
+`…-1797621286450.json` (44.1 kHz). The table holds the last 48 kHz run; the other reads the same to 0.001 Hz.
 
 The instrument contract audit reads Tubular as following A4 and is right about what it measures: an offline render starts a
 fresh device at the A4 of its copy. So an export of the same project can sound at another pitch than its live playback

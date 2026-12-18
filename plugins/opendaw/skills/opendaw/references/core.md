@@ -176,7 +176,9 @@ timeline/TrackBoxAdapter.d.ts, BoxAdaptersContext.d.ts, DeviceAdapter.d.ts; @ope
   `.deleteTrack(track)`, `.labeledAudioOutputs()`.
 - **Solo** (`unit.namedParameter.solo`) is resolved by the engine over the whole routing graph. A soloed unit keeps
   everything it feeds audible, through its output and its sends, recursively, so it keeps its FX returns; a soloed bus
-  keeps its feeders, but not the FX buses those feeders send to: solo those too. Every other unit is silent in full, its Pre and Post sends and Sinks included. The output unit has
+  keeps its feeders, but not an FX bus outside it that those feeders send to. Soloing that FX bus as well would keep
+  every unit that sends to it audible, dry path included; soloing the member tracks in place of their bus keeps both the
+  bus and their FX buses (this sentence read from the source). Every other unit is silent in full, its Pre and Post sends and Sinks included. The output unit has
   no solo: its solo field counts for nothing. (upstream crate: crates/engine/src/audio_unit/mod.rs `update_solo` at the
   0.1.9 tag; measured, all but the Sinks:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-16-mixer-routing/note.md)

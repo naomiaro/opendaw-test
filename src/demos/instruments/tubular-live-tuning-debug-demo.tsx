@@ -8,7 +8,9 @@
 // Vaporisateur (the control), a Tubular created before the change, and a second Tubular created after A4 was raised.
 // The engine's output is routed through a zero gain: nothing is heard. Judge: src/lib/audit/tubularLiveTuning.ts.
 //
-// DOM contract: #verdict[data-verdict] walks pending → running → BUG PRESENT | FIXED | INCONCLUSIVE | HUNG | THREW.
+// DOM contract: #verdict[data-verdict] walks pending → running → BUG PRESENT | FIXED | INCONCLUSIVE | HUNG | THREW;
+// the readings go to the dev server's /__verify sink as tubular-live-tuning-<runToken>.json, #verdict[data-upload] then
+// reads uploaded | no-sink (a host without the sink) | failed.
 import React, { useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ppqn } from "@opendaw/lib-dsp";
@@ -22,6 +24,8 @@ import { DebugLinkBar } from "@/components/DebugLinkBar";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { DeadlineError, withDeadline } from "@/lib/deadline";
 import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
+import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
+import { claimUploadState } from "@/lib/audit/instrumentClaims";
 import { readF0WithClarity } from "@/lib/audit/instrumentContractReaders";
 import {
   A4_BASE_HZ, A4_RAISED_HZ, EXPECTED_SHIFT_ST, judgeTubularTuning, PASSES, type Pass, type TuningJudgement, type TuningReads, type TuningVerdict,
@@ -68,7 +72,7 @@ function addUnit(project: Project, unit: Unit): void {
   });
 }
 
-async function measure(stage: (s: string) => void, onRead: (reads: Reads) => void): Promise<TuningJudgement> {
+async function measure(stage: (s: string) => void, onRead: (reads: Reads) => void): Promise<{ judgement: TuningJudgement; reads: Reads }> {
   stage("init");
   let tap: AnalyserNode | null = null;
   const { project, audioContext } = await withDeadline(initializeOpenDAW({
@@ -144,10 +148,11 @@ async function measure(stage: (s: string) => void, onRead: (reads: Reads) => voi
     return hz;
   };
   const all = (unit: Unit) => ({ base: of(unit, "base"), raised: of(unit, "raised"), restored: of(unit, "restored") });
-  return judgeTubularTuning({
+  const judgement = judgeTubularTuning({
     vaporisateur: all("vaporisateur"), tubular: all("tubular"),
     tubularLate: { raised: of("tubularLate", "raised"), restored: of("tubularLate", "restored") },
   });
+  return { judgement, reads };
 }
 
 const App: React.FC = () => {
@@ -155,12 +160,28 @@ const App: React.FC = () => {
   const [message, setMessage] = useState(PARAM_ERROR ?? "");
   const [stages, setStages] = useState<string[]>([]);
   const [reads, setReads] = useState<Reads>({});
+  const [upload, setUpload] = useState("pending");
   const [judgement, setJudgement] = useState<TuningJudgement | null>(null);
 
   const handleRun = useCallback(() => {
     setVerdict("running");
     measure((s) => { console.log(`[tubular-live-tuning] ${s}`); setStages((prev) => [...prev, s]); }, setReads)
-      .then((j) => { setJudgement(j); setMessage(j.reason); setVerdict(j.verdict); })
+      .then(async ({ judgement: j, reads: hz }) => {
+        setJudgement(j);
+        setMessage(j.reason);
+        setVerdict(j.verdict);
+        const runToken = Date.now();
+        // the verdict is settled above: a failed upload only marks data-upload
+        try {
+          await uploadSummary(`tubular-live-tuning-${runToken}.json`, {
+            schemaVersion: 1, runToken, sdkVersion: OPENDAW_SDK_VERSION, rate: RATE, userAgent: navigator.userAgent, ...j, readsHz: hz,
+          });
+          setUpload(claimUploadState(null));
+        } catch (error) {
+          console.warn(`[tubular-live-tuning] summary not uploaded: ${String(error)}`);
+          setUpload(claimUploadState(error));
+        }
+      })
       .catch((error: unknown) => {
         console.error(`[tubular-live-tuning] ${String(error)}`);
         setMessage(String(error));
@@ -192,7 +213,7 @@ const App: React.FC = () => {
           <Callout.Root color="gray">
             <Callout.Icon><InfoCircledIcon /></Callout.Icon>
             <Callout.Text>
-              <Badge id="verdict" data-verdict={verdict} size="2" color={verdict === "BUG PRESENT" ? "red" : verdict === "FIXED" ? "green" : "gray"}>{verdict}</Badge>{" "}
+              <Badge id="verdict" data-verdict={verdict} data-upload={upload} size="2" color={verdict === "BUG PRESENT" ? "red" : verdict === "FIXED" ? "green" : "gray"}>{verdict}</Badge>{" "}
               <span id="message">{message}</span>
             </Callout.Text>
           </Callout.Root>

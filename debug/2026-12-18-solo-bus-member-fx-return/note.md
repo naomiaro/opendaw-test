@@ -10,20 +10,20 @@ filed; draft: [TO-REVIEW-openDAW.md](./drafts/TO-REVIEW-openDAW.md).
 
 ## What happens
 
-A track routed into a group bus, with a send to an FX bus. Solo the track: its return stays (openDAW#625). Solo the group: the
+A track routed into a group bus, with a send to an FX bus that goes to the master. Solo the track: its return stays (openDAW#625). Solo the group: the
 track stays audible through the group, its return goes silent.
 
 ## Measured (2026-12-18, Chrome 159 through Playwright, page rates 48 and 44.1 kHz)
 
-A (440 Hz) into bus G with a Post send to an FX bus, B (660 Hz) to the master, both buses without effects, so each path
-arrives at 0 dB.
+A (440 Hz) into bus G with a Post send to an FX bus, B (660 Hz) to the master. G is at 0 dB, the FX bus
+at −6 dB to the master, neither has effects, so the level that is left names its path.
 
 | scene | A | B |
 |---|---|---|
-| nothing soloed | +6.02 dB (through G and through the FX bus) | 0.00 dB |
-| G soloed | **0.00 dB** (through G alone) | −331 dBFS (−216 at 44.1 kHz) |
+| nothing soloed | +3.53 dB (through G and through the FX bus) | 0.00 dB |
+| G soloed | **0.00 dB** (through G; the FX path alone would read −6) | −331 dBFS (−216 at 44.1 kHz) |
 
-Summaries `mixer-routing-summary-1797620970728.json` (48 kHz), `mixer-routing-summary-1797620976961.json` (44.1 kHz). For a soloed track the
+Summaries `mixer-routing-summary-1797621247898.json` (48 kHz), `mixer-routing-summary-1797621248907.json` (44.1 kHz). For a soloed track the
 row `solo-sender-keeps-fx-return` reads its return at 0 dB.
 
 ## Not measured
@@ -39,7 +39,7 @@ continues to THEIR feeders, not to what they send to. The SDK's `Mixer` walks th
 
 ## After a change
 
-If members are meant to keep their returns, the row's main render reads A at +6.02 dB and the row `differs`: rewrite it to
+If members are meant to keep their returns, the row's main render reads A at +3.53 dB and the row `differs`: rewrite it to
 the new rule.
 
 ## Fix idea (internal, not for the issue)

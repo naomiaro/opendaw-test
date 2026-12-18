@@ -44,6 +44,10 @@ const regionsOf = (...units: UnitKey[]): SceneSpec["regions"] =>
 const SOLO: StripSettings = { solo: true };
 /** A tone heard twice in phase: its own output and a send at unity */
 export const TWO_PATHS_DB = 20 * Math.log10(2);
+/** The FX path's level in solo-bus-drops-member-fx-return: off unity, so the level that is left names its path */
+export const FX_PATH_DB = -6;
+/** A's two paths there: its group at 0 dB plus the FX bus at FX_PATH_DB */
+export const GROUP_AND_FX_DB = 20 * Math.log10(1 + 10 ** (FX_PATH_DB / 20));
 
 /** What a render should hold: each unit's tone at a gain in dB against its input, or silent */
 type Heard = Partial<Record<UnitKey, number | "silent">>;
@@ -126,12 +130,12 @@ const preSendScene = (solo: boolean): SceneSpec => ({
   strips: { A: { solo } },
   sends: [{ from: "B", to: G.key, routing: "pre" }],
 });
-/** A into g with a Post send to fx, B to the master; g soloed when `solo` */
+/** A into g with a Post send to fx (its strip at FX_PATH_DB, to the master), B to the master; g soloed when `solo` */
 const groupSendScene = (solo: boolean): SceneSpec => ({
   regions: regionsOf("A", "B"),
   buses: [G, FX],
   routes: { A: G.key },
-  strips: { [G.key]: { solo } },
+  strips: { [G.key]: { solo }, [FX.key]: { volumeDb: FX_PATH_DB } },
   sends: [{ from: "A", to: FX.key }],
 });
 /** A and the master soloed, B to the master */
@@ -207,13 +211,13 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
   }),
   renderRow({
     id: "solo-bus-drops-member-fx-return", family: "solo", authority: "source", label: "A soloed bus does not keep its members' FX returns",
-    claim: `${UPDATE_SOLO}: the output walk starts at soloed units only, so a member kept by its soloed bus does not keep the bus it sends to — A into g with a Post send to fx, B to the master, g soloed: A at 0 dB (the path through g alone), B silent; with nothing soloed (companion) A reads ${fmt(TWO_PATHS_DB)} dB, both paths. The manual states the rule for a soloed track, not for the members of a soloed bus`,
+    claim: `${UPDATE_SOLO}: the output walk starts at soloed units only, so a member kept by its soloed bus does not keep the bus it sends to — A into g with a Post send to fx, fx at ${FX_PATH_DB} dB to the master, B to the master, g soloed: A at 0 dB (the path through g; the FX path alone would read ${FX_PATH_DB}), B silent; with nothing soloed (companion) A reads ${fmt(GROUP_AND_FX_DB)} dB, both paths. The manual states the rule for a soloed track, not for the members of a soloed bus`,
     seconds: TONE_SECONDS,
     renders: [
       { label: "A into g with a send to fx, B to the master, g soloed", scene: groupSendScene(true) },
       { label: "nothing soloed (companion)", scene: groupSendScene(false) },
     ],
-    judge: heard({ A: 0, B: "silent" }, { A: TWO_PATHS_DB, B: 0 }),
+    judge: heard({ A: 0, B: "silent" }, { A: GROUP_AND_FX_DB, B: 0 }),
   }),
   renderRow({
     id: "solo-on-master-does-not-count", family: "solo", authority: "manual", label: "The master's solo keeps no channel audible",

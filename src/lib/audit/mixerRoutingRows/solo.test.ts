@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { dbToGain, type Stereo } from "../audioEffectSemanticsSignals";
 import { MR_ROWS, MR_SIGNALS, type MrRow } from "../mixerRoutingRows";
 import type { UnitKey } from "../mixerRoutingScene";
-import { SOLO_TONES, TWO_PATHS_DB } from "./solo";
+import { FX_PATH_DB, GROUP_AND_FX_DB, SOLO_TONES, TWO_PATHS_DB } from "./solo";
 
 const SOLO_TABLE: readonly [id: string, family: string, authority: "manual" | "source", expected: string][] = [
   ["solo-mutes-others", "solo", "manual", "as-claimed"],
@@ -90,7 +90,7 @@ describe("the solo judges", () => {
     ["solo-bus-keeps-feeders", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
     ["solo-sender-keeps-fx-return", [{ A: 0, B: 0, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: S }, { A: 0, B: 0, C: 0 }]],
     ["solo-silences-pre-send", [{ A: 0, B: S, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }], [{ A: 0, B: 0, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }]],
-    ["solo-bus-drops-member-fx-return", [{ A: 0, B: S }, { A: TWO_PATHS_DB, B: 0 }], [{ A: TWO_PATHS_DB, B: S }, { A: TWO_PATHS_DB, B: 0 }]],
+    ["solo-bus-drops-member-fx-return", [{ A: 0, B: S }, { A: GROUP_AND_FX_DB, B: 0 }], [{ A: GROUP_AND_FX_DB, B: S }, { A: GROUP_AND_FX_DB, B: 0 }]],
     ["solo-on-master-does-not-count", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
     // a master solo counted, with only the units routed straight to the master kept: A (in g) silenced, B and C kept
     ["solo-on-master-silences-nothing", [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
@@ -101,6 +101,13 @@ describe("the solo judges", () => {
     ["control-master-strip-at-unity", [{ A: -6, B: S }, { A: -6, B: -6 }], [{ A: 0, B: S }, { A: -6, B: -6 }]],
   ];
 
+  it("solo-bus-drops-member-fx-return differs when the FX return is the path that is left", () => {
+    const id = "solo-bus-drops-member-fx-return";
+    for (const rate of [48000, 44100]) {
+      const renders = [mix(rate, { A: FX_PATH_DB, B: S }), mix(rate, { A: GROUP_AND_FX_DB, B: 0 })];
+      expect(row(id).judge(renders, ctxFor(id, rate)).status).toBe("differs");
+    }
+  });
   it("covers every solo row", () => {
     expect(cases.map(([id]) => id)).toEqual(SOLO_TABLE.map(([id]) => id));
   });
