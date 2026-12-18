@@ -194,6 +194,7 @@ section 2's evidence: the dist diff per sub-package, the wasm hashes and the cha
 | `AudioBounce`, `AudioUnitFreeze` | Freeze vs Bounce |
 | offline render, `renderSection`, the offline worker's render loop, export | render-section latency, export regression |
 | loudness / analysis DSP | loudness meter |
+| `HRClockWorker`, `HRClock`, the perf buffer, `cpuLoad` | DSP-load clock restart |
 | parameter adapters, automation, `lib-box` writes | #459 param-write page, sample-rate (automation family) |
 | `lib-dom` frames, the sync stream, `AnimationFrame` | hidden-page `modal`, MIDI output timing |
 | box schemas or adapters in general | the audits whose demos build the changed boxes (grep `src/lib/audit` for them) |

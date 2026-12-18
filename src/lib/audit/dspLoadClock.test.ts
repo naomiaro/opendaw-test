@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { blockStats, fileSlotRead, isNormal, judge, lingerMs, windowKind, type ArmKind, type ArmResult, type ClockSeen } from "./dspLoadClock";
+
+const BUDGET = 2.5;
+const WALL = 1000; // 400 blocks
+const normal = blockStats(Array(400).fill(0.3), WALL, BUDGET);
+const jumped = blockStats([...Array(300).fill(0.3), ...Array(20).fill(2800)], WALL, BUDGET);
+const overloaded = blockStats(Array(250).fill(3.9), WALL, BUDGET);
+const arm = (kind: ArmKind, after = normal, rest: Partial<ArmResult> = {}): ArmResult =>
+  ({ arm: kind, before: normal, after, recovery: normal, overloadCalls: 0, ...rest });
+const controls = [arm("left-on"), arm("overload", overloaded, { overloadCalls: 1 }), arm("toggle-leased")];
+
+describe("blockStats", () => {
+  it("counts the longest run in order, not the total", () => {
+    const stats = blockStats([3, 3, 1, 3, 3, 3, 1], WALL, BUDGET);
+    expect([stats.overBudget, stats.longestRun]).toEqual([5, 3]);
+  });
+  it("separates a real overload from a clock jump", () => {
+    expect(overloaded.longestRun).toBe(250);
+    expect(windowKind(overloaded)).toBe("clean");
+    expect(windowKind(jumped)).toBe("impossible");
+    expect(isNormal(overloaded)).toBe(false);
+  });
+  it("an empty window is unclear, never clean", () => expect(windowKind(blockStats([], WALL, BUDGET))).toBe("unclear"));
+});
+
+describe("slot clocks", () => {
+  it("names two writers and measures how long the old one lingers", () => {
+    const clocks: ClockSeen[] = [];
+    fileSlotRead(clocks, 500, 1000);
+    fileSlotRead(clocks, 0, 1100);
+    fileSlotRead(clocks, 5, 1200);
+    fileSlotRead(clocks, 2000.4, 2500);
+    fileSlotRead(clocks, 1405, 2600);
+    expect(clocks).toHaveLength(2);
+    expect(lingerMs(clocks, 1100)).toBe(1400);
+    expect(lingerMs(clocks, 900)).toBeNull();
+  });
+});
+
+describe("judge", () => {
+  it("BUG PRESENT on the whole signature", () =>
+    expect(judge([...controls, arm("toggle", jumped), arm("engine-gap")]).verdict).toBe("BUG PRESENT"));
+  it("not without the recovery", () =>
+    expect(judge([...controls, arm("toggle", jumped, { recovery: jumped }), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE"));
+  it("FIXED only when every restart is clean", () => {
+    expect(judge([...controls, arm("toggle"), arm("engine-gap")]).verdict).toBe("FIXED");
+    expect(judge([...controls, arm("toggle"), arm("engine-gap", blockStats([], WALL, BUDGET))]).verdict).toBe("INCONCLUSIVE");
+  });
+  it("not FIXED on a handful of blocks, nor with blocks still over budget", () => {
+    const few = blockStats([0.3], WALL, BUDGET);
+    const stillWrong = blockStats([...Array(380).fill(0.3), ...Array(9).fill(90)], WALL, BUDGET);
+    expect([windowKind(few), windowKind(stillWrong)]).toEqual(["clean", "clean"]);
+    for (const after of [few, stillWrong]) {
+      expect(judge([...controls, arm("toggle", after), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");
+    }
+  });
+  it("expects no blocks for the time the preference was off", () =>
+    expect(blockStats(Array(400).fill(0.3), WALL * 2, BUDGET, WALL).coverage).toBe(1));
+  it("INCONCLUSIVE when a control fails or an arm is missing", () => {
+    expect(judge([...controls.slice(1), arm("toggle", jumped), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");
+    expect(judge([arm("left-on"), arm("overload"), arm("toggle-leased"), arm("toggle", jumped), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");
+    expect(judge([...controls, arm("toggle", jumped)]).verdict).toBe("INCONCLUSIVE");
+  });
+});
