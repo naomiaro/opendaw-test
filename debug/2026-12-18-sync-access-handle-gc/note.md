@@ -16,7 +16,7 @@ rejection. Keeping a reference to the handle until the promise settles prevents 
 
 | File | What it is |
 |---|---|
-| [`repro-snippet.js`](./repro-snippet.js) | 30 lines for DevTools on any https page, stock Chrome, about 5 s. 10 opens without and 10 with an allocation after the call |
+| [`repro-snippet.js`](./repro-snippet.js) | 32 lines for DevTools on any https page, stock Chrome, about 5 s. 10 opens without and 10 with an allocation after the call |
 | [`per-open-probe.js`](./per-open-probe.js) | One record per open, eight arms, one arm per call. Paste into DevTools. Up to 800 MB per open, so one arm at a time (a Web Lock refuses a second) |
 | [`run-with-gc.mjs`](./run-with-gc.mjs) | The same probe in a Chrome started with `--expose-gc`: `gc()` inside every call, no allocation. `V8_FLAGS` adds engine flags |
 | [`run-sdk-worker.mjs`](./run-sdk-worker.mjs), [`sdk-worker-probe.js`](./sdk-worker-probe.js) | Writes files through an openDAW `OpfsWorker` (the installed release, or a path) with `gc()` inside every open |
@@ -24,7 +24,7 @@ rejection. Keeping a reference to the handle until the promise settles prevents 
 **How one open is judged.** A `WeakRef` to the handle and one to a second, unused handle of the same file (the sentinel) are made in an
 earlier task. In one task the open is called, the reference dropped or kept, a collection provoked, and both `WeakRef`s read. That task has
 not yielded, so the promise cannot have settled yet: a missing handle was collected while its open was pending. A `FinalizationRegistry`
-reads the same thing a second way (`finalizedWhilePending`), and it agreed on every lost open.
+confirmed that the handle of every lost open was finalized (`finalizedWhilePending`).
 
 ## The November probe no longer provokes the condition
 
@@ -53,23 +53,27 @@ any arm.
 | 158, the user's Chrome | dropped after the call | 4 | **796** | 796 | 0 | 0 | 796 |
 | 158, the user's Chrome | kept in an array | 800 | 0 | 0 | 0 | 0 | 799 |
 
+These four arms ran before the review fixes to the script (reporting, cleanup and deadlines; the opens are unchanged). The `gc()` table and the snippet
+are from the final files, and 30 opens per arm on the final probe agreed: 27 lost, each
+with its handle gone, and 0 lost with the reference kept.
+
 An open was lost exactly when its handle was gone, with no exception either way. Lost means pending at least 1 s after its worker's last
 open; the slowest open that settled took 12.5 ms. In an earlier run with one worker for 800 opens, a lost open was still pending after
 139.8 s.
 
 **`gc()` inside every call**, Chrome 159, headless. "Collection hit" is a lower bound: the sentinel can survive a collection that takes the
-handle (168 times in the first row), so "Handles gone" is the direct reading there.
+handle (164 times in the first row), so "Handles gone" is the direct reading there.
 
 | Arm | Opens | Lost | Handles gone while pending | Collection hit |
 |---|---|---|---|---|
-| reference dropped after the call | 800 | **800** | 800 | 632 |
+| reference dropped after the call | 800 | **800** | 800 | 636 |
 | kept in an array | 800 | 0 | 0 | 797 |
 | dropped, on a handle opened and closed once before | 800 | 0 | 0 | 797 |
-| dropped, `getFile()` instead | 800 | 0 | 0 | 797 |
+| dropped, `getFile()` instead | 800 | 0 | 0 | 798 |
 | dropped, `createWritable()` instead | 800 | 0 | 0 | 797 |
 | dropped, no collection | 800 | 0 | 0 | 0 |
-| ordinary code: a local, not read after the `await` | 3000 | **2496**, every open from 504 on | 2496 | 2997 |
-| the same with the local read after the `await` | 3000 | 0 | 0 | 3000 |
+| ordinary code: a local, not read after the `await` | 3000 | **2496**, every open from 504 on | 2496 | 2998 |
+| the same with the local read after the `await` | 3000 | 0 | 0 | 2997 |
 
 **Why ordinary code loses nothing at first.** The same arm with engine flags: `--no-maglev --no-turbofan` lost 0 of 3000; `--no-turbofan`
 alone lost 2495, from open 505 on. So the loss starts when the Maglev tier compiles the function, which no longer keeps a local that is not
@@ -78,7 +82,8 @@ read again. This is the November note's guess about the first losses at opens 17
 **The file stays free.** Every lost file was opened again in the same worker, at most 2.5 ms each in the stock-Chrome runs.
 
 **One run never started.** With six of these Chromes launched at once, the process for the first three `gc()` arms printed its version line
-and nothing else. 18 minutes later that Chrome still had no page (renderer) process, so it was stuck opening its page, before the probe. Why is not known. Run
+and nothing else. 18 minutes later that Chrome still had no page (renderer) process, so it was stuck opening its page, before the probe. Sampled, its
+main thread was waiting on a macOS App Nap assertion (`rbs_acquire_appnap_assertion`). The runners now give up with an error. Run
 again as three processes, each arm finished in 11 s.
 
 ## The SDK's worker

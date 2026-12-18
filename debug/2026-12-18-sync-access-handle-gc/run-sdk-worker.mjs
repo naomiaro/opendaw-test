@@ -20,15 +20,22 @@ const server = createServer(({ url }, response) => url === "/worker.js"
   ? response.writeHead(200, { "content-type": "text/javascript" }).end(script)
   : response.writeHead(200, { "content-type": "text/html" }).end("<title>probe</title>"));
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+// A Chrome can hang before it has a page; process.exit makes Playwright kill it.
+const within = (seconds, step, work) => {
+  const timer = setTimeout(() => { console.error(`${step}: no answer within ${seconds} s`); process.exit(1); }, seconds * 1000);
+  return work.finally(() => clearTimeout(timer));
+};
 const browser = await chromium.launch({ channel: "chrome", headless: true, args: ["--js-flags=--expose-gc"] });
 try {
   console.log("Chrome", browser.version(), underTest);
-  const page = await (await browser.newContext()).newPage();
+  const page = await within(30, "new page", browser.newContext().then((context) => context.newPage()));
   await page.goto(`http://localhost:${server.address().port}/`);
-  console.log(JSON.stringify(await page.evaluate(([writes, deletes]) => new Promise((resolve, reject) => {
+  const result = await within(60 + writes / 25, "writes", page.evaluate(([writes, deletes]) => new Promise((resolve, reject) => {
     const worker = new Worker("/worker.js");
     worker.onmessage = ({ data }) => resolve(data);
     worker.onerror = ({ message }) => reject(new Error(message));
     worker.postMessage({ writes, deletes, deadlineMs: 15000 });
-  }), [writes, deletes])));
-} finally { await browser.close(); server.close(); }
+  }), [writes, deletes]));
+  console.log(JSON.stringify(result));
+  if (result.error) process.exitCode = 1;
+} finally { await within(10, "close", browser.close()); server.close(); }

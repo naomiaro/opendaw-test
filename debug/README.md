@@ -8,7 +8,7 @@ Drafts that are written and not posted. Find them at any time with `ls debug/*/d
 
 - [`engine.isPlaying` goes back to true after `engine.sleep()` — openDAW](./2026-12-18-engine-sleep-is-playing/drafts/TO-REVIEW-openDAW.md): measured on 0.1.9, ready for a read.
 
-- [`createSyncAccessHandle()` never settles when its file handle is collected meanwhile — Chromium](./2026-12-18-sync-access-handle-gc/drafts/TO-REVIEW-chromium-sync-access-handle-does-not-settle.md): reproduced without the SDK on Chrome 158 and 159, with a 30-line snippet and the likely cause in Chromium's source. For the Chromium tracker, not openDAW: the SDK's worker is not exposed since 0.0.190.
+- [`createSyncAccessHandle()` never settles when its file handle is collected meanwhile — Chromium](./2026-12-18-sync-access-handle-gc/drafts/TO-REVIEW-chromium-sync-access-handle-does-not-settle.md): reproduced without the SDK on Chrome 158 and 159, with a 32-line snippet and the likely cause in Chromium's source. For the Chromium tracker, not openDAW: the SDK's worker is not exposed since 0.0.190.
 
 ## Layout
 

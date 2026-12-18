@@ -8,10 +8,13 @@
 // task, so neither keeps its target alive in the task under test. The sentinel is a file handle because a minor collection clears
 // plain objects and leaves the handles. Then, in one task: createSyncAccessHandle() is called, the only reference is dropped
 // (or kept), and a microtask allocates and reads both WeakRefs. That task has not yielded, so the promise cannot have settled yet:
-//   gcRan       the sentinel is gone, so a collection that takes unreferenced file handles ran in that task
-//   handleGone  the handle is gone too: collected while its open was pending
+//   gcRan       the sentinel is gone, so a collection that takes unreferenced file handles ran in that task. A lower bound: the sentinel
+//               can survive a collection that takes the handle
+//   handleGone  the handle is gone: collected while its open was pending
 // `lost` is an open still pending `settleWaitMs` after its worker's last open. The engine raises its collection limit after a dozen such
-// bursts, so the opens are spread over fresh workers of `opensPerWorker`, one worker at a time, each ended before the next starts. A FinalizationRegistry gives a second, independent reading.
+// bursts, so the opens are spread over fresh workers of `opensPerWorker`, one worker at a time, each ended before the next starts. A FinalizationRegistry confirms that the handle was finalized, and
+// finalizedMs (fourth in each lostOpens entry: worker, open, gcRan, handleGone, finalizedMs, ...) how soon after the call.
+// local-dead loses nothing until the engine has optimized the function, after about 500 calls in ONE worker: give it opensPerWorker >= 1000.
 async function perOpenProbe(arm, trials, { burnMb = 800, holdBuffers = true, useGc = false, gapMs = 60, opensPerWorker = 10, settleWaitMs = 1000 } = {}) {
   const worker = `
 const FOLDER = "sync-handle-gc-probe";
@@ -123,8 +126,10 @@ const run = async ({ arm, trials, burnMb, holdBuffers, useGc, gapMs, settleWaitM
   await sleep(settleWaitMs);
   const end = performance.now();
   Object.assign(FileSystemFileHandle.prototype, natives);
+  // The verdict of every open is taken here, before the reopens below wait.
+  for (const open of opens) open.finalState = open.state;
   const count = (predicate) => opens.filter(predicate).length;
-  const lost = opens.flatMap((open, i) => open.state === "pending" ? [i] : []);
+  const lost = opens.flatMap((open, i) => open.finalState === "pending" ? [i] : []);
   // Is the file of a lost open free? Open it again, this time keeping the handle.
   const reopen = { ok: 0, failed: [], maxMs: 0 };
   for (const i of lost) {
@@ -137,11 +142,11 @@ const run = async ({ arm, trials, burnMb, holdBuffers, useGc, gapMs, settleWaitM
   const round = (ms) => ms === undefined ? null : Math.round(ms * 10) / 10;
   const summary = {
     arm, ran: opens.length,
-    settled: count((o) => o.state === "settled"), rejected: count((o) => o.state === "rejected"), lost: lost.length,
+    settled: count((o) => o.finalState === "settled"), rejected: count((o) => o.finalState === "rejected"), lost: lost.length, settledLate: lost.filter((i) => opens[i].state !== "pending").length,
     gcRan: count((o) => o.gcRan),
-    handleGone_lost: count((o) => o.handleGone && o.state === "pending"), handleGone_settled: count((o) => o.handleGone && o.state !== "pending"),
-    handleAlive_lost: count((o) => !o.handleGone && o.state === "pending"), handleAlive_settled: count((o) => !o.handleGone && o.state !== "pending"),
-    gcRan_handleAlive_settled: count((o) => o.gcRan && !o.handleGone && o.state === "settled"),
+    handleGone_lost: count((o) => o.handleGone && o.finalState === "pending"), handleGone_settled: count((o) => o.handleGone && o.finalState !== "pending"),
+    handleAlive_lost: count((o) => !o.handleGone && o.finalState === "pending"), handleAlive_settled: count((o) => !o.handleGone && o.finalState !== "pending"),
+    gcRan_handleAlive_settled: count((o) => o.gcRan && !o.handleGone && o.finalState === "settled"),
     checkedAfterSettling: count((o) => o.stateAtCheck !== "pending"),
     finalizedWhilePending: count((o) => o.finalizedWhile === "pending"),
     slowestSettledMs: round(opens.reduce((max, o) => Math.max(max, o.settledMs ?? 0), 0)),
@@ -151,12 +156,12 @@ const run = async ({ arm, trials, burnMb, holdBuffers, useGc, gapMs, settleWaitM
     lostOpens: lost.map((i) => [i, opens[i].gcRan, opens[i].handleGone, round(opens[i].finalizedMs), opens[i].finalizedWhile ?? null, round(end - opens[i].calledAt)]),
     errors: [...new Set(opens.flatMap((o) => o.error ? [o.error] : []))]
   };
-  await root.removeEntry(FOLDER, { recursive: true });
   return summary;
 };
 self.onmessage = ({ data }) => run(data).then(postMessage, (error) => postMessage({ arm: data.arm, error: String(error) }));`;
   return navigator.locks.request("sync-handle-gc-probe", { ifAvailable: true }, async (lock) => {
     if (lock === null) throw new Error("another arm is still running");
+    if (arm === "local-dead" && Math.min(trials, opensPerWorker) < 1000) throw new Error("local-dead needs at least 1000 opens in one worker");
     const started = performance.now();
     const url = URL.createObjectURL(new Blob([worker], { type: "text/javascript" }));
     const inWorker = (opens) => new Promise((resolve, reject) => {
@@ -170,18 +175,23 @@ self.onmessage = ({ data }) => run(data).then(postMessage, (error) => postMessag
     const parts = [];
     try {
       for (let left = trials; left > 0; left -= opensPerWorker) parts.push(await inWorker(Math.min(left, opensPerWorker)));
-    } finally { URL.revokeObjectURL(url); }
+    } finally {
+      URL.revokeObjectURL(url);
+      const root = await navigator.storage.getDirectory();
+      await root.removeEntry("sync-handle-gc-probe", { recursive: true }).catch((error) => console.warn("probe folder not removed:", String(error)));
+    }
     const total = { workers: parts.length, seconds: Math.round((performance.now() - started) / 1000) };
-    for (const part of parts) {
+    for (const [worker, part] of parts.entries()) {
       for (const [key, value] of Object.entries(part)) {
         if (value === null) continue;
         if (key === "arm") total.arm = value;
-        else if (Array.isArray(value)) (total[key] ??= []).push(...value);
+        else if (Array.isArray(value)) (total[key] ??= []).push(...(key === "errors" ? value : value.map((entry) => [worker, ...entry])));
         else if (key.startsWith("shortest")) total[key] = Math.min(total[key] ?? Infinity, value);
         else if (key.endsWith("Ms")) total[key] = Math.max(total[key] ?? 0, value);
         else total[key] = (total[key] ?? 0) + value;
       }
     }
+    total.errors = [...new Set(total.errors)];
     return total;
   });
 }

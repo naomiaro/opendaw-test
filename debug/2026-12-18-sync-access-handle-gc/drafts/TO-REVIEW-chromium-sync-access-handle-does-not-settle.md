@@ -30,21 +30,23 @@ const open = async (dir, name, collect) => {
   if (collect) for (let n = 0, buffers = []; n < 100; n++) buffers.push(new Uint8Array(8 << 20)); // a garbage collection
   return await promise;
 };
-onmessage = async ({ data: collect }) => {
+const test = async (collect) => {
   const root = await navigator.storage.getDirectory();
   const dir = await root.getDirectoryHandle("gc-repro", { create: true });
-  let settled = 0;
+  let settled = 0, errors = [];
   for (let i = 0; i < 10; i++) {
-    open(dir, i + ".bin", collect).then((access) => { settled++; access.close(); }, () => settled++);
+    open(dir, i + ".bin", collect).then((access) => { settled++; access.close(); }, (error) => { settled++; errors.push(String(error)); });
     await sleep(100);
   }
   await sleep(1000);
   await root.removeEntry("gc-repro", { recursive: true });
-  postMessage(settled + " of 10 opens settled");
-};`;
+  return settled + " of 10 opens settled" + (errors.length > 0 ? ", rejected: " + errors : "");
+};
+onmessage = ({ data }) => test(data).then(postMessage, (error) => postMessage("failed: " + error));`;
 const run = (collect) => new Promise((resolve) => {
   const worker = new Worker(URL.createObjectURL(new Blob([code])));
   worker.onmessage = ({ data }) => { worker.terminate(); resolve(data); };
+  worker.onerror = ({ message }) => resolve("failed: " + message);
   worker.postMessage(collect);
 });
 console.log("no allocation:", await run(false), "| with allocation:", await run(true));
