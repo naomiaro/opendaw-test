@@ -2,6 +2,7 @@
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#637](https://github.com/andremichelle/openDAW/issues/637) (2026-12-17). A question (is the project tuning meant to reach these
 instruments?), not a defect report: nothing user-facing says which instruments follow it. Posted text: [`drafts/posted-openDAW-637-instrument-project-tuning.md`](./drafts/posted-openDAW-637-instrument-project-tuning.md).
+**Answer (0.1.9, 2026-12-18):** **fixed**: all three follow the project tuning; the issue is closed.
 **Found by:** the instrument contract audit ([note](../2026-12-17-instrument-contract/note.md)), rows `tuning-*`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
@@ -96,3 +97,13 @@ stay `reported`, as the skill's list already says.
 - The skill's time-pitch.md list is corrected to the measurement; revise it again if the answer changes the engine.
 - Apparat: an A4 for scripts could be a global (as code-editor scripts have) or the host folding it into `cent` as
   OpenDrum folds it into its transpose. Not ours to propose.
+
+## Answer on 0.1.9 (2026-12-18)
+
+Cubed and Surgeon read `abi::base_frequency()` at note-on (`device-cubed/src/voice.rs:134,334`,
+`device-surgeon/src/voice.rs:128,180`); Apparat and Werkstatt scripts read the project's A4 as the global
+`baseFrequency` (`5d0766fda`, `packages/studio/core-wasm/src/script-bridge.ts`, `apparat.md:231`, `werkstatt.md:235`).
+Measured by the contract audit, A4 440 → 466.16 Hz, 0.9999 st expected: Cubed 1.0000 / 1.0000 st, Surgeon 0.9995 / 0.9993
+st, Apparat 0.9999 / 0.9999 st (48 / 44.1 kHz). The three rows are judged now (`follows`); the audit's Apparat script
+computes against `baseFrequency` where it had a literal 440. A script that keeps the literal still reads 0 st (run before
+the script was changed, 48 kHz). The Werkstatt global was not provoked.

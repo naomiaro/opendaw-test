@@ -1,6 +1,6 @@
 # Versions and upgrading
 
-This skill is verified against **`@opendaw/studio-sdk` 0.1.8**. `scripts/check-sdk.sh` compares the installed
+This skill is verified against **`@opendaw/studio-sdk` 0.1.9**. `scripts/check-sdk.sh` compares the installed
 version with that stamp.
 
 ## On a different SDK version
@@ -17,7 +17,21 @@ version with that stamp.
 
 ## Per release
 
-### 0.1.8 (the stamp)
+### 0.1.9 (the stamp)
+
+Nothing that stops compiling. Behaviour an app may rely on changed:
+- Solo: a soloed unit keeps the buses it sends to audible; a unit silenced by solo is silent in full, its sends (Pre
+  included) and Sinks too; the master's own solo no longer counts (core.md, Solo).
+- A Free modulator lands on the song position from the first quantum after Play, and a Sync modulator follows an
+  automated tempo (modulation.md).
+- Cubed and Surgeon follow the project tuning, and Apparat and Werkstatt scripts read it as the global `baseFrequency`
+  (time-pitch.md). A project at A4 440 sounds the same.
+- The openDrum Clap's room follows the key as Tone does.
+
+New: `RegionEditing.changeSpeed(region, factor)` and `canChangeSpeed(region)` (playback.md). Manual corrections only (no
+change to what plays): Gate ranges, Crusher level counts, the Delay's 0.96, the fader range, Random's Phase and Levels.
+
+### 0.1.8
 
 Nothing that stops compiling. One behaviour an app may rely on changed:
 - A MIDI key pressed after the engine reports the recording start but before the downbeat is heard (about one output

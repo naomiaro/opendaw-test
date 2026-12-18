@@ -93,7 +93,7 @@ const CLAP_PITCH_OVERRIDES: readonly Override[] = [
     value: 0.04,
     reason:
       "\"Gap: the time between two hands, up to 40 ms.\" (opendrum-clap.md:32): the widest gap, which also stretches " +
-      "each hand's fade by (Gap / 0.0116)^2 (crates/stock-devices/opendrum/opendrum/src/clap.rs:21,159-161)",
+      "each hand's fade by (Gap / 0.0116)^2 (crates/stock-devices/opendrum/opendrum/src/clap.rs:21,160-162)",
   },
   {
     path: "decay",
@@ -122,8 +122,8 @@ const CLAP_PITCH_OVERRIDES: readonly Override[] = [
     value: -48,
     reason:
       "\"Level: the level of the room after the last hand\" (opendrum-clap.md:56); −48 dB is LEVEL_OFF, the room off " +
-      "(crates/stock-devices/opendrum/opendrum/src/clap.rs:16-17): the room's high-pass sits at a fixed share of Tone without the key " +
-      "(clap.rs:270), so only half of its band moves",
+      "(crates/stock-devices/opendrum/opendrum/src/clap.rs:16-17): the room's noise would stand beside the hand's band, " +
+      "which this row reads alone",
   },
 ];
 
@@ -154,10 +154,10 @@ export const drumClap: InstrumentProfile = {
         "summed, 14 cents over 30 (3 x 14 = 43, under the reader's 50; +1 semitone 6, the tune 13; 10, 6 and 11 at " +
         "44.1 kHz), and an 11-semitone pair reads 98 cents off on average, never under 68. " +
         "Eight hits are not one note alone, and that holds here only because each hit's noise is reseeded from the " +
-        "device's hit counter (crates/stock-devices/opendrum/opendrum/src/clap.rs:139-141,257,264): the two renders of a row hear the same seed " +
-        "sequence. Each hit starts on an idle voice (clap.rs:133,163) once the last one is over: its last hand starts " +
-        "6 x Gap + Last 0.71 x Gap = 0.268 s after the note-on (clap.rs:142-157, Spread 0), its burst falls 60 dB per " +
-        "Decay 0.2 x (0.04 / 0.0116)^2 = 2.38 s (clap.rs:159-161) and the voice ends under SILENT 1e-4, −80 dB " +
+        "device's hit counter (crates/stock-devices/opendrum/opendrum/src/clap.rs:140-142,257,264): the two renders of a row hear the same seed " +
+        "sequence. Each hit starts on an idle voice (clap.rs:134,164) once the last one is over: its last hand starts " +
+        "6 x Gap + Last 0.71 x Gap = 0.268 s after the note-on (clap.rs:143-158, Spread 0), its burst falls 60 dB per " +
+        "Decay 0.2 x (0.04 / 0.0116)^2 = 2.38 s (clap.rs:160-162) and the voice ends under SILENT 1e-4, −80 dB " +
         "(clap.rs:52,231,234-235): 0.268 + 4/3 x 2.38 = 3.44 s, the room off adding nothing (clap.rs:204,269); " +
         "rounded up to 3.5 s",
     ),
@@ -180,15 +180,15 @@ export const drumClap: InstrumentProfile = {
   releaseLimitSeconds: 3.4,
   releaseAuthority: source(
     "the room's second stage lasts Room Decay 0.41 s x ROOM_TAIL_TIME 6 = 2.46 s to −60 dB (crates/stock-devices/opendrum/opendrum/src/clap.rs:" +
-      "50,175), exponential to its floor 1e-4 (clap.rs:176): idle 4/3 x 2.46 = 3.28 s after the last hand, which " +
+      "50,175), exponential to its floor 1e-4 (clap.rs:177): idle 4/3 x 2.46 = 3.28 s after the last hand, which " +
       "starts within 3 x Gap 11.5 ms (attack 1 ms, hold 8 ms, clap.rs:42-43). Drive 0. Rounded up to 3.4 s from the " +
       "note-on; longer than the probe's 2 s after the note: the render is sized from this limit",
   ),
-  exactZero: { judged: true, authority: VOICES_END_EXACT("clap.rs:233-235,277") },
+  exactZero: { judged: true, authority: VOICES_END_EXACT("clap.rs:233-235,280") },
   variesPerNote: {
     kind: "varies",
     authority: source(
-      "crates/stock-devices/opendrum/opendrum/src/clap.rs:139-141,264: each hit's noise is reseeded from the device's " +
+      "crates/stock-devices/opendrum/opendrum/src/clap.rs:140-142,264: each hit's noise is reseeded from the device's " +
         "hit counter",
     ),
   },

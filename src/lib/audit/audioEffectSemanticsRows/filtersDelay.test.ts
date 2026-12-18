@@ -381,10 +381,11 @@ for (const RATE of RATES) {
       expect(status(id, () => [train(seconds, 0.5)])).toBe("differs");
     });
 
-    it("wet −6: the first echo 6 dB under the input passes, 0 dB differs", () => {
+    it("wet −6: the first echo 6 dB and the 0.96 under the input passes, without the 0.96 or at 0 dB it differs", () => {
       const id = "delay-wet-minus-6";
       const seconds = rowById(id).signal.seconds;
-      expect(status(id, () => [echoes(seconds, [{ after: 0.1 * RATE, value: AMP * dbToGain(-6) }])])).toBe("as-claimed");
+      expect(status(id, () => [echoes(seconds, [{ after: 0.1 * RATE, value: AMP * dbToGain(-6) * 0.96 }])])).toBe("as-claimed");
+      expect(status(id, () => [echoes(seconds, [{ after: 0.1 * RATE, value: AMP * dbToGain(-6) }])])).toBe("differs");
       expect(status(id, () => [echoes(seconds, [{ after: 0.1 * RATE, value: AMP }])])).toBe("differs");
     });
 

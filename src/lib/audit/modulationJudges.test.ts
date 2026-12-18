@@ -1,7 +1,7 @@
 import {describe, expect, it} from "vitest";
 import {
     F32_ULP_TOL, judgeBracketed, judgeConstant, judgeDiffers, judgeIdentical, judgeLevels, judgePeriod,
-    judgePermutationPerCycle, judgeRepeat, judgeSeries, MOTION_FLOOR, MotionFloorError, NonFiniteSeriesError, requireMotion
+    judgeRepeat, judgeSeries, MOTION_FLOOR, MotionFloorError, NonFiniteSeriesError, requireMotion
 } from "./modulationJudges";
 
 const ramp = (n: number): number[] => Array.from({length: n}, (_, i) => i / (n - 1));
@@ -97,11 +97,6 @@ describe("modulationJudges", () => {
         expect(v.status).toBe("differs");
         expect(v.values.worstIndex).toBe(1);
     });
-    it("judgePermutationPerCycle", () => {
-        expect(judgePermutationPerCycle("as-claimed", [1, 2, 3, 4, 4, 3, 2, 1], 4).status).toBe("as-claimed");
-        expect(judgePermutationPerCycle("as-claimed", [1, 1, 3, 4, 4, 3, 2, 1], 4).status).toBe("differs");
-        expect(judgePermutationPerCycle("as-claimed", [1, 2, 3, 4, 4, 3, 2], 4).status).toBe("as-claimed");
-    });
     it("a non-finite value anywhere throws NonFiniteSeriesError, in every judge", () => {
         const good = ramp(6);
         const bad = (v: number): number[] => {const b = good.slice(); b[3] = v; return b;};
@@ -123,7 +118,6 @@ describe("modulationJudges", () => {
                 ["period pulses", () => judgePeriod("as-claimed", good, bad(v), 480, 1)],
                 ["levels", () => judgeLevels("as-claimed", bad(v), 4, 1e-6)],
                 ["repeat", () => judgeRepeat("as-claimed", [...bad(v), ...good], 6)],
-                ["permutation", () => judgePermutationPerCycle("as-claimed", [1, 2, 3, v], 4)],
                 ["requireMotion", () => requireMotion(bad(v), "x")]
             ];
             for (const [name, run] of cases) {

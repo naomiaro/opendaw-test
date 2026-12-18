@@ -1,6 +1,7 @@
 # Surgeon's manual: the overview says it takes no notes from its track
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#636](https://github.com/andremichelle/openDAW/issues/636) (2026-12-17). A manual issue. Posted text: [`drafts/posted-openDAW-636-surgeon-manual-track-notes.md`](./drafts/posted-openDAW-636-surgeon-manual-track-notes.md).
+**Answer (0.1.9, 2026-12-18):** **the manual is corrected**, the issue is closed.
 **Found by:** the instrument contract audit ([note](../2026-12-17-instrument-contract/note.md)), row `pitch-surgeon`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
@@ -61,3 +62,8 @@ quote changes; if the engine stopped taking notes, `pitch-surgeon` would refuse 
 ## Internal (never in the issue)
 
 Could ride with other manual wording issues; the grouping is the user's.
+
+## Answer on 0.1.9 (2026-12-18)
+
+The overview no longer says Surgeon takes no notes from its track. The device did not change here: `pitch-surgeon` reads
+as on 0.1.8.

@@ -19,7 +19,7 @@ vi.mock("@opendaw/studio-core", async () => ({
 const IDS = [
   "steps-values", "steps-values-emitted", "steps-rate-is-one-step", "steps-smooth-0-steps", "steps-smooth-1-ramps",
   "steps-smooth-half", "steps-mode-forward", "steps-mode-backward", "steps-mode-ping-pong", "steps-mode-alternate",
-  "steps-random-reorders", "steps-random-replays", "steps-polarity-same-shape", "steps-phase",
+  "steps-random-picks-per-position", "steps-random-replays", "steps-polarity-same-shape", "steps-phase",
 ];
 
 const gridOf = (spec: ModRender, rate: number) => ({ rate, bpm: spec.scene.bpm, startPulse: spec.startPulse ?? 0 });
@@ -176,29 +176,29 @@ describe("steps-smooth-1-ramps and steps-smooth-half", () => {
   }
 });
 
-describe("steps-random-reorders", () => {
-  const row = renderRowOf(STEPS_ROWS, "steps-random-reorders");
+describe("steps-random-picks-per-position", () => {
+  const row = renderRowOf(STEPS_ROWS, "steps-random-picks-per-position");
   it("renders at least four cycles", () => expect((row.renders[0].seconds ?? 1) * 3840 / 240 / 8).toBeGreaterThanOrEqual(4));
   for (const rate of RATES) {
-    it(`holds on a new order every cycle, each step once, at ${rate} Hz`, () => {
-      const verdict = row.judge([synthOrder(row.renders[0], rate, perCycle)], { rate });
+    it(`holds on a draw with replacement at ${rate} Hz`, () => {
+      const verdict = row.judge([synthOrder(row.renders[0], rate, withReplacement)], { rate });
       expect(verdict.status, verdict.figure).toBe("as-claimed");
     });
-    it(`differs on a draw with replacement at ${rate} Hz`, () => {
-      const verdict = row.judge([synthOrder(row.renders[0], rate, withReplacement)], { rate });
+    it(`differs on a new order every cycle, each step once, at ${rate} Hz`, () => {
+      const verdict = row.judge([synthOrder(row.renders[0], rate, perCycle)], { rate });
       expect(verdict.status, verdict.figure).toBe("differs");
     });
-    it(`differs on a forward pass every cycle (nothing reordered) at ${rate} Hz`, () => {
+    it(`differs on a forward pass every cycle (no draw) at ${rate} Hz`, () => {
       const verdict = row.judge([synthOrder(row.renders[0], rate, (i) => ((i % 8) + 8) % 8)], { rate });
       expect(verdict.status, verdict.figure).toBe("differs");
-      expect(verdict.figure).toContain("forward");
+      expect(verdict.figure).toContain("0 of 6 cycles repeat");
     });
   }
   it("differs when a step is not held", () => {
     const spec = row.renders[0];
     const render = synthFromTicks(spec, 48000, (probe, ticks) => {
       const { value } = stepsOf(spec.scene, probe);
-      return stepTicksOf(ticks, gridOf(spec, 48000), 240, 0).map(({ index, fraction }) => value(perCycle(index + (index === 3 && fraction > 0.5 ? 1 : 0))));
+      return stepTicksOf(ticks, gridOf(spec, 48000), 240, 0).map(({ index, fraction }) => value(withReplacement(index + (index === 3 && fraction > 0.5 ? 1 : 0))));
     });
     const verdict = row.judge([render], { rate: 48000 });
     expect(verdict.status, verdict.figure).toBe("differs");

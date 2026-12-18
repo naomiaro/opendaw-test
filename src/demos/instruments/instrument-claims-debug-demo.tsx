@@ -6,8 +6,8 @@
 // through the instrument contract audit's scene machinery, src/lib/audit/instrumentContractScene.ts: every other unit
 // deleted on the copy, the scene's note and overrides written and read back, the master Maximizer removed).
 //
-// - cubed-env-mod (debug/2026-12-17-cubed-env-mod-residual/note.md): cubed.md:61, "At 0% the filter stays where
-//   **Cutoff** sets it and the sound is static". Harmonic 5 against harmonic 1 of a held key-36 note, every 20 ms.
+// - cubed-env-mod (debug/2026-12-17-cubed-env-mod-residual/note.md): cubed.md:61, "At 0% a small sweep remains,
+//   as on the original unit". FIXED here means the device does what the manual says. Harmonic 5 against harmonic 1 of a held key-36 note, every 20 ms.
 // - clap-room (debug/2026-12-17-clap-room-ignores-key/note.md): opendrum-clap.md:17, "every key above or below moves
 //   Tone by a semitone". Key 48 against Tone 500 Hz and key 72 against Tone 2000 Hz, the room off and on.
 //
@@ -269,7 +269,7 @@ const App: React.FC = () => {
           <Text size="2" color="gray">
             Two manual claims, rendered offline. <b>cubed-env-mod</b>: Cubed holds key 36 for 2 s at velocity 0.5, Resonance 0;
             harmonic 5 is read against harmonic 1 every 20 ms from 10 ms to 1.8 s after the note. At Env Mod 0, Cutoff 0 the manual
-            says the filter stays put; the controls are Env Mod 1 (a sweep the reader must see) and Cutoff 1 (the cutoff far above
+            says a small sweep remains; the controls are Env Mod 1 (a sweep the reader must see) and Cutoff 1 (the cutoff far above
             both harmonics). <b>clap-room</b>: openDrum Clap with one hand, no Snap, Decay 2 ms; key 48 at Tone 1000 Hz against key
             60 at Tone 500 Hz, key 72 against Tone 2000 Hz. With the room off each pair must be bit-identical; with it on, the room
             is read from 10 to 200 ms after the note (level and band centroid). {RATE} Hz, SDK {OPENDAW_SDK_VERSION}. Silent, one
@@ -370,10 +370,10 @@ const App: React.FC = () => {
               )}
               <Text size="1" color="gray">
                 <Badge color="red">BUG PRESENT</Badge> needs the whole signature and its controls: for Cubed, Env Mod 1 moves the ratio by 3 dB or more,
-                Cutoff 1 by under 1 dB, and Env Mod 0 moves it by 3 dB or more, falling. For the clap, the room-off pairs are bit-identical,
+                Cutoff 1 by under 1 dB, and Env Mod 0 moves it by under 1 dB (no sweep remains) or by as much as Env Mod 1. For the clap, the room-off pairs are bit-identical,
                 Tone 500 and 2000 read an octave from Tone 1000 within 3 semitones, every room stands over −70 dBFS, both room-on pairs differ,
                 key 48's room centroid is 3 semitones or more over Tone 500's and key 72's 2 or more under Tone 2000's.{" "}
-                <Badge color="green">FIXED</Badge>: Env Mod 0 moves the ratio by under 1 dB; each key's room is its Tone's (identical, or within
+                <Badge color="green">FIXED</Badge>: Env Mod 0 moves the ratio by 3 dB or more, falling, and by less than Env Mod 1; each key's room is its Tone's (identical, or within
                 0.5 semitone and 0.5 dB). Anything else reads INCONCLUSIVE.
               </Text>
               <Flex direction="column" gap="1" id="stages">

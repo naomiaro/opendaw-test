@@ -2,6 +2,7 @@
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#634](https://github.com/andremichelle/openDAW/issues/634) (2026-12-17). A question about the manual's intent, not a defect.
 Posted text: [`drafts/posted-openDAW-634-random-phase-unit.md`](./drafts/posted-openDAW-634-random-phase-unit.md).
+**Answer (0.1.9, 2026-12-18):** **a share of one step is meant**; the manual is corrected, the issue is closed.
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `random-phase`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
@@ -48,3 +49,9 @@ If a step is intended, the row's claim is rewritten (Phase 0.25 moves a Random s
 ## Internal (never in the issue)
 
 Possibly one manual issue with the loop, Steps Random and Levels 1 questions; the grouping is the user's.
+
+## Answer on 0.1.9 (2026-12-18)
+
+§5 now says Phase offsets the start "on an LFO by a share of its cycle, on Steps by a share of the pattern, on Random
+by a share of one step". `random-phase` expects that: at Phase 0.25 the step boundaries move a quarter step and every step
+keeps its value. As-claimed at both page rates (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)).

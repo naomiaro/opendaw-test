@@ -1,6 +1,7 @@
 # Modulation: under tempo automation a Sync LFO advances at the stored bpm, not the automated tempo
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#632](https://github.com/andremichelle/openDAW/issues/632) (2026-12-17). Posted text: [`drafts/posted-openDAW-632-modulation-sync-tempo-automation.md`](./drafts/posted-openDAW-632-modulation-sync-tempo-automation.md).
+**Answer (0.1.9, 2026-12-18):** **fixed**; `sync-under-tempo-automation` reads as-claimed at both page rates, the issue is closed.
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `sync-under-tempo-automation`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
@@ -78,3 +79,9 @@ stored-bpm runs.
 ## Internal (never in the issue)
 
 Nothing.
+
+## Answer on 0.1.9 (2026-12-18)
+
+A Sync modulator advances by the distance the song position moved in the quantum (`f4e353e3d`, `TempoMap::is_automated`
+and `pulses_after`), not by the stored bpm. Measured: through the step 187.5 → 240 bpm the Sync sine stays on the model,
+worst 5.9e-8 at 48 kHz (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)). The one-off runs with other stored bpms were not repeated.

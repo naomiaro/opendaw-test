@@ -1,5 +1,7 @@
 # Modulation: the manual's claims and the engine's modulation rules, measured offline
 
+**On 0.1.9 (2026-12-18):** all six findings are answered (two fixed in the engine, four in the manual) and the rows follow;
+82 of 82 rows OK at both page rates. See [SDK 0.1.9](#sdk-019-2026-12-18). The sections before it are the 0.1.8 record.
 **Status:** measured on 0.1.8: 84 rows (77 claims, 7 positive controls); 77 OK, 7 not OK, 0 errored at both page
 rates. The seven not-OK rows are six findings, each in its own folder, posted as openDAW#630–#635 (table below).
 **Date:** 2026-12-17.
@@ -221,3 +223,15 @@ Compare the counts with the Expected line, then the not-OK rows with the Finding
 is a fix or a manual change landing: read the row's claim against the current manual, then retire the row from the
 table and from the CLAUDE.md bullet. A control that reads anything but `differs` means its reader can no longer fail:
 fix the reader before reading any other row.
+
+## SDK 0.1.9 (2026-12-18)
+
+openDAW#630–#635 are closed. #630 and #632 are engine fixes: `realign-on-stop-play` (worst 5.5e-8) and
+`sync-under-tempo-automation` (worst 5.9e-8) turned OK with the rows untouched, the other five still read not OK
+(79, 5, 0; `modulation-summary-1797615175627.json`, 48 kHz). Those five quoted sentences the manual has since corrected, so
+the rows follow the new text: `loop-does-not-rephase-sync` and `-free` are removed (`realign-at-loop-jump` covers the new
+sentence), `steps-random-reorders` is `steps-random-picks-per-position`, `random-levels-one` is
+`random-levels-one-continuous`, `random-phase` expects a share of one step.
+
+**Expected from 0.1.9 on:** 82 rows (75 claims, 7 controls), `data-counts="82,0,0"` at both page rates. Measured so:
+`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz), Chrome through Playwright, the Mac's output device at 44.1 kHz. A row not OK is the finding.

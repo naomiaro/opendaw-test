@@ -222,22 +222,3 @@ export function judgeRepeat(
         values: {...worstValues(w), periodTicks}
     };
 }
-
-export function judgePermutationPerCycle(holds: MrStatus, stepValues: readonly number[], count: number): MrVerdict {
-    requireFinite(stepValues, "stepValues");
-    const drawn = new Set(stepValues);
-    let badCycle = -1;
-    for (let c = 0; c * count < stepValues.length && badCycle < 0; c++) {
-        const cycle = stepValues.slice(c * count, (c + 1) * count);
-        const full = cycle.length === count;
-        const unique = new Set(cycle).size === cycle.length;
-        if (!unique || (full && cycle.length !== drawn.size)) {badCycle = c;}
-    }
-    const ok = count > 0 && stepValues.length > 0 && badCycle < 0;
-    return {
-        status: pick(holds, ok),
-        figure: ok ? `every cycle of ${count} holds each of ${drawn.size} values once`
-            : `cycle ${badCycle} repeats or misses a value (${drawn.size} distinct drawn)`,
-        values: {worstError: badCycle < 0 ? null : 1, worstIndex: badCycle < 0 ? null : badCycle * count, distinct: drawn.size}
-    };
-}

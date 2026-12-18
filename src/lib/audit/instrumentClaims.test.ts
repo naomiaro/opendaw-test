@@ -62,11 +62,12 @@ const span = (spanDb: number, firstDb: number, lastDb: number, minH1Db = -20): R
 
 describe("judgeCubedEnvMod", () => {
   const swept = span(22, -17, -39), steady = span(0.2, -13.4, -13.6);
-  it("reads BUG PRESENT on a falling span with both controls", () => {
-    expect(judgeCubedEnvMod({ "env-mod-0": span(5.5, -25.7, -31.2), "control-swept": swept, "control-static": steady }).verdict).toBe("BUG PRESENT");
+  it("reads FIXED on a small falling span with both controls", () => {
+    expect(judgeCubedEnvMod({ "env-mod-0": span(5.5, -25.7, -31.2), "control-swept": swept, "control-static": steady }).verdict).toBe("FIXED");
   });
-  it("reads FIXED on a static Env Mod 0", () => {
-    expect(judgeCubedEnvMod({ "env-mod-0": span(0.1, -31.2, -31.2), "control-swept": swept, "control-static": steady }).verdict).toBe("FIXED");
+  it("reads BUG PRESENT on a static Env Mod 0, and on one that sweeps as far as Env Mod 1", () => {
+    expect(judgeCubedEnvMod({ "env-mod-0": span(0.1, -31.2, -31.2), "control-swept": swept, "control-static": steady }).verdict).toBe("BUG PRESENT");
+    expect(judgeCubedEnvMod({ "env-mod-0": span(22, -17, -39), "control-swept": swept, "control-static": steady }).verdict).toBe("BUG PRESENT");
   });
   it("reads a rising span, or one between static and swept, as INCONCLUSIVE", () => {
     expect(judgeCubedEnvMod({ "env-mod-0": span(5.5, -31.2, -25.7), "control-swept": swept, "control-static": steady }).verdict).toBe("INCONCLUSIVE");

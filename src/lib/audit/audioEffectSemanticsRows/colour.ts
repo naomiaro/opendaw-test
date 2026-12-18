@@ -487,7 +487,7 @@ export const NEAR_FULL = sineSignal(CRUSHER_HZ, -1, SECONDS);
 const CRUSHER_MID = sineSignal(CRUSHER_HZ, -6, SECONDS);
 const CRUSH_WINDOW: Window = { fromSeconds: 1, toSeconds: 3 };
 /** Crusher §2: the levels the manual names per bit depth */
-const MANUAL_LEVELS: Readonly<Record<number, number>> = { 1: 2, 4: 15, 8: 255, 16: 65_535 };
+const MANUAL_LEVELS: Readonly<Record<number, number>> = { 1: 3, 4: 31, 8: 511, 16: 131_071 };
 const BITS = [1, 4, 8, 16] as const;
 
 const CRUSHER_ROWS: readonly AesRenderRow[] = [
@@ -506,9 +506,9 @@ const CRUSHER_ROWS: readonly AesRenderRow[] = [
   })),
   row({
     id: "crusher-bits-levels-reported", device: "crusher", label: "Distinct levels per bit depth",
-    claim: "Crusher §2 Bits: \"16 bits ... (65,535 quantization levels)\", \"8 bits ... (255 levels)\", \"4 bits ... (15"
-      + " levels)\", \"1 bit ... (2 levels)\" (design call) — the distinct values on a −1 dBFS sine are reported (§5's"
-      + " formula gives 2·(2^bits − 1) + 1 on a bipolar signal)",
+    claim: "Crusher §2 Bits: \"16 bits ... (131,071 quantization levels)\", \"8 bits ... (511 levels)\", \"4 bits ... (31"
+      + " levels)\", \"1 bit ... (3 levels: -1, 0 and 1)\" (design call) — the distinct values on a −1 dBFS sine are reported (a"
+      + " sine under full scale does not reach the outer levels)",
     expected: "reported", signal: NEAR_FULL, reference: null,
     renders: BITS.map(bits => ({ label: `bits ${bits}`, build: crusher({ bits }) })),
     judge: reportedOver(SECOND, (_reference, renders, ctx) => {

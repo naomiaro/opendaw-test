@@ -171,9 +171,15 @@ timeline/TrackBoxAdapter.d.ts, BoxAdaptersContext.d.ts, DeviceAdapter.d.ts; @ope
 - `AudioUnitBoxAdapter`, beyond its strip parameters and effect chains: `.input`, `.output` (its routing target),
   `.auxSends` (an `IndexedBoxAdapterCollection<AuxSendBoxAdapter>`; each send's `routingField` holds
   `AudioSendRouting.Pre` (the send taps the unit before its strip) or `.Post` (the strip's output, the schema
-  default) — upstream crate: crates/engine/src/audio_unit/routing.rs at the 0.1.8 tag), `.isBus` /
+  default) — upstream crate: crates/engine/src/audio_unit/routing.rs at the 0.1.9 tag), `.isBus` /
   `.isInstrument` / `.isOutput`, `.label`, `.move(delta)` (mixer order), `.moveTrack(track, delta)`,
   `.deleteTrack(track)`, `.labeledAudioOutputs()`.
+- **Solo** (`unit.namedParameter.solo`) is resolved by the engine over the whole routing graph. A soloed unit keeps
+  everything it feeds audible, through its output and its sends, recursively, so it keeps its FX returns; a soloed bus
+  keeps its feeders. Every other unit is silent in full, its Pre and Post sends and Sinks included. The output unit has
+  no solo: its solo field counts for nothing. (upstream crate: crates/engine/src/audio_unit/mod.rs `update_solo` at the
+  0.1.9 tag; measured, all but the Sinks:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-16-mixer-routing/note.md)
 - `asCompositeCell()` → `Option<CompositeCell>` is on every `DeviceHost`: `None` for an audio unit; an
   effect-composite entry or an instrument-composite layer returns itself, with `cellKind`
   (`"audio-effect" | "instrument"`), `namedParameter` gain / pan / mute / solo, `siblings()` and

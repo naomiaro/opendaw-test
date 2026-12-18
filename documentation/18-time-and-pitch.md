@@ -587,7 +587,7 @@ midiToHz(60, 440);   // 261.626 (middle C at standard tuning)
 midiToHz(60, 443);   // 263.408 (middle C at A=443 — sharp by ~11.76 cents)
 ```
 
-The Vaporisateur instrument calls `midiToHz(event.pitch + event.cent / 100.0, context.baseFrequency)` to compute oscillator frequency per note, so retuning the project shifts everything the synth plays. Other future MIDI instruments will conventionally do the same.
+The Vaporisateur instrument calls `midiToHz(event.pitch + event.cent / 100.0, context.baseFrequency)` to compute oscillator frequency per note, so retuning the project shifts everything the synth plays. The other pitched instruments do the same at note-on: Neon, Korpus, Tubular, Guitar, Cubed, Surgeon, the pitched openDrum voices, and a Composite through its layers. An Apparat script reads the value as the global `baseFrequency`. The samplers (Nano, Playfield, Sampler, Soundfont) ignore it.
 
 ### What `baseFrequency` does NOT do
 

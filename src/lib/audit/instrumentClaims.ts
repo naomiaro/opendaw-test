@@ -5,8 +5,8 @@
  * instrument offline (the audit's scene machinery, `instrumentContractScene.ts`), reads them here and settles its own
  * verdict from the whole signature, with its controls.
  *
- * - `cubed-env-mod` (debug/2026-12-17-cubed-env-mod-residual/note.md): cubed.md:61 says "At 0% the filter stays where
- *   **Cutoff** sets it and the sound is static". A held key-36 note at velocity 0.5 (no accent, cubed.md:184), Resonance 0,
+ * - `cubed-env-mod` (debug/2026-12-17-cubed-env-mod-residual/note.md): cubed.md:61 says "At 0% a small sweep remains, as on
+ *   the original unit: the filter opens a little on every note and closes as the envelope falls". A held key-36 note at velocity 0.5 (no accent, cubed.md:185), Resonance 0,
  *   Cutoff 0; the ratio of harmonic 5 to harmonic 1 is read in steps over the note. A static filter keeps it constant;
  *   a cutoff that moves with the envelope moves it.
  * - `clap-room` (debug/2026-12-17-clap-room-ignores-key/note.md): opendrum-clap.md:17 says "On a track, key 60 plays at
@@ -66,7 +66,7 @@ const scene = (instrument: Scene["instrument"], notes: SceneNote[], overrides: O
 // Cubed: Env Mod 0
 
 export const CUBED_KEY = 36;
-/** Cubed's oscillator: 440 · 2^((key − 69 + tuning) / 12), Tuning 0 (crates/stock-devices/device-cubed/src/voice.rs:281,331) */
+/** Cubed's oscillator: A4 · 2^((key − 69 + tuning) / 12), A4 440, Tuning 0 (crates/stock-devices/device-cubed/src/voice.rs:284,334) */
 export const CUBED_F0_HZ = 440 * 2 ** ((CUBED_KEY - 69) / 12);
 /** Four beats at 120 bpm: 2 s held */
 const CUBED_NOTE_PULSES = 3840;
@@ -80,7 +80,7 @@ export const CUBED_HOP_SEC = 0.02;
 /** Each read spans six periods of the fundamental under a Hann window: neighbouring harmonics lie six bins apart */
 export const CUBED_WINDOW_PERIODS = 6;
 /** The harmonic read against the fundamental: the fifth, 327 Hz, above the ladder's lower poles at Cutoff 0 (its poles
- *  spread by 1.89 from the cutoff, crates/stock-devices/device-cubed/src/generated.rs:75, voice.rs:419), so it moves more
+ *  spread by 1.89 from the cutoff, crates/stock-devices/device-cubed/src/generated.rs:75, voice.rs:422), so it moves more
  *  with the cutoff than the third does */
 export const CUBED_UPPER_HARMONIC = 5;
 
@@ -88,7 +88,7 @@ export type CubedSceneId = "env-mod-0" | "control-swept" | "control-static";
 
 const cubedOverride = (path: string, value: number, reason: string): Override => ({ path, value, reason });
 const RESONANCE_0 = cubedOverride("resonance", 0,
-  "\"Low values give a plain, rounded filter\" (cubed.md:55-56): no resonant peak (the loop gain is 0 at Resonance 0, crates/stock-devices/device-cubed/src/voice.rs:225,231)");
+  "\"Low values give a plain, rounded filter\" (cubed.md:55-56): no resonant peak (the loop gain is 0 at Resonance 0, crates/stock-devices/device-cubed/src/voice.rs:228,234)");
 
 /** The three Cubed scenes: the claim (Env Mod 0, Cutoff 0), a sweep the reader must see (Env Mod 1, Cutoff 0) and a
  *  cutoff far above the harmonics read (Env Mod 0, Cutoff 1), where the reader must see next to nothing move */
@@ -96,7 +96,7 @@ export const CUBED_SCENES: Readonly<Record<CubedSceneId, Scene>> = (() => {
   const note: SceneNote = { positionPpqn: CLAIM_NOTE_PULSE, durationPpqn: CUBED_NOTE_PULSES, key: CUBED_KEY, velocity: 0.5 };
   const make = (envMod: number, cutoff: number): Scene => scene("cubed", [note], [
     RESONANCE_0,
-    cubedOverride("envMod", envMod, envMod === 0 ? "\"At 0% the filter stays where **Cutoff** sets it\" (cubed.md:61)" : "Env Mod at its maximum: the sweep the reader must see"),
+    cubedOverride("envMod", envMod, envMod === 0 ? "\"At 0% a small sweep remains, as on the original unit\" (cubed.md:61)" : "Env Mod at its maximum: the sweep the reader must see"),
     cubedOverride("cutoff", cutoff, cutoff === 0 ? "the cutoff's resting point at its lowest (cubed.md:51), under the harmonics read" : "the cutoff's resting point at its highest (cubed.md:51), far above the harmonics read"),
   ], CUBED_SECONDS);
   return { "env-mod-0": make(0, 0), "control-swept": make(1, 0), "control-static": make(0, 1) };
@@ -179,10 +179,11 @@ export const CUBED_STATIC_DB = 1;
 export const CUBED_MIN_H1_DB = -60;
 
 /**
- * BUG PRESENT: with both controls holding (the swept control moves the ratio by CUBED_SWEEP_DB or more, the static
- * control by under CUBED_STATIC_DB), Env Mod 0 moves it by CUBED_SWEEP_DB or more, falling (the first read above the
- * last by CUBED_SWEEP_DB: a cutoff closing as the envelope falls). FIXED: Env Mod 0 moves it by under
- * CUBED_STATIC_DB. Anything else, or a control that does not hold, or a quiet harmonic 1: INCONCLUSIVE.
+ * FIXED (the device does what the manual says): with both controls holding (the swept control moves the ratio by
+ * CUBED_SWEEP_DB or more, the static control by under CUBED_STATIC_DB), Env Mod 0 moves it by CUBED_SWEEP_DB or more,
+ * falling (the first read above the last by CUBED_SWEEP_DB: a cutoff closing as the envelope falls), and by less than
+ * Env Mod 1 does (the sweep is small). BUG PRESENT: Env Mod 0 moves it by under CUBED_STATIC_DB, the manual's small
+ * sweep gone, or by as much as Env Mod 1. Anything else, or a control that does not hold, or a quiet harmonic 1: INCONCLUSIVE.
  */
 export function judgeCubedEnvMod(spans: Readonly<Record<CubedSceneId, RatioSpan>>): ClaimJudgement {
   const failedControls: string[] = [];
@@ -194,10 +195,11 @@ export function judgeCubedEnvMod(spans: Readonly<Record<CubedSceneId, RatioSpan>
   if (!(steady.spanDb < CUBED_STATIC_DB)) failedControls.push(`control-static moved the ratio ${steady.spanDb.toFixed(2)} dB, not under ${CUBED_STATIC_DB}`);
   const figures = `Env Mod 0: span ${target.spanDb.toFixed(2)} dB, first ${target.firstDb.toFixed(2)}, last ${target.lastDb.toFixed(2)}`;
   if (failedControls.length > 0) return { verdict: "INCONCLUSIVE", reason: `a control did not hold (${figures})`, failedControls };
+  if (target.spanDb < CUBED_STATIC_DB) return { verdict: "BUG PRESENT", reason: `${figures}: no sweep remains at Env Mod 0`, failedControls };
+  if (target.spanDb >= swept.spanDb) return { verdict: "BUG PRESENT", reason: `${figures}: no smaller than Env Mod 1's ${swept.spanDb.toFixed(2)} dB`, failedControls };
   if (target.spanDb >= CUBED_SWEEP_DB && target.firstDb - target.lastDb >= CUBED_SWEEP_DB) {
-    return { verdict: "BUG PRESENT", reason: `${figures}: the filter moves over the note at Env Mod 0`, failedControls };
+    return { verdict: "FIXED", reason: `${figures}: a small sweep remains at Env Mod 0`, failedControls };
   }
-  if (target.spanDb < CUBED_STATIC_DB) return { verdict: "FIXED", reason: `${figures}: static at Env Mod 0`, failedControls };
   return { verdict: "INCONCLUSIVE", reason: `${figures}: between static and swept`, failedControls };
 }
 
@@ -224,7 +226,7 @@ const clapOverride = (path: string, value: number, reason: string): Override => 
 const CLAP_BASE: Override[] = [
   clapOverride("hands", 1, "\"Hands: how many hands clap, 1 to 8.\" (opendrum-clap.md:31): one hand, the room starts with it (crates/stock-devices/opendrum/opendrum/src/clap.rs:204-209)"),
   clapOverride("snap", 0, "\"Snap: a bright crack on every hand.\" (opendrum-clap.md:42): none"),
-  clapOverride("decay", 0.002, "\"Decay: how long each hand lasts.\" (opendrum-clap.md:41): the field's minimum, 2 ms to −60 dB (clap.rs:161), so the room stands alone in the read"),
+  clapOverride("decay", 0.002, "\"Decay: how long each hand lasts.\" (opendrum-clap.md:41): the field's minimum, 2 ms to −60 dB (clap.rs:162), so the room stands alone in the read"),
   clapOverride("resonance", 0, "\"Reso: how narrow and ringing that band is.\" (opendrum-clap.md:50): the hand's band rings least"),
 ];
 
@@ -339,8 +341,8 @@ export function clapPairReads(reads: ClapReads): ClapPairRead[] {
  * read stands over CLAP_MIN_ROOM_DB; the band reader reads Tone 500 and Tone 2000 an octave
  * under and over Tone 1000 at key 60, within CLAP_READER_TOLERANCE_ST.
  * BUG PRESENT: controls hold, both room-on pairs differ, key 48's room centroid is CLAP_KEY48_MIN_ST or more over Tone
- * 500's and key 72's CLAP_KEY72_MAX_ST or more under Tone 2000's (the room's high-pass stays at Tone, clap.rs:270,
- * while its low-pass follows the key, clap.rs:225). FIXED: both pairs identical, or both within CLAP_FOLLOWS_ST and
+ * 500's and key 72's CLAP_KEY72_MAX_ST or more under Tone 2000's (the room's high-pass staying at Tone while its
+ * low-pass follows the key; both follow it at clap.rs:225,272). FIXED: both pairs identical, or both within CLAP_FOLLOWS_ST and
  * CLAP_FOLLOWS_DB. Anything else: INCONCLUSIVE.
  */
 export function judgeClapRoom(reads: ClapReads): ClaimJudgement {

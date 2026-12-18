@@ -59,8 +59,8 @@ export interface ContractRig {
 }
 
 /**
- * The Apparat's test script: a sine at the note's equal-tempered frequency against A4 = 440 (the script reads no
- * project tuning: the host passes it the key and cents only), phase 0 at the note frame, gain = velocity, and a 5 ms
+ * The Apparat's test script: a sine at the note's equal-tempered frequency against the project's A4 (the
+ * `baseFrequency` global, apparat.md:231), phase 0 at the note frame, gain = velocity, and a 5 ms
  * linear release that ends the voice at exactly zero. A transport reset releases the same way.
  */
 export const CONTRACT_APPARAT_SCRIPT = `// @label Contract Sine
@@ -68,7 +68,7 @@ class Processor {
   voices = []
   noteOn(pitch, velocity, cent, id) {
     this.voices.push({ id, gain: velocity, step: 0, releasing: false, phase: 0,
-      freq: 440 * Math.pow(2, (pitch - 69 + cent / 100) / 12) })
+      freq: baseFrequency * Math.pow(2, (pitch - 69 + cent / 100) / 12) })
   }
   release(voice) {
     if (voice.releasing) return

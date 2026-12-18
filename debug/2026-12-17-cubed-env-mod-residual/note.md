@@ -2,6 +2,7 @@
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), filed as [openDAW#638](https://github.com/andremichelle/openDAW/issues/638) (2026-12-17). A question (is the
 manual or the engine meant?). Posted text: [`drafts/posted-openDAW-638-cubed-env-mod-residual.md`](./drafts/posted-openDAW-638-cubed-env-mod-residual.md).
+**Answer (0.1.9, 2026-12-18):** **the device is meant**; the manual is corrected, the issue is closed.
 **Found by:** the instrument contract audit's set-up ([note](../2026-12-17-instrument-contract/note.md), First runs:
 Cubed's pitch scenes open the cutoff because Env Mod 0 leaves `env_mod_residual` on it).
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
@@ -78,3 +79,11 @@ sentence). If the engine drops the residual at 0 %, the row reads FIXED.
 ## Internal (never in the issue)
 
 The audit's Cubed pitch overrides (Cutoff 1) already work around this; nothing in the audit changes either way.
+
+## Answer on 0.1.9 (2026-12-18)
+
+`cubed.md:61` now says "At 0% a small sweep remains, as on the original unit: the filter opens a little on every note and
+closes as the envelope falls". The device did not change: the span is 5.53 dB at both page rates, as on 0.1.8. The page's
+judge follows the corrected text: a small falling sweep at Env Mod 0 (3 dB or more, less than Env Mod 1's) reads FIXED,
+a static filter or a sweep as large as Env Mod 1's reads BUG PRESENT. It reads FIXED at both page rates
+(`instrument-claims-1797615713819.json`, `instrument-claims-1797615714814.json`).

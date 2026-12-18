@@ -1,5 +1,8 @@
 # Audio effect semantics: the manuals' claims, measured offline
 
+**On 0.1.9 (2026-12-18):** every finding is answered and the rows follow; 197 of 197 rows OK at both page rates. See
+[SDK 0.1.9](#sdk-019-2026-12-18). The sections before it are the record of 0.1.7.
+
 **Status:** measured. 193 of 197 rows OK at both page rates, 0 errored. The four rows not OK are findings: the Gate
 manual's Threshold and Attack ranges (the manual is older than the schema), Fold's oversampling choices (the
 schema's description is wrong, the manual right) and the Delay's Wet level (every echo, the first included, passes the
@@ -482,3 +485,18 @@ change the row's note here and its draft or issue. The Compressor's above-thresh
 top of their bands (the peak-detector prediction), inside the 0.1 dB edge tolerance: a figure that reads `differs`
 past the top is a detector reducing more than any peak or RMS reading of the claim allows, not rounding.
 The expectations are the manuals' claims, not a register of a previous run, so there is nothing to accept.
+
+## SDK 0.1.9 (2026-12-18)
+
+openDAW#622 and #623 are closed. No device changed what it plays; the texts did:
+
+- Gate: the manual gives Threshold −80..0 dB and Attack 0..1000 ms, the schema's ranges;
+- Fold: the schema describes the choices as "0 = 2x, 1 = 4x, 2 = 8x, default 0". `range-fold-oversampling` reads the
+  choices from that description (`choicesInDescription`) and is judged now; the old text would read `differs`;
+- Delay: §9 puts the 0.96 on the delayed signal, "every echo sits about 0.35 dB below the Wet level".
+  `delay-wet-minus-6` expects −6.35 dB; −6.00 reads `differs`;
+- Crusher: the level counts are 3 / 31 / 511 / 131,071, what the formula gives.
+
+**Expected from 0.1.9 on:** 197 rows, `data-counts="197,0,0"` at both page rates (measured so:
+`audio-effect-semantics-summary-1797615562260.json` at 48 kHz, `audio-effect-semantics-summary-1797615562310.json` at 44.1 kHz,
+the Mac's output device at 44.1 kHz).

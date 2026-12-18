@@ -207,12 +207,12 @@ export const SUM_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "range-automated", family: "sum", label: "An automated Range scales the output",
-    claim: "source: crates/engine/src/modulation.rs:335 — the output is folded × amount, the amount's automation read at the quantum's position (crates/engine/src/lib.rs:2772 refresh_params)",
+    claim: "source: crates/engine/src/modulation.rs:335 — the output is folded × amount, the amount's automation read at the quantum's position (crates/engine/src/lib.rs:2782 refresh_params)",
     authority: "source", renders: [RANGE_AUTOMATED], judge: fitRow(RANGE_AUTOMATED),
   }),
   renderRow({
     id: "clamp-to-unit", family: "sum", label: "Base + sum outside 0..1 clamps",
-    claim: "source: packages/studio/core-wasm/src/script-bridge.ts:448 — mapping.y(clamp(unit + modulation, 0, 1))",
+    claim: "source: packages/studio/core-wasm/src/script-bridge.ts:450 — mapping.y(clamp(unit + modulation, 0, 1))",
     authority: "source", renders: [CLAMP],
     judge: fitRow(CLAMP, (holds, fits) => {
       const model = fits.get("A")!.model;
@@ -241,7 +241,7 @@ export const SUM_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "offset-in-unit-space", family: "sum", label: "On an exponential parameter the offset is linear in unit space",
-    claim: "source: packages/studio/core-wasm/src/script-bridge.ts:447 — unit = mapping.x(value), the sum added there, then mapping.y; EXP judged in its unit space",
+    claim: "source: packages/studio/core-wasm/src/script-bridge.ts:449 — unit = mapping.x(value), the sum added there, then mapping.y; EXP judged in its unit space",
     authority: "source", renders: [EXPONENTIAL], judge: fitRow(EXPONENTIAL, undefined, { unitSpace: true }),
   }),
 ];

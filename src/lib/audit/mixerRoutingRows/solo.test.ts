@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import { dbToGain, type Stereo } from "../audioEffectSemanticsSignals";
 import { MR_ROWS, MR_SIGNALS, type MrRow } from "../mixerRoutingRows";
 import type { UnitKey } from "../mixerRoutingScene";
-import { SOLO_TONES } from "./solo";
+import { SOLO_TONES, TWO_PATHS_DB } from "./solo";
 
 const SOLO_TABLE: readonly [id: string, family: string, authority: "manual" | "source", expected: string][] = [
   ["solo-mutes-others", "solo", "manual", "as-claimed"],
   ["solo-member-keeps-bus", "solo", "source", "as-source"],
   ["solo-bus-keeps-feeders", "solo", "source", "as-source"],
-  ["solo-sender-silences-fx-return", "solo", "source", "as-source"],
-  ["solo-pre-send-from-silenced-unit-heard", "solo", "source", "as-source"],
+  ["solo-sender-keeps-fx-return", "solo", "manual", "as-claimed"],
+  ["solo-silences-pre-send", "solo", "manual", "as-claimed"],
+  ["solo-on-master-does-not-count", "solo", "manual", "as-claimed"],
   ["solo-on-master-silences-nothing", "solo", "source", "as-source"],
   ["solo-nested-keeps-both-buses", "solo", "source", "as-source"],
   ["solo-master-strip-applied", "solo", "source", "as-source"],
@@ -86,8 +87,9 @@ describe("the solo judges", () => {
     ["solo-mutes-others", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
     ["solo-member-keeps-bus", [{ A: 0, B: S, C: S }, { A: 0, B: 0, C: 0 }], [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
     ["solo-bus-keeps-feeders", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
-    ["solo-sender-silences-fx-return", [{ A: S, B: 0 }, { A: 0, B: 0 }], [{ A: 0, B: 0 }, { A: 0, B: 0 }]],
-    ["solo-pre-send-from-silenced-unit-heard", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
+    ["solo-sender-keeps-fx-return", [{ A: 0, B: 0 }, { A: 0, B: 0 }], [{ A: S, B: 0 }, { A: 0, B: 0 }]],
+    ["solo-silences-pre-send", [{ A: 0, B: S, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }], [{ A: 0, B: 0, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }]],
+    ["solo-on-master-does-not-count", [{ A: 0, B: S }], [{ A: 0, B: 0 }]],
     // the input walk from the master not recursing through g: A (in g) silenced, B and C kept
     ["solo-on-master-silences-nothing", [{ A: 0, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: 0 }, { A: 0, B: 0, C: 0 }]],
     ["solo-nested-keeps-both-buses", [{ A: 0, B: S, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: S, C: 0 }, { A: 0, B: 0, C: 0 }]],
@@ -127,9 +129,9 @@ describe("the solo judges", () => {
       }
     });
   }
-  it("solo-sender-silences-fx-return does not pass when its companion carries no return (a send that never resolved)", () => {
-    const id = "solo-sender-silences-fx-return";
-    expect(row(id).judge([mix(48000, { B: 0 }), mix(48000, { A: S, B: 0 })], ctxFor(id, 48000)).status).toBe("differs");
+  it("solo-silences-pre-send does not pass when its companion carries no Pre send (a send that never resolved)", () => {
+    const id = "solo-silences-pre-send";
+    expect(row(id).judge([mix(48000, { A: 0 }), mix(48000, { A: 0, B: 0, C: 0 })], ctxFor(id, 48000)).status).toBe("differs");
   });
   it("control-solo-as-if-off differs on the silence reader alone: A holds, B is the part that differs", () => {
     const id = "control-solo-as-if-off";

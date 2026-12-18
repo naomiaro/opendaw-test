@@ -262,13 +262,13 @@ for (const RATE of RATES) {
       expect(() => verdict("crusher-bits-4-grid", input => [silent(input)])).toThrow(LevelFloorError);
     });
 
-    it("bit levels are reported beside the manual's 2 / 15 / 255 / 65,535", () => {
+    it("bit levels are reported beside the manual's 3 / 31 / 511 / 131,071", () => {
       const read = verdict("crusher-bits-levels-reported", input => [1, 4, 8, 16].map(bits => quantize(input, bits)));
       expect(read.status).toBe("reported");
       expect(read.values.bits1Distinct).toBe(3);
       // A −1 dBFS sine reaches ±round(0.891 × 15) = ±13 of the 4-bit steps
       expect(read.values.bits4Distinct).toBe(2 * Math.round(dbToGain(-1) * 15) + 1);
-      expect(read.values.bits1Manual).toBe(2);
+      expect(read.values.bits1Manual).toBe(3);
     });
 
     it("boost +12: +6 dB passes, +12 differs", () => {

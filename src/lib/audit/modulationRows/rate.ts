@@ -94,12 +94,12 @@ export const RATE_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "phase-offsets-start", family: "rate", label: "Phase offsets where the shape starts",
-    claim: "manual §5: \"Phase offsets where the shape starts.\" (LFO, Phase 0.25: the sine starts at its peak)",
+    claim: "manual §5: \"Phase offsets where the shape starts: on an LFO by a share of its cycle, on Steps by a share of the pattern, on Random by a share of one step.\" (LFO, Phase 0.25: the sine starts at its peak)",
     authority: "manual", renders: PHASE, judge: fitEach(PHASE),
   }),
   renderRow({
     id: "render-start-anchors", family: "rate", label: "A render from bar 3 equals bar 3 of a render from bar 1",
-    claim: "source: crates/engine/src/modulation.rs:359 — a transport start anchors the turn to the song position (crates/engine/src/lib.rs:2770); a 4-bar sine, so bar 3 is half a turn in; at 187.5 bpm bar 3 is a whole number of quanta at both rates, so within 2.4e-7 (2 ulp at 1.0)",
+    claim: "source: crates/engine/src/modulation.rs:359 — a transport start anchors the turn to the song position (crates/engine/src/lib.rs:2780); a 4-bar sine, so bar 3 is half a turn in; at 187.5 bpm bar 3 is a whole number of quanta at both rates, so within 2.4e-7 (2 ulp at 1.0)",
     authority: "source", renders: ANCHOR_RENDERS, judge: anchorJudge,
   }),
 ];

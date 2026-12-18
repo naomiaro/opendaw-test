@@ -1,6 +1,7 @@
 # openDrum Clap: the room's band does not follow the key as Tone does
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8` (BUG PRESENT at both page rates), filed as [openDAW#639](https://github.com/andremichelle/openDAW/issues/639) (2026-12-17). Posted text: [`drafts/posted-openDAW-639-clap-room-ignores-key.md`](./drafts/posted-openDAW-639-clap-room-ignores-key.md).
+**Answer (0.1.9, 2026-12-18):** **fixed**, the issue is closed; `clap-room` reads FIXED at both page rates.
 **Found by:** reading `clap.rs` for the instrument contract audit's clap rows
 ([note](../2026-12-17-instrument-contract/note.md); the audit reads the hands' band, not the room).
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
@@ -97,3 +98,10 @@ The room-on pairs read identical (or within 0.5 st and 0.5 dB) and the row reads
 
 The high-pass coefficients are shared by every voice (one per `process` call), so a key-aware high-pass would need to
 live in the voice; the maintainer's call.
+
+## Answer on 0.1.9 (2026-12-18)
+
+The fix (`ffe5e4468`) gives each voice its own room high-pass and computes it from Tone times the key
+(`clap.rs:272`, `room_high_coefficients`), as the low-pass already was. Measured: `instrument-claims-debug-demo.html?row=all`
+reads FIXED at both page rates; with the room on, key 48 at Tone 1000 and key 60 at Tone 500, and key 72 against Tone
+2000, differ by 0.00 semitones (`instrument-claims-1797615713819.json`, `instrument-claims-1797615714814.json`).

@@ -1,6 +1,7 @@
 # Steps in Random Mode: a cycle repeats some steps and skips others
 
 **Status:** measured on `@opendaw/studio-sdk@0.1.8`, filed as [openDAW#635](https://github.com/andremichelle/openDAW/issues/635) (2026-12-17). A manual-wording question. Posted text: [`drafts/posted-openDAW-635-steps-random-repeats.md`](./drafts/posted-openDAW-635-steps-random-repeats.md).
+**Answer (0.1.9, 2026-12-18):** **the engine is meant**; the manual is corrected, the issue is closed.
 **Found by:** the modulation audit ([note](../2026-12-17-modulation/note.md)), row `steps-random-reorders`.
 **SDK source read at:** openDAW checkout `e3585b67a` (the 0.1.8 release).
 
@@ -55,3 +56,9 @@ from the pattern), the row's claim is rewritten to the new words.
 ## Internal (never in the issue)
 
 Possibly one manual issue with the loop, Levels 1 and Random Phase questions; the grouping is the user's.
+
+## Answer on 0.1.9 (2026-12-18)
+
+§7 now says "Random picks a step at random for every position, so a step can repeat within a cycle and another can be
+left out. The pick depends only on the position, so it replays identically." The row is `steps-random-picks-per-position`
+now: at least one of six cycles must repeat a step. As-claimed at both page rates (`modulation-summary-1797615551519.json` (48 kHz), `modulation-summary-1797615551769.json` (44.1 kHz)).

@@ -452,8 +452,12 @@ const REVAMP_ROWS: readonly AesRenderRow[] = [
 const IMPULSE_AT = 1;
 const IMPULSE_DBFS = -20;
 const MS_100 = 0.1;
-/** Delay §3 / §9: the repeat ratio at 50 % feedback with the loop's 0.96 */
-const FEEDBACK_RATIO = 0.5 * 0.96;
+/** Delay §9: the gain on the delayed signal, in the output and in the feedback loop */
+const DELAYED_GAIN = 0.96;
+/** Delay §3 / §9: the repeat ratio at 50 % feedback */
+const FEEDBACK_RATIO = 0.5 * DELAYED_GAIN;
+/** Delay §8 / §9: the first echo at Wet −6 dB, "about 0.35 dB below the Wet level" */
+const WET_MINUS_6_ECHO_DB = -6 + 20 * Math.log10(DELAYED_GAIN);
 /** Long enough for an echo 1 s after the impulse, plus a margin */
 const impulse = (echoSeconds: number, side: "both" | "left" = "both") =>
   impulseSignal(IMPULSE_AT, IMPULSE_DBFS, IMPULSE_AT + echoSeconds + 0.25, side);
@@ -532,17 +536,17 @@ const DELAY_ROWS: readonly AesRenderRow[] = [
   }),
   row({
     id: "delay-feedback-50-ratio", device: "delay", label: "Feedback 50 %: repeats × 0.48",
-    claim: "Delay §3 Feedback with §9 \"A small gain reduction (0.96x) is applied in the feedback loop\" — 50 % at"
+    claim: "Delay §3 Feedback with §9 \"each repeat is 0.96 × Feedback of the one before\" — 50 % at"
       + " 100 ms, sync Off: the first five echoes, each of the four ratios between them 0.5 × 0.96 (−6.38 dB, 0.1 dB)",
     signal: MS_SIGNAL, reference: null, renders: [{ label: "feedback 0.5, 100 ms", build: ms(100, { feedback: 0.5 }) }],
     judge: judgeEchoRatio(MS_100, FEEDBACK_RATIO, 4, LEVEL_TOLERANCE_DB),
   }),
   row({
     id: "delay-wet-minus-6", device: "delay", label: "Wet −6 dB",
-    claim: "Delay §8 Wet: \"Level of the delayed signal\" — wet −6 dB at 100 ms, sync Off: the first echo 6 dB under the"
-      + " input (0.1 dB)",
+    claim: "Delay §8 Wet with §9 \"every echo sits about 0.35 dB below the Wet level\" — wet −6 dB at 100 ms, sync Off:"
+      + " the first echo 6.35 dB under the input (0.1 dB)",
     signal: MS_SIGNAL, reference: null, renders: [{ label: "wet −6, 100 ms", build: ms(100, { wet: -6 }) }],
-    judge: judgeFirstEchoLevel(MS_100, -6, LEVEL_TOLERANCE_DB),
+    judge: judgeFirstEchoLevel(MS_100, WET_MINUS_6_ECHO_DB, LEVEL_TOLERANCE_DB),
   }),
   row({
     id: "delay-cross-0", device: "delay", label: "Cross 0 %: left stays left",
