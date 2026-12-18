@@ -2,9 +2,10 @@
 // Plain Node must load this file: no SDK value imports.
 
 export type StepId =
-  | "playing" | "stop" | "sleep-while-stopped" | "sleep" | "toggle-1" | "toggle-2" | "toggle-3" | "wake" | "play" | "overload" | "play-again";
+  | "playing" | "stop" | "sleep-while-stopped" | "sleep" | "toggle-1" | "toggle-2" | "toggle-3" | "play"
+  | "sleep-2" | "wake" | "overload" | "play-again" | "overload-wake";
 
-/** One step: an action, then a window in which the transport is read every frame. */
+/** One step: an action, then a window whose second half and end are read. */
 export interface StepRead {
   readonly step: StepId;
   /** `engine.isPlaying` right after the call, in the same task */
@@ -32,8 +33,9 @@ export type Verdict = "BUG PRESENT" | "FIXED" | "INCONCLUSIVE";
 /**
  * BUG PRESENT: after `sleep()` and after `handleCpuOverload()` the transport stands while `isPlaying` settles on true,
  * and the button calls stop three times without starting playback. FIXED: it settles on false both times and the
- * button's first press plays. `wake` is reported, not judged: after it alone, false says that the stop had reached the
- * engine and only its report was old. The controls: playing, a plain stop, a sleep while stopped, and `play()` waking the engine.
+ * button's first press plays. `wake` (right after `sleep-2`, no stop called in between) is reported, not judged:
+ * false there says that the stop of `sleep()` itself had reached the engine and only its report was old. `overload-wake`,
+ * reported too, is the workaround: `wake()` in the same task as the overload. The controls: playing, a plain stop, a sleep while stopped, and `play()` waking the engine.
  */
 export function judge(reads: ReadonlyMap<StepId, StepRead>): { verdict: Verdict; reason: string } {
   const of = (step: StepId): StepRead => {

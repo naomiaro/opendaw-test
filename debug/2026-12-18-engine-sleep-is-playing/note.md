@@ -14,7 +14,7 @@ overload, in seven of seven runs.
 ## What happens
 
 `engine.sleep()` is how the SDK stops playback on an overload (`Project.handleCpuOverload`, `BufferUnderrunDetector`).
-`isPlaying` goes to false in the call and back to true with the next engine state, 6 to 23 ms later, and stays there.
+`isPlaying` goes to false in the call and back to true with the next engine state, within 25 ms, and stays there.
 The position stands still and the output is silent.
 
 A play/stop button that follows `isPlaying` (`isPlaying ? stop() : play()`) therefore calls `stop()` on every press, and
@@ -26,25 +26,30 @@ Chrome 159 (Playwright), macOS. One run; position is what it moved in 600 ms, ou
 
 | Step | button called | `isPlaying` at once | `isPlaying` 1.2 s later | position moved | output |
 |---|---|---|---|---|---|
-| `engine.play()` (control) | | false | true, after 21 ms | 1170 pulses | 0.10 |
-| `engine.stop(true)` (control) | | true | false, after 18 ms | 0 | 0 |
+| `engine.play()` (control) | | false | true, after 20 ms | 1165 pulses | 0.10 |
+| `engine.stop(true)` (control) | | true | false, after 24 ms | 0 | 0 |
 | `engine.sleep()` while stopped (control) | | false | false | 0 | 0 |
-| `engine.sleep()` while playing | | false | **true, after 5.7 ms** | 0 | 0 |
+| `engine.sleep()` while playing | | false | **true, after 9.9 ms** | 0 | 0 |
 | play/stop button, three presses | stop, stop, stop | true | **true** | 0 | 0 |
-| `engine.wake()`, nothing else | | true | false, after 22 ms | 0 | 0 |
-| `engine.play()` (control) | | false | true, after 18 ms | 1170 | 0.10 |
-| `project.handleCpuOverload()` while playing | | false | **true, after 16 ms** | 0 | 0 |
+| `engine.play()` (control) | | true | true | 1148 | 0.10 |
+| `engine.sleep()` while playing, again | | false | **true, after 7.1 ms** | 0 | 0 |
+| `engine.wake()`, nothing called in between | | true | false, after 30 ms | 0 | 0 |
+| `project.handleCpuOverload()` while playing | | false | **true, after 0.5 ms** | 0 | 0 |
 | `engine.play()` (control) | | true | true | 1165 | 0.10 |
+| `project.handleCpuOverload()`, then `engine.wake()` at once | | false | false | 0 | 0 |
 
-Runs: two of the page as it stands, BUG PRESENT in both, and one before the `wake()` step was added, which read the same.
+In the last row `isPlaying` read true from 24 to 41 ms after the call in this run, and never in the other.
 
-The `wake()` row says which half is wrong: the engine renders again and reports false with the position standing, so the
-stop had reached it. Only the report made while asleep was old.
+Runs: two of the page as it stands, BUG PRESENT in both. Three runs of earlier versions, without the second sleep and the
+last row, read the same on the steps they share.
+
+The `wake()` row says which half is wrong: with no stop called since `sleep()`, the engine renders again and reports false
+with the position standing. So the stop of `sleep()` itself had reached it, and only the report made while asleep was old.
 
 ## Not measured
 
 - Sleep during a recording. By the code below `isRecording` would stay true as well.
-- `BufferUnderrunDetector`. It polls while `isPlaying` is true (`BufferUnderrunDetector.ts:26-27`), so by the code it would
+- `BufferUnderrunDetector`. It polls while `isPlaying` is true (`BufferUnderrunDetector.ts:21-22`), so by the code it would
   start polling again on the engine it has just put to sleep.
 - Firefox, Safari; the 44.1 and 48 kHz page rates side by side.
 
@@ -68,8 +73,11 @@ that write repeats the old state.
 
 ## Working around it
 
-Call `engine.play()` to start again, not a toggle on `isPlaying`. Where a toggle is wired, call `engine.wake()` once the
-overload notice arrives: the engine renders its stopped state and `isPlaying` turns false.
+Call `engine.play()` to start again, not a toggle on `isPlaying`. Where a toggle is wired, call `engine.wake()` on the
+overload: the engine renders its stopped state and `isPlaying` settles on false (the last row; it can show true for a
+frame or two first). Two limits, read from code and not run: the overload reaches an app as a `RuntimeNotifier.notify`
+message, so only with a notifier installed; and waking turns the DSP back on, so a project that is over budget even when
+stopped would reach the overload handler again.
 
 ## After a fix
 

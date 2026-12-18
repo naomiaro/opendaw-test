@@ -15,18 +15,18 @@ A button wired as `isPlaying ? stop() : play()` then calls `stop()` on every pre
 | | `isPlaying` | position | output |
 |---|---|---|---|
 | `engine.stop(true)` while playing | false | stands | silent |
-| `engine.sleep()` while playing | false in the call, **true after 5.7 ms** and from then on | stands | silent |
+| `engine.sleep()` while playing | false in the call, **true after 9.9 ms** and from then on | stands | silent |
 | the toggle above, pressed three times | true; it called `stop()` each time | stands | silent |
-| then `engine.wake()` alone | false | stands | silent |
 | then `engine.play()` | true | moves | plays |
-| `project.handleCpuOverload()` while playing | false in the call, **true after 16 ms** and from then on | stands | silent |
+| `engine.sleep()` while playing, then `engine.wake()` and nothing else | true while asleep, false after `wake()` | stands | silent |
+| `project.handleCpuOverload()` while playing | false in the call, **true after 0.5 ms** and from then on | stands | silent |
 
-After `wake()` the engine reports false without anything else being called, so the stop had reached it; only the state sent while asleep was old. A real overload (blocks over budget with `debug.dspLoadMeasurement` on) showed the same in seven of seven runs on another page.
+The `wake()` row had no other call in between, so the stop that `sleep()` sends had reached the engine; only the state sent while asleep was old. A real overload (blocks over budget with `debug.dspLoadMeasurement` on) showed the same in seven of seven runs on another page.
 
 Page (about 20 seconds, silent, self-classifying): https://opendaw-test.pages.dev/engine-sleep-is-playing-debug-demo.html
 Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-engine-sleep-is-playing/note.md
 
-**Cause, as read:** a sleeping processor skips the render and writes the engine state for the main thread (`packages/studio/core-wasm/src/processor.ts:435-438`). `isPlaying` in it comes from the engine's state bytes (`processor.ts:214-223`), and those are written in one place, at the end of `render` (`crates/engine/src/lib.rs:2346`). `sleep()` sends `stop(true)`, which changes the transport but not the bytes, so the last playing block's state is sent until the engine renders again. `plans/playbackstats.md` ("Recovery", item 2) describes the same symptom and that state write as its fix.
+**Cause, as read:** a sleeping processor skips the render and writes the engine state for the main thread (`packages/studio/core-wasm/src/processor.ts:435-438`). `isPlaying` in it comes from the engine's state bytes (`processor.ts:214-223`), and those are written in one place, at the end of `render` (`crates/engine/src/lib.rs:2346`). `sleep()` sends `stop(true)`, which changes the transport but not the bytes, so the last playing block's state is sent until the engine renders again. `plans/playbackstats.md` ("Recovery", item 2) describes the same symptom on the earlier TypeScript engine, and that state write as its fix there.
 
 **Not run:** sleep during a recording (`isRecording` is read from the same bytes); `BufferUnderrunDetector`, which polls while `isPlaying` is true; Firefox and Safari.
 

@@ -7,7 +7,7 @@ const stuck = { ...off, settled: true } as const;
 type Values = Omit<StepRead, "step">;
 const base: Record<StepId, Values> = {
   playing: on, stop: off, "sleep-while-stopped": off, sleep: stuck,
-  "toggle-1": { ...stuck, called: "stop" }, "toggle-2": { ...stuck, called: "stop" }, "toggle-3": { ...stuck, called: "stop" }, wake: off,
+  "toggle-1": { ...stuck, called: "stop" }, "toggle-2": { ...stuck, called: "stop" }, "toggle-3": { ...stuck, called: "stop" }, "sleep-2": stuck, wake: off, "overload-wake": off,
   play: on, overload: stuck, "play-again": on,
 };
 const verdictOf = (change: Partial<Record<StepId, Values>> = {}) =>

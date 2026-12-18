@@ -4,7 +4,8 @@
 // `BufferUnderrunDetector`). It sets `isPlaying` to false, stops the transport and halts the DSP. This page puts a
 // playing engine to sleep and reads what `engine.isPlaying` says once the engine's next state has arrived, beside the
 // position and the output level. Then it presses a play/stop button the way an app wires one
-// (`isPlaying ? stop() : play()`) three times, and last calls `engine.wake()` alone, which lets the engine render again.
+// (`isPlaying ? stop() : play()`) three times. Then it sleeps the engine again and calls `engine.wake()` alone, which
+// lets it render, and last calls `wake()` in the same task as an overload.
 //
 // Controls: playing; a plain stop; a sleep while already stopped; `engine.play()` called directly, which must wake the
 // engine. `Project.handleCpuOverload()` is called directly; a real overload reaching it is measured on
@@ -36,10 +37,12 @@ const LABELS: Record<StepId, string> = {
   "toggle-1": "play/stop button, press 1",
   "toggle-2": "play/stop button, press 2",
   "toggle-3": "play/stop button, press 3",
-  wake: "engine.wake(), nothing else",
-  play: "engine.play() (control: plays the engine)",
+  play: "engine.play() (control: wakes the engine)",
+  "sleep-2": "engine.sleep() while playing, again",
+  wake: "engine.wake(), nothing called in between",
   overload: "project.handleCpuOverload() while playing",
   "play-again": "engine.play() (control: wakes the engine)",
+  "overload-wake": "project.handleCpuOverload(), then engine.wake() at once",
 };
 type Final = { verdict: Verdict | "HUNG" | "THREW"; reason: string };
 /** `isPlaying` changes within the step, as ms after the call */
@@ -133,10 +136,14 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
     await step("toggle-1", press);
     await step("toggle-2", press);
     await step("toggle-3", press);
-    await step("wake", () => engine.wake());
     await step("play", () => engine.play());
+    await step("sleep-2", () => engine.sleep());
+    await step("wake", () => engine.wake());
+    engine.play();
+    await sleep(500);
     await step("overload", () => project.handleCpuOverload());
     await step("play-again", () => engine.play());
+    await step("overload-wake", () => { project.handleCpuOverload(); engine.wake(); });
     return judge(reads);
   } finally {
     for (const undo of cleanup.reverse()) { try { undo(); } catch (error) { console.warn(`[engine-sleep] cleanup: ${String(error)}`); } }

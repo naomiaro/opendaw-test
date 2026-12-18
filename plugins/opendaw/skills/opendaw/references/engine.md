@@ -106,7 +106,7 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
   default. (upstream: packages/studio/core/src/EngineWorklet.ts, project/Project.ts `handleCpuOverload`)
 - After that sleep `engine.isPlaying` reads `true` while the position stands and the output is silent, so a toggle wired as
   `isPlaying ? stop() : play()` calls `stop()` for ever and playback never comes back. Restart with `engine.play()`, or
-  call `engine.wake()` when the notice arrives: `isPlaying` then turns false. (measured:
+  call `engine.wake()` on the overload notice: `isPlaying` settles on false (this turns the DSP back on). (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-engine-sleep-is-playing/note.md)
 - Dropout counts come from the browser: `audioContext.playbackStats.underrunEvents` (Chromium only; feature-check
   it). The SDK's `BufferUnderrunDetector` (studio-core) has no public getter and writes nothing to the console;
