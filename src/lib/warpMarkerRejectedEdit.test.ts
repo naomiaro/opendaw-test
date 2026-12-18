@@ -1,6 +1,6 @@
 /**
  * FLIPS WHEN FIXED: an edit the SDK's WarpMarkerGuard rejects stays in the project
- * (debug/2026-12-18-rejected-marker-edit-stays/note.md). Asserts the defect as measured; when a release makes these
+ * (openDAW#642, debug/2026-12-18-rejected-marker-edit-stays/note.md). Asserts the defect as measured; when a release makes these
  * fail, invert them. The controls (an edit function that throws, a missing mandatory pointer) already roll back.
  */
 import { describe, expect, it, vi } from "vitest";

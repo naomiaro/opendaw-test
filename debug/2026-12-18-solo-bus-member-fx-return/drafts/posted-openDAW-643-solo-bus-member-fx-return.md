@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-18:** https://github.com/andremichelle/openDAW/issues/643
 **Target:** andremichelle/openDAW (issue)
 **Title:** Question: is a soloed group bus meant to silence its members' FX returns?
 

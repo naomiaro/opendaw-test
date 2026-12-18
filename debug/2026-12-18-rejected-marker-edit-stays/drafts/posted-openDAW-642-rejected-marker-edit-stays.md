@@ -1,4 +1,4 @@
-**Not posted.**
+**Posted 2026-12-18:** https://github.com/andremichelle/openDAW/issues/642
 **Target:** andremichelle/openDAW (issue)
 **Title:** An edit rejected by WarpMarkerGuard stays in the project and has no undo step
 
