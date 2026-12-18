@@ -508,7 +508,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `dsp-load-clock-restart-debug-demo.html` once (real click, about 80 seconds, silent, no hardware). It restarts the
   clock behind a playing engine and judges the measured blocks against the wall time. BUG PRESENT (6 of 6 restarts) is the
   known reading in Chrome; FIXED there is the fix landing, INCONCLUSIVE a control that failed. Note
-  `debug/2026-12-15-dsp-load-clock-restart/note.md`.
+  `debug/2026-12-15-dsp-load-clock-restart/note.md` (openDAW#644).
 - After SDK upgrades, also run `capture-armed-without-input-debug-demo.html` once (real click, about twenty seconds,
   silent, no microphone). It arms a capture with `getUserMedia` patched to reject. Expect FIXED with
   `data-after-refusal="disarmed"`, `data-signal="notice"`, `data-retry="no-retry"`: a refused input disarms the capture

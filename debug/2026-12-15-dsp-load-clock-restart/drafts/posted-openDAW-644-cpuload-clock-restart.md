@@ -1,5 +1,4 @@
-Not posted.
-Target: andremichelle/openDAW
+Posted 2026-12-18: https://github.com/andremichelle/openDAW/issues/644
 Title: `cpuLoad` reads hundreds of thousands of percent when the DSP-load clock restarts within two seconds
 
 ---

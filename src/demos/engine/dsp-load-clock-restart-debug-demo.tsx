@@ -1,4 +1,4 @@
-// Repro for debug/2026-12-15-dsp-load-clock-restart/note.md.
+// Repro for debug/2026-12-15-dsp-load-clock-restart/note.md (openDAW#644).
 //
 // With `debug.dspLoadMeasurement` on, the engine times every block on a clock that a worker writes into shared memory
 // (`HRClockWorker`). Releasing the last lease terminates that worker; the next lease starts another one. This page
@@ -357,7 +357,7 @@ const App: React.FC = () => {
         <Flex direction="column" gap="4">
           <BackLink />
           <Flex align="center" gap="3"><MoisesLogo /><Heading size="7">DSP load across a clock restart</Heading></Flex>
-          <DebugLinkBar links={[{
+          <DebugLinkBar links={[{ label: "openDAW#644", href: "https://github.com/andremichelle/openDAW/issues/644", kind: "note" }, {
             label: "Note: debug/2026-12-15-dsp-load-clock-restart/note.md", kind: "note",
             href: "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md",
           }]} />

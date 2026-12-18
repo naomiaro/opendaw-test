@@ -1,7 +1,7 @@
 # `cpuLoad` reads seconds-long blocks after the DSP-load clock restarts
 
-**Status:** measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Not filed; the draft
-([drafts/TO-REVIEW-opendaw.md](./drafts/TO-REVIEW-opendaw.md)) waits for a read.
+**Status:** measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Filed as
+[openDAW#644](https://github.com/andremichelle/openDAW/issues/644) ([as posted](./drafts/posted-openDAW-644-cpuload-clock-restart.md)).
 
 **Page:** `dsp-load-clock-restart-debug-demo.html`. A real click on Run, silent, no hardware, about 80 seconds, one
 run per load, the tab visible. Verdict on `#verdict[data-verdict]`, one table row per arm, the summary in
