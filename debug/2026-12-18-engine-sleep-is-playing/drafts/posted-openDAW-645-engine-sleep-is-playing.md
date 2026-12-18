@@ -1,5 +1,4 @@
-Not posted.
-Target: andremichelle/openDAW
+Posted 2026-12-18: https://github.com/andremichelle/openDAW/issues/645
 Title: `engine.isPlaying` goes back to true after `engine.sleep()`, so a play/stop toggle cannot restart playback after an overload
 
 ---

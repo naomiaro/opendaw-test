@@ -1,4 +1,4 @@
-// Repro for debug/2026-12-18-engine-sleep-is-playing/note.md.
+// Repro for debug/2026-12-18-engine-sleep-is-playing/note.md (openDAW#645).
 //
 // `engine.sleep()` is how the SDK stops playback on an overload (`Project.handleCpuOverload`,
 // `BufferUnderrunDetector`). It sets `isPlaying` to false, stops the transport and halts the DSP. This page puts a
@@ -185,7 +185,7 @@ const App: React.FC = () => {
         <Flex direction="column" gap="4">
           <BackLink />
           <Flex align="center" gap="3"><MoisesLogo /><Heading size="7">isPlaying on a sleeping engine</Heading></Flex>
-          <DebugLinkBar links={[{
+          <DebugLinkBar links={[{ label: "openDAW#645", href: "https://github.com/andremichelle/openDAW/issues/645", kind: "note" }, {
             label: "Note: debug/2026-12-18-engine-sleep-is-playing/note.md", kind: "note",
             href: "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-engine-sleep-is-playing/note.md",
           }]} />

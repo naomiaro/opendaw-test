@@ -1,7 +1,7 @@
 # `engine.isPlaying` reads true on an engine that was put to sleep
 
-**Status:** measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Not filed; the draft
-([drafts/TO-REVIEW-openDAW.md](./drafts/TO-REVIEW-openDAW.md)) waits for a read.
+**Status:** measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Filed as
+[openDAW#645](https://github.com/andremichelle/openDAW/issues/645) ([as posted](./drafts/posted-openDAW-645-engine-sleep-is-playing.md)).
 
 **Page:** `engine-sleep-is-playing-debug-demo.html`. A real click on Run, silent, no hardware, about 20 seconds, one run
 per load, the tab visible. Verdict on `#verdict[data-verdict]`, the summary in
