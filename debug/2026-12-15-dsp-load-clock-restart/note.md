@@ -64,7 +64,8 @@ second engine on the same project, which throws "Already connected"
 ### Seen on the way, not followed up
 
 After the real overload put the engine to sleep, `engine.isPlaying` read `true` while the position stood still, in
-all seven runs. Not traced, no page of its own.
+all seven runs. Followed up in
+`debug/2026-12-18-engine-sleep-is-playing/note.md`.
 
 ## Not measured
 

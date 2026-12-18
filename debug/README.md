@@ -6,6 +6,7 @@ Documented bugs and open questions from working with the OpenDAW SDK. Each inves
 
 Drafts that are written and not posted. Find them at any time with `ls debug/*/drafts/TO-REVIEW-*`.
 
+- [`engine.isPlaying` goes back to true after `engine.sleep()` — openDAW](./2026-12-18-engine-sleep-is-playing/drafts/TO-REVIEW-openDAW.md): measured on 0.1.9, ready for a read.
 
 From the export regression harness, 2026-11-06 (the two openDAW drafts were filed as openDAW#533 and #534 on 2026-11-08):
 
@@ -49,6 +50,7 @@ From the export regression harness, 2026-11-06 (the two openDAW drafts were file
 
 | Started | Investigation | What | Status | Repro page | Drafts |
 |---|---|---|---|---|---|
+| 2026-12-18 | [engine-sleep-is-playing](./2026-12-18-engine-sleep-is-playing/note.md) | What does `engine.isPlaying` say once an overload has put the engine to sleep? | **Measured (0.1.9), BUG PRESENT:** true, with the position standing and the output silent; a play/stop button that follows it calls stop every time. `engine.wake()` alone turns it false: the stop had arrived, the state sent while asleep is old | [`engine-sleep-is-playing-debug-demo.html`](../engine-sleep-is-playing-debug-demo.html) | [waiting for a read](./2026-12-18-engine-sleep-is-playing/drafts/TO-REVIEW-openDAW.md) |
 | 2026-12-18 | [rejected-marker-edit-stays](./2026-12-18-rejected-marker-edit-stays/note.md) | Is an edit that WarpMarkerGuard rejects rolled back? | **Measured (0.1.9, Node):** no, it stays with no undo step and blocks later marker edits until the pair is separated. Filed as openDAW#642. | `src/lib/warpMarkerRejectedEdit.test.ts` | [openDAW#642](./2026-12-18-rejected-marker-edit-stays/drafts/posted-openDAW-642-rejected-marker-edit-stays.md) |
 | 2026-12-18 | [tubular-live-tuning](./2026-12-18-tubular-live-tuning/note.md) | Does an existing Tubular follow a change of the project's A4? | **Measured (0.1.9, live, 48 / 44.1 kHz):** no, each keeps the A4 of its creation; 15 other pitched instruments follow. Filed as openDAW#641. | [`tubular-live-tuning-debug-demo.html`](../tubular-live-tuning-debug-demo.html) | [openDAW#641](./2026-12-18-tubular-live-tuning/drafts/posted-openDAW-641-tubular-live-tuning.md) |
 | 2026-12-18 | [solo-bus-member-fx-return](./2026-12-18-solo-bus-member-fx-return/note.md) | Does a soloed bus keep its members' FX returns? | **Measured (0.1.9, offline, 48 / 44.1 kHz):** no, the return goes silent and the member stays through the bus alone. A question, filed as openDAW#643. | [`mixer-routing-audit-debug-demo.html`](../mixer-routing-audit-debug-demo.html) | [openDAW#643](./2026-12-18-solo-bus-member-fx-return/drafts/posted-openDAW-643-solo-bus-member-fx-return.md) |

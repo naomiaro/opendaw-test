@@ -509,6 +509,10 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   clock behind a playing engine and judges the measured blocks against the wall time. BUG PRESENT (6 of 6 restarts) is the
   known reading in Chrome; FIXED there is the fix landing, INCONCLUSIVE a control that failed. Note
   `debug/2026-12-15-dsp-load-clock-restart/note.md` (openDAW#644).
+- After an SDK upgrade that touches `engine.sleep()` / `wake()` or the engine state, run
+  `engine-sleep-is-playing-debug-demo.html` once (real click, about 20 seconds, silent, no hardware). BUG PRESENT (a
+  sleeping engine reads `isPlaying` true) is the known reading; FIXED is the fix landing. Note
+  `debug/2026-12-18-engine-sleep-is-playing/note.md`.
 - After SDK upgrades, also run `capture-armed-without-input-debug-demo.html` once (real click, about twenty seconds,
   silent, no microphone). It arms a capture with `getUserMedia` patched to reject. Expect FIXED with
   `data-after-refusal="disarmed"`, `data-signal="notice"`, `data-retry="no-retry"`: a refused input disarms the capture
