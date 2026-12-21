@@ -1,6 +1,6 @@
 # An edit the warp marker guard rejects stays in the project
 
-**Status:** measured on SDK 0.1.9. Filed 2026-12-18: [openDAW#642](https://github.com/andremichelle/openDAW/issues/642) ([as posted](./drafts/posted-openDAW-642-rejected-marker-edit-stays.md)).
+**Status:** FIXED in 0.1.10 (`74ae6fc5a`), measured 2026-12-21 in Node; see "Fixed in 0.1.10" at the end. Was measured on SDK 0.1.9. Filed 2026-12-18: [openDAW#642](https://github.com/andremichelle/openDAW/issues/642) ([as posted](./drafts/posted-openDAW-642-rejected-marker-edit-stays.md)).
 
 ## Repro
 
@@ -52,9 +52,19 @@ throw at the end of a transaction.
 - Two regions sharing one set of warp markers: `AudioRegionBoxAdapter.copyTo` clones the play mode (read from the source).
 - `changeSpeed` into the next region: overlap, trimmed by `copy()`; an entry in `docs/known-sdk-limitations.md`.
 
-## After a fix
+## Fixed in 0.1.10
 
-The first describe block's tests fail. Invert them.
+`74ae6fc5a` adds `BoxGraph.subscribeValidation`: a check that runs inside `endTransaction` once the pointers are resolved,
+and whose error rolls the transaction back before any listener hears of it. `WarpMarkerGuard` is now such a validator. A
+validator only reads: a field write during validation is refused (`BoxGraph.assertWritable`). `deterministicReconcile` keeps
+the lowest uuid per position when two live peers each move a marker onto one position (not provoked here).
+
+**Measured (2026-12-21, Node, 0.1.10):** the first describe block's five tests failed on the bump as predicted and were
+inverted. They now pin the fix: the rejected edit throws and the markers read 0, 101, 102, 3840 again; undo takes back the
+earlier edit; the next edit of another marker works; a `SyncSource` is sent nothing for the rejected edit, ever;
+`changeSpeed(region, 2)` throws and leaves markers and duration untouched with no undo step. The "is cleared by moving or
+deleting" test was dropped: nothing stays to clear. Flip-proof: with the 0.1.9 `graph.js`, `primitive.js`, `pointer.js` and
+`WarpMarkerGuard.js` swapped back in, the five tests fail; with the 0.1.10 files they pass.
 
 ## Fix idea (internal, not for the issue)
 

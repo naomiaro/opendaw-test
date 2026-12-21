@@ -93,20 +93,21 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - `engine.cpuLoad` (`ObservableValue<number>`) is already an integer percent of the block budget — the worst block
   of the last second, updated once a second, above 100 on an overrun. Do not multiply by 100. `project.engine` is a
   facade that re-subscribes to each new engine node, so a subscription to its `cpuLoad` survives a worklet restart
-  (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.9 tag). `engine.perfBuffer` /
+  (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.10 tag). `engine.perfBuffer` /
   `perfIndex` hold the per-block milliseconds.
-- Swapping to a new project, start its engine before releasing the old one's, so the DSP-load clock keeps a lease. When the last lease goes and
-  a new one comes within about two seconds (preference off and on, `releaseWorklet()` then `startAudioWorklet()`),
-  `cpuLoad` reads hundreds of thousands of percent for a few updates: in Chrome the terminated clock worker goes on
-  writing for 2 s beside the new one. On one project, which cannot run two
-  engines ("Already connected"), ignore the first few seconds of readings. (measured:
-  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md)
+- The DSP-load clock is a worker that writes epoch time into shared memory while any engine holds a lease; releasing
+  the last lease and taking one again (preference off and on, `releaseWorklet()` then `startAudioWorklet()`) starts a
+  new worker, and `cpuLoad` reads normally across it (measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md). After a pause
+  longer than about two seconds one of three runs read a single block about a second long (one `cpuLoad` update in the
+  tens of thousands of percent): treat one absurd reading right after the measurement comes back on as noise (measured
+  once: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md).
 - With measurement on, 30 consecutive overrunning blocks put the engine to sleep (playback stops, a notice through
   `RuntimeNotifier.notify`) while the studio preference `engine["stop-playback-when-overloading"]` is true, its
   default. (upstream: packages/studio/core/src/EngineWorklet.ts, project/Project.ts `handleCpuOverload`)
-- After that sleep `engine.isPlaying` reads `true` while the position stands and the output is silent, so a toggle wired as
-  `isPlaying ? stop() : play()` calls `stop()` for ever and playback never comes back. Restart with `engine.play()`, or
-  call `engine.wake()` on the overload notice: `isPlaying` settles on false (this turns the DSP back on). (measured:
+- After that sleep `engine.isPlaying` reads `false` at once, then `true` again for one update about 13–15 ms later, then
+  `false` from about 32 ms on (the late `true` is inferred to be a state already in flight, not traced), so a toggle wired as `isPlaying ? stop() : play()` plays on the next press; `play()`
+  wakes the engine. (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-engine-sleep-is-playing/note.md)
 - Dropout counts come from the browser: `audioContext.playbackStats.underrunEvents` (Chromium only; feature-check
   it). The SDK's `BufferUnderrunDetector` (studio-core) has no public getter and writes nothing to the console;

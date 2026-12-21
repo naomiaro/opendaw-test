@@ -367,7 +367,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `src/lib/audit/audioEffectSemanticsRows.ts` and `audioEffectSemanticsRows/`, judges
   `src/lib/audit/audioEffectSemanticsJudges.ts`, note `debug/2026-12-16-audio-effect-semantics/note.md`.
 - After SDK upgrades, also run the mixer and routing audit: `mixer-routing-audit-debug-demo.html` then `?rate=44100` — a
-  real click on Run audit once "Ready" shows, deterministic, offline, no hardware, about five seconds (66 rows). Each row
+  real click on Run audit once "Ready" shows, deterministic, offline, no hardware, about five seconds (67 rows). Each row
   is one claim of the mixer manuals (fader, pan, mute, sends, buses, group buses, solo, delay compensation) or, marked
   `source`, a rule of the engine's source the manuals leave out (send Pre / Post, send pan, solo through nested
   buses), rendered offline; delay compensation is read inside ONE render (dry and latent paths panned apart),
@@ -375,7 +375,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `differs`. Expect every row OK (`as-claimed`, `as-source`; `differs` for the `control-*` rows), no expected not-OK rows.
   Any row not OK or an errored row is the finding (an `error` on the Pre-send pan or mute row can be the engine, not the
   harness). A `?family=` run leaves out the controls: follow it with `?family=control`. A
-  finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="66,0,0"` (ok, not ok, errored)
+  finished run leaves `#audit-state` at `data-audit-state="done"` with `data-counts="67,0,0"` (ok, not ok, errored)
   and its summary in `.verify-output/mixer-routing-summary-<token>.json` (`done:no-summary` on a host without the
   sink, `done:upload-failed` when the upload failed otherwise: the rows stand, the file is missing).
   Rows `src/lib/audit/mixerRoutingRows.ts` and `mixerRoutingRows/`, judges `src/lib/audit/mixerRoutingJudges.ts`,
@@ -507,13 +507,14 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `drive-safari.ts`); `?input=mic` repeats the direct rows on the real microphone (the browser asks).
 - After an SDK upgrade that touches the DSP-load clock (`HRClockWorker`, `HRClock`, the perf buffer), run
   `dsp-load-clock-restart-debug-demo.html` once (real click, about 80 seconds, silent, no hardware). It restarts the
-  clock behind a playing engine and judges the measured blocks against the wall time. BUG PRESENT (6 of 6 restarts) is the
-  known reading in Chrome; FIXED there is the fix landing, INCONCLUSIVE a control that failed. Note
-  `debug/2026-12-15-dsp-load-clock-restart/note.md` (openDAW#644).
+  clock behind a playing engine and judges the measured blocks against the wall time. Expect FIXED (openDAW#644,
+  fixed in 0.1.10); BUG PRESENT is the defect back, INCONCLUSIVE a control that failed. Note
+  `debug/2026-12-15-dsp-load-clock-restart/note.md`. Also read the "preference off 3 s" arm, which the verdict does not
+  judge: one block of about a second there is the candidate in `debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md`.
 - After an SDK upgrade that touches `engine.sleep()` / `wake()` or the engine state, run
-  `engine-sleep-is-playing-debug-demo.html` once (real click, about 20 seconds, silent, no hardware). BUG PRESENT (a
-  sleeping engine reads `isPlaying` true) is the known reading; FIXED is the fix landing. Note
-  `debug/2026-12-18-engine-sleep-is-playing/note.md` (openDAW#645).
+  `engine-sleep-is-playing-debug-demo.html` once (real click, about 20 seconds, silent, no hardware). Expect FIXED
+  (openDAW#645, fixed in 0.1.10); BUG PRESENT (a sleeping engine reads `isPlaying` true) is the defect back. Note
+  `debug/2026-12-18-engine-sleep-is-playing/note.md`.
 - After SDK upgrades, also run `capture-armed-without-input-debug-demo.html` once (real click, about twenty seconds,
   silent, no microphone). It arms a capture with `getUserMedia` patched to reject. Expect FIXED with
   `data-after-refusal="disarmed"`, `data-signal="notice"`, `data-retry="no-retry"`: a refused input disarms the capture

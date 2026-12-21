@@ -1406,6 +1406,76 @@ difference: integrated reads −23.26 or −23.27 in cases 1 to 4 where Node rea
 the signal was fed with nothing before or after it; in the engine it sits between silences.
 Whether that is the cause was not tested.
 
+### SDK 0.1.10, 48 kHz, 2026-12-21, Chrome on macOS
+
+Run `loudness-audit-1797880279548.json`, 28 of 28 `pass`; every judged figure as on 0.1.9; the unjudged LRA readouts of the 3341 peak rows within 0.1 LU of it. The output device at 44.1 kHz. Served from a second dev server (`localhost:5185`, the same checkout), see the MIDI input register's "SDK 0.1.10". The range does not touch the meter; the engine wasm is new (`changelogs/sdk-0.1.9-to-0.1.10-changes.md`).
+
+| Row | Verdict | Meter (error) | 5 s after the end |
+|---|---|---|---|
+| `3341-1` | pass | integrated −22.97 (+0.03), maxMomentary −22.99 (+0.01), maxShortTerm −22.99 (+0.01) | I −22.97, LRA 4.30, peak −22.99 |
+| `3341-2` | pass | integrated −32.97 (+0.03), maxMomentary −32.99 (+0.01), maxShortTerm −32.99 (+0.01) | I −32.97, LRA 4.20, peak −32.99 |
+| `3341-3` | pass | integrated −22.96 (+0.04) | I −22.96, LRA 13.00, peak −22.99 |
+| `3341-4` | pass | integrated −22.96 (+0.04) | I −22.96, LRA 13.00, peak −22.99 |
+| `3341-5` | pass | integrated −22.95 (+0.05) | I −22.95, LRA 6.00, peak −19.99 |
+| `3342-1` | pass | range 10.00 (+0.00) | I −22.55, LRA 10.00, peak −19.99 |
+| `3342-2` | pass | range 5.00 (+0.00) | I −16.78, LRA 5.00, peak −14.99 |
+| `3342-3` | pass | range 20.00 (+0.00) | I −19.97, LRA 20.00, peak −19.99 |
+| `3342-4` | pass | range 15.00 (+0.00) | I −24.45, LRA 15.00, peak −19.99 |
+| `3341-15` | pass | peak −6.02 (−0.02) | I −2.75, LRA 9.30, peak −6.02 |
+| `3341-16` | pass | peak −5.98 (+0.02) | I −2.75, LRA 9.30, peak −5.98 |
+| `3341-17` | pass | peak −6.31 (−0.31) | I −2.75, LRA 9.30, peak −6.31 |
+| `3341-18` | pass | peak −6.03 (−0.03) | I −2.75, LRA 9.40, peak −6.03 |
+| `kweight-25` | pass | shortTerm −31.08 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-40` | pass | shortTerm −26.26 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-60` | pass | shortTerm −23.59 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-100` | pass | shortTerm −21.83 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-250` | pass | shortTerm −20.84 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-500` | pass | shortTerm −20.65 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-1000` | pass | shortTerm −19.99 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-1500` | pass | shortTerm −18.66 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-2000` | pass | shortTerm −17.62 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-3000` | pass | shortTerm −16.88 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-5000` | pass | shortTerm −16.68 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-8000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-12000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-16000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+| `kweight-20000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.81 |
+
+### SDK 0.1.10, 44.1 kHz, 2026-12-21, Chrome on macOS
+
+Run `loudness-audit-1797880979272.json`, 28 of 28 `pass`; every judged figure as on 0.1.9; unjudged readouts moved by up to 0.2 LU (LRA of the 3341 rows) and 0.01 LU (`3342-4` integrated), as between runs. The output device at 44.1 kHz; the same server as the 48 kHz run.
+
+| Row | Verdict | Meter (error) | 5 s after the end |
+|---|---|---|---|
+| `3341-1` | pass | integrated −22.97 (+0.03), maxMomentary −22.99 (+0.01), maxShortTerm −22.99 (+0.01) | I −22.97, LRA 4.30, peak −22.99 |
+| `3341-2` | pass | integrated −32.97 (+0.03), maxMomentary −32.99 (+0.01), maxShortTerm −32.99 (+0.01) | I −32.97, LRA 4.20, peak −32.99 |
+| `3341-3` | pass | integrated −22.96 (+0.04) | I −22.96, LRA 13.00, peak −22.99 |
+| `3341-4` | pass | integrated −22.96 (+0.04) | I −22.96, LRA 13.00, peak −22.99 |
+| `3341-5` | pass | integrated −22.95 (+0.05) | I −22.95, LRA 6.00, peak −19.99 |
+| `3342-1` | pass | range 10.00 (+0.00) | I −22.55, LRA 10.00, peak −19.99 |
+| `3342-2` | pass | range 5.00 (+0.00) | I −16.78, LRA 5.00, peak −14.99 |
+| `3342-3` | pass | range 20.00 (+0.00) | I −19.97, LRA 20.00, peak −19.99 |
+| `3342-4` | pass | range 15.00 (+0.00) | I −24.45, LRA 15.00, peak −19.99 |
+| `3341-15` | pass | peak −6.02 (−0.02) | I −2.75, LRA 9.20, peak −6.02 |
+| `3341-16` | pass | peak −5.98 (+0.02) | I −2.75, LRA 9.20, peak −5.98 |
+| `3341-17` | pass | peak −6.31 (−0.31) | I −2.75, LRA 9.40, peak −6.31 |
+| `3341-18` | pass | peak −6.03 (−0.03) | I −2.75, LRA 9.30, peak −6.03 |
+| `kweight-25` | pass | shortTerm −31.08 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-40` | pass | shortTerm −26.26 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-60` | pass | shortTerm −23.59 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-100` | pass | shortTerm −21.82 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-250` | pass | shortTerm −20.84 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-500` | pass | shortTerm −20.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-1000` | pass | shortTerm −19.99 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-1500` | pass | shortTerm −18.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-2000` | pass | shortTerm −17.62 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-3000` | pass | shortTerm −16.88 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-5000` | pass | shortTerm −16.67 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-8000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-12000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-16000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+| `kweight-20000` | pass | shortTerm −16.65 (−0.00) | I −18.46, LRA 9.60, peak −19.68 |
+
 ### SDK 0.1.9, 48 kHz, 2026-12-18, Chrome on macOS
 
 Run `loudness-audit-1797618651705.json`, 28 of 28 `pass`; every judged figure as on 0.1.7; the unjudged LRA readouts of the 3341 rows moved by up to 0.2 LU. The output device at 44.1 kHz. The range does not touch the meter (read from the diff).

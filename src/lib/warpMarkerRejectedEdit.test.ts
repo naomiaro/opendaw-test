@@ -1,7 +1,8 @@
 /**
- * FLIPS WHEN FIXED: an edit the SDK's WarpMarkerGuard rejects stays in the project
- * (openDAW#642, debug/2026-12-18-rejected-marker-edit-stays/note.md). Asserts the defect as measured; when a release makes these
- * fail, invert them. The controls (an edit function that throws, a missing mandatory pointer) already roll back.
+ * An edit the SDK's WarpMarkerGuard rejects rolls back whole: nothing stays, no undo step, nothing synced
+ * (openDAW#642, fixed in 0.1.10; debug/2026-12-18-rejected-marker-edit-stays/note.md). These assertions measured the
+ * defect on 0.1.9 and were inverted when the fix landed. The controls (an edit function that throws, a missing
+ * mandatory pointer) roll back the same way.
  */
 import { describe, expect, it, vi } from "vitest";
 import { asInstanceOf, isDefined, Option, Terminable, UUID } from "@opendaw/lib-std";
@@ -71,48 +72,37 @@ const markersOf = (region: AudioRegionBoxAdapter): WarpMarkerBox[] =>
 const positionsOf = (region: AudioRegionBoxAdapter) => markersOf(region).map((box) => box.position.getValue());
 
 describe("an edit the warp marker guard rejects", () => {
-  it("throws, and the rejected value stays in the project", async () => {
+  it("throws, and the rejected value is rolled back", async () => {
     const { project, region } = await build();
     const [, second] = markersOf(region);
     expect(() => project.editing.modify(() => second.position.setValue(102))).toThrow(/Warp markers at the same position 102/);
-    expect(positionsOf(region)).toEqual([0, 102, 102, BAR]);
+    expect(positionsOf(region)).toEqual(START);
     project.terminate();
   });
 
-  it("has no undo step: undo takes back the edit before it and leaves the rejected one", async () => {
+  it("has no undo step: undo takes back the edit before it", async () => {
     const { project, region } = await build();
     project.editing.modify(() => region.box.label.setValue("earlier edit"));
     const [, second] = markersOf(region);
     expect(() => project.editing.modify(() => second.position.setValue(102))).toThrow();
+    expect(region.label).toBe("earlier edit");
     project.editing.undo();
     expect(region.label).toBe("");
-    expect(positionsOf(region)).toEqual([0, 102, 102, BAR]);
+    expect(positionsOf(region)).toEqual(START);
     expect(project.editing.canUndo()).toBe(false);
     project.terminate();
   });
 
-  it("makes the next edit of any marker in that region throw too, a harmless one", async () => {
+  it("leaves the next edit of a marker in that region free", async () => {
     const { project, region } = await build();
     const [, second, , last] = markersOf(region);
     expect(() => project.editing.modify(() => second.position.setValue(102))).toThrow();
-    expect(() => project.editing.modify(() => last.position.setValue(BAR + 10))).toThrow(/same position 102/);
+    project.editing.modify(() => last.position.setValue(BAR + 10));
+    expect(positionsOf(region)).toEqual([0, 101, 102, BAR + 10]);
     project.terminate();
   });
 
-  it("is cleared by moving or deleting one of the stacked pair", async () => {
-    for (const repair of [(box: WarpMarkerBox) => box.position.setValue(101), (box: WarpMarkerBox) => box.delete()]) {
-      const { project, region } = await build();
-      const [, second, , last] = markersOf(region);
-      expect(() => project.editing.modify(() => second.position.setValue(102))).toThrow();
-      project.editing.modify(() => repair(second));
-      project.editing.modify(() => last.position.setValue(BAR + 10));
-      expect(new Set(positionsOf(region)).size).toBe(positionsOf(region).length);
-      expect(positionsOf(region).at(-1)).toBe(BAR + 10);
-      project.terminate();
-    }
-  });
-
-  it("is not sent to a sync source until a later transaction ends", async () => {
+  it("is never sent to a sync source", async () => {
     const { project, region } = await build();
     const sent: string[] = []; // serialised at once: the source empties its update list after sending
     const messenger = { send: (message: unknown) => { sent.push(JSON.stringify(message)); }, subscribe: () => Terminable.Empty, channel: () => messenger, terminate() {} };
@@ -125,16 +115,16 @@ describe("an edit the warp marker guard rejects", () => {
     project.editing.modify(() => region.box.label.setValue("later edit"));
     expect(sent).toHaveLength(2);
     const values = (sent[1].match(/"value":("[^"]*"|-?\d+)/g) ?? []);
-    expect(values).toEqual(['"value":102', '"value":"later edit"']);
+    expect(values).toEqual(['"value":"later edit"']);
     sync.terminate();
     project.terminate();
   });
 
-  it("is reached by RegionEditing.changeSpeed when two markers round onto one pulse", async () => {
+  it("is reached by RegionEditing.changeSpeed when two markers round onto one pulse, and rolls it back whole", async () => {
     const { project, region } = await build();
     expect(() => project.editing.modify(() => RegionEditing.changeSpeed(region, 2))).toThrow(/same position 51/);
-    expect(positionsOf(region)).toEqual([0, 51, 51, BAR / 2]);
-    expect(region.duration).toBe(BAR / 2);
+    expect(positionsOf(region)).toEqual(START);
+    expect(region.duration).toBe(BAR);
     expect(project.editing.canUndo()).toBe(false);
     project.terminate();
   });

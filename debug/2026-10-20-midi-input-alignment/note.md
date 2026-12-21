@@ -430,6 +430,41 @@ The same reading as without an effect: the recorder takes the capture's raw note
 MIDI effect chain, so an Arpeggio or a Pitch on the unit changes neither which notes are recorded nor
 where. (On 0.0.176 the arm read the same as its no-effect cell too, then inside the +32 ms band.)
 
+## SDK 0.1.10 (2026-12-21)
+
+`midiaudit-summary-1797878394151.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser, the IAC Driver
+Bus 1, a 44 100 Hz context, the Mac's output device at 44.1 kHz, display 58.9 Hz, 2 repeats, no effect. The range does not
+touch the MIDI capture or the recorder; the engine wasm is new (it writes its state bytes after `pause` / `stop` /
+`stop_recording`; `changelogs/sdk-0.1.9-to-0.1.10-changes.md`).
+
+All 18 cells `aligned`, every repeat's median 0.00; max deviation 0.01 ms; 0 missing / no-receipt / extra / stuck /
+collapsed on all 36; frame gaps 151–175 ms under the janked rows; the SDK's latency term 23.00 ms, heard lag 22.92–25.28 ms;
+count-in 2 of 6 pickups per cell (#493). As on 0.1.9.
+
+Loop-wrap, five repeats (`1797878791359`): `aligned`, medians 0.00 on all five.
+
+**Effect arms: clean, after an early repeat 1 that went with a long-running dev server.** On `https://localhost:5173`,
+served all session by one dev server process, repeat 1 of an effect arm recorded every note a whole number of pulses
+early, the same number for all 48 notes, and repeat 2 read 0.00: `&effect=pitch` −5.21 ms (10 pulses) twice, then −2.08,
+0.00, −2.08, −2.09 and, with the origin's studio `preferences` entry removed, −2.08 and −5.20; `&effect=arpeggio` −10.94
+and −8.33 ms. No missing or extra notes. Two cells read `investigate`, the rest `aligned` inside the ±3 ms tolerance with
+the same shape.
+
+Each page loaded five seconds after the last run ended:
+
+| served by | origin | runs | repeat 1 |
+|---|---|---|---|
+| 0.1.9 (a worktree on the commit before the bump), new server | `localhost:5184` | 5 pitch, 1 arpeggio | 0.00 on all |
+| 0.1.10 (this checkout), second server | `localhost:5185` | 2 pitch, 2 arpeggio (`1797879455064`–`1797879549051`) | 0.00 on all |
+| 0.1.9, new server, the long-used origin | `localhost:5173` | 3 pitch, 1 arpeggio (`1797881136321`–`1797881211877`) | 0.00 on all |
+| 0.1.10, new server, the long-used origin | `localhost:5173` | 3 pitch, 1 arpeggio | 0.00 on all, 48 of 48 |
+
+The last row is the reading: the same release, the same origin and its stored data, the same browser session, clean
+once the dev server process was replaced. So the origin's storage does not carry the offset, and 0.1.10 alone does not.
+0.1.9 was never served by the old process, so 0.1.10 together with that process (a dependency pre-bundle from before the
+upgrade, say) is not ruled out; what in the old process moved the first take's notes was not found. Open: a repeat on a
+freshly started server would make it an SDK reading.
+
 ## SDK 0.1.9 (2026-12-18)
 
 `midiaudit-summary-1797617484931.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser, the IAC Driver

@@ -1,6 +1,6 @@
 # `engine.isPlaying` reads true on an engine that was put to sleep
 
-**Status:** measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Filed as
+**Status:** FIXED in 0.1.10 (`833cbd1fe`), measured 2026-12-21; see "Fixed in 0.1.10". Was measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Filed as
 [openDAW#645](https://github.com/andremichelle/openDAW/issues/645) ([as posted](./drafts/posted-openDAW-645-engine-sleep-is-playing.md)).
 
 **Page:** `engine-sleep-is-playing-debug-demo.html`. A real click on Run, silent, no hardware, about 20 seconds, one run
@@ -92,3 +92,14 @@ The page reads FIXED: `isPlaying` settles on false after both ways to sleep, and
 ## Fix ideas (internal, never in the issue)
 
 Refresh the state bytes in `pause` / `stop` / `stop_faded`, or overwrite the transport flags in the sleep branch.
+
+## Fixed in 0.1.10
+
+`833cbd1fe`: the engine writes its state bytes right after `pause`, `stop`, `stop_faded` and `stop_recording`
+(crates/engine/src/lib.rs `publish_state`), so a sleeping processor sends a stopped transport.
+
+**Measured (2026-12-21, Chrome 159 through Playwright):** FIXED. After `engine.sleep()` while playing, and after
+`project.handleCpuOverload()`, `isPlaying` reads false at once, true about 13–15 ms later, and false from about 32 ms on;
+the position stands and the output is silent. The play/stop button plays on press 1, stops on press 2, plays on press 3.
+The brief true is one engine state read before the stop reached the engine (inferred from its timing, not traced); a
+button pressed inside those 15 ms would call stop. Not filed.

@@ -207,7 +207,7 @@ export const SUM_ROWS: readonly ModAnyRow[] = [
   }),
   renderRow({
     id: "range-automated", family: "sum", label: "An automated Range scales the output",
-    claim: "source: crates/engine/src/modulation.rs:335 — the output is folded × amount, the amount's automation read at the quantum's position (crates/engine/src/lib.rs:2782 refresh_params)",
+    claim: "source: crates/engine/src/modulation.rs:335 — the output is folded × amount, the amount's automation read at the quantum's position (crates/engine/src/lib.rs:2787 refresh_params)",
     authority: "source", renders: [RANGE_AUTOMATED], judge: fitRow(RANGE_AUTOMATED),
   }),
   renderRow({
