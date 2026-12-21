@@ -51,8 +51,8 @@ preference goes back on it reads the shared slot (`HRClockWorker.sab`, one buffe
 | 4 | 2 (`&repeats=10`, the page as merged) | 1.58 ms | 7999–8001 (10 arms) | 4.3–5.1 | **4 of 10**: 8002.81–8004.91 ms | `…-probe-1797885814939.json` |
 
 In runs 3 and 4 each of the six hits put `cpuLoad` at 275 721–275 794 % for one update, with one over-budget block in the
-window (no run of 30: playback went on on every arm). The 300 ms control read a slot written that moment (age 0) and no long block in
-all three runs.
+window (far from the 30 over-budget blocks in a row that stop the engine: playback went on on every arm). The 300 ms control read a slot written that moment (age 0) and no long block in
+all four runs.
 
 What this measures:
 - **The slot is stale by `off − 2 s` when the preference comes back on**, every time (30 of 30 arms at 10 s). That is the
@@ -73,7 +73,7 @@ age above replaces it.
 
 The same stale start through an engine start rather than a toggle (a clock released for more than 2 s, then a new engine
 leasing it); a browser other than Chrome. The "engine released, then the next one started" arm of the standing run read up
-to 1.83 ms / 63 % in its run 1 against 0.21–0.26 ms in the others; not looked into.
+to 1.83 ms / 63 % in its run 1 against 0.16–0.28 ms in the other five arms; not looked into.
 
 ## After a fix
 
