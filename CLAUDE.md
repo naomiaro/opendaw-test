@@ -510,7 +510,7 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   clock behind a playing engine and judges the measured blocks against the wall time. Expect FIXED (openDAW#644,
   fixed in 0.1.10); BUG PRESENT is the defect back, INCONCLUSIVE a control that failed. Note
   `debug/2026-12-15-dsp-load-clock-restart/note.md`. Also read the "preference off 3 s" arm, which the verdict does not
-  judge: one block of about a second there is the stale clock in `debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md`,
+  judge: one block of about a second there is the stale clock (openDAW#652) in `debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md`,
   whose probe is `?probe=long-off&renderMs=2&repeats=10` (the burn makes the stale block frequent, about 2 arms in 5: expect
   STALE BLOCK while it stands; STALE SLOT ONLY is still consistent with it, SLOT FRESH means it changed).
 - After an SDK upgrade that touches `engine.sleep()` / `wake()` or the engine state, run

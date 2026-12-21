@@ -1,7 +1,7 @@
 # `cpuLoad` can read one block of about a second after the DSP-load clock is off for longer than two seconds
 
-**Status:** mechanism measured with a positive control on SDK 0.1.10 (2026-12-21, "Probe" below). Not filed: draft
-`drafts/TO-REVIEW-openDAW.md` waits for a read. Found by the standing page of
+**Status:** mechanism measured with a positive control on SDK 0.1.10 (2026-12-21, "Probe" below). Posted as
+[openDAW#652](https://github.com/andremichelle/openDAW/issues/652) on 2026-12-21 (`drafts/posted-openDAW-652-cpuload-stale-clock.md`). Found by the standing page of
 openDAW#644 (`dsp-load-clock-restart-debug-demo.html`, `debug/2026-12-15-dsp-load-clock-restart/note.md`), whose verdict
 reads FIXED on 0.1.10: the arm that showed it is the page's long-off control, which the verdict does not judge.
 
@@ -90,4 +90,4 @@ still stale, no block of its age), and one that clears the slot for good reads `
 
 ## Next
 
-The user asked for a draft (2026-12-21): `drafts/TO-REVIEW-openDAW.md`.
+Posted as openDAW#652 (2026-12-21). After a fix, run `?probe=long-off&renderMs=2&repeats=10` ("After a fix" above).
