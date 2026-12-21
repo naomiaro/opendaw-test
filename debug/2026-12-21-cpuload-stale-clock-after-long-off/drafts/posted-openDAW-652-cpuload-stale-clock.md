@@ -1,5 +1,4 @@
-Not posted. Target: https://github.com/andremichelle/openDAW/issues (new issue). Post only after opendaw-test PR #290 merges:
-the page and the note links below go live with it.
+Posted 2026-12-21: https://github.com/andremichelle/openDAW/issues/652
 Title: `cpuLoad` can report one block as long as the pause less two seconds when DSP-load measurement comes back on after more than two seconds off
 
 ---

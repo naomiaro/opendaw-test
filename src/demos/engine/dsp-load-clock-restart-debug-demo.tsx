@@ -416,6 +416,7 @@ const App: React.FC = () => {
           <BackLink />
           <Flex align="center" gap="3"><MoisesLogo /><Heading size="7">DSP load across a clock restart</Heading></Flex>
           <DebugLinkBar links={[{ label: "openDAW#644", href: "https://github.com/andremichelle/openDAW/issues/644", kind: "note" }, {
+            label: "openDAW#652 (?probe=long-off)", href: "https://github.com/andremichelle/openDAW/issues/652", kind: "note" }, {
             label: "Note: debug/2026-12-15-dsp-load-clock-restart/note.md", kind: "note",
             href: "https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md",
           }]} />
