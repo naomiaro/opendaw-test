@@ -15,6 +15,11 @@
 // for 3 s; one engine released before the next starts, twice; the 300 ms toggle again while a second project's engine
 // holds a lease (control: the clock never restarts); eight quick toggles. `handleCpuOverload` is counted and passed
 // through, with "stop-playback-when-overloading" at its default, true. Verdict: `judge` in dspLoadClock.ts.
+//
+// `?probe=long-off` runs only the control, one 300 ms toggle and `&repeats=` (default 5) toggles of `&offMs=` (default
+// 10 000) ms, and reads the shared slot's age just before the preference comes back on, the delay to the new worker's
+// first write, and the longest block after (debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md). Verdict:
+// `judgeProbe`. The standing run is unchanged.
 import React, { useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Badge, Button, Card, Code, Container, Flex, Heading, Table, Text, Theme } from "@radix-ui/themes";
@@ -34,7 +39,8 @@ import { DeadlineError, withDeadline } from "@/lib/deadline";
 import { initializeOpenDAW } from "@/lib/projectSetup";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
 import {
-  blockStats, fileSlotRead, judge, lingerMs, windowKind, type ArmKind, type ArmResult, type ClockSeen, type Verdict,
+  blockStats, blockMatchesStaleSlot, fileSlotRead, judge, judgeProbe, lingerMs, windowKind,
+  type ArmKind, type ArmResult, type ClockSeen, type ProbeReading, type ProbeVerdict, type Verdict,
 } from "@/lib/audit/dspLoadClock";
 
 const BEFORE_MS = 1000;
@@ -45,15 +51,24 @@ const SHORT_OFF_MS = 300;
 const MIDDLE_OFF_MS = 1500;
 const LONG_OFF_MS = 3000;
 const LOAD_UNITS = 4;
+const params = new URLSearchParams(location.search);
+const PROBE = params.get("probe") === "long-off";
+const PROBE_REPEATS = Math.max(1, Number(params.get("repeats") ?? 5) || 5);
+const PROBE_OFF_MS = Math.max(3000, Number(params.get("offMs") ?? 10_000) || 10_000);
+const FIRST_WRITE_WAIT_MS = 1000;
+// probe only: a Werkstatt that burns this long per block (Date.now() resolution: between ms − 1 and ms), so the new
+// worker's first write more often lands inside a render. 0 leaves the project as it is.
+const PROBE_RENDER_MS = Math.max(0, Math.min(2, Number(params.get("renderMs") ?? 0) || 0));
 const SLOT_BURST_MS = 1;
 const BURN_MS = 4;
-const BURN_SCRIPT = `class Processor {
+const burnScript = (ms: number) => `class Processor {
   process({src, out}, {s0, s1}) {
-    const until = Date.now() + ${BURN_MS}
+    const until = Date.now() + ${ms}
     while (Date.now() < until) {}
     for (let i = s0; i < s1; i++) { out[0][i] = src[0][i]; out[1][i] = src[1][i] }
   }
 }`;
+const BURN_SCRIPT = burnScript(BURN_MS);
 
 type ClockWorker = { readonly createdAt: number; terminatedAt: number | null };
 type Row = ArmResult & {
@@ -68,8 +83,10 @@ type Row = ArmResult & {
   readonly playingAtEnd: boolean;
   /** what `engine.isPlaying` said at that moment */
   readonly isPlayingAtEnd: boolean;
+  /** the probe's slot readings, on a probe arm only */
+  readonly probe: ProbeReading | null;
 };
-type Final = { verdict: Verdict | "HUNG" | "THREW"; reason: string };
+type Final = { verdict: Verdict | ProbeVerdict | "HUNG" | "THREW"; reason: string };
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -235,8 +252,10 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       const recovery = await collect(RECOVERY_MS);
       const last = workersBefore > 0 ? workers[workersBefore - 1] : undefined;
       const next = workers[workersBefore];
+      const probe = slotOnToggle === null ? null : { ...slotOnToggle, workerStarted: next !== undefined, afterMaxMs: after.maxMs };
+      slotOnToggle = null;
       const row: Row = {
-        arm, label, before: beforeStats, after, recovery, overloadCalls: calls, playingAtEnd, isPlayingAtEnd, cpuLoad: [...loads],
+        arm, label, before: beforeStats, after, recovery, overloadCalls: calls, playingAtEnd, isPlayingAtEnd, cpuLoad: [...loads], probe,
         gapMs: next === undefined || last === undefined || last.terminatedAt === null ? null : next.createdAt - last.terminatedAt,
         lingerMs: last === undefined || last.terminatedAt === null ? null : lingerMs(clocks, last.terminatedAt),
       };
@@ -250,12 +269,50 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       debug.dspLoadMeasurement = true;
       return offMs;
     };
+    // The workers share one slot (`HRClockWorker.sab`): its age just before the preference comes back on is the stale
+    // start the next block can read, whichever way the race between the flag and the new worker's first write goes.
+    let slotOnToggle: Pick<ProbeReading, "offMs" | "slotAgeMs" | "firstWriteMs"> | null = null;
+    const probeToggle = async (offMs: number) => {
+      debug.dspLoadMeasurement = false;
+      await sleep(offMs);
+      const held = slot === null ? 0 : slot[0];
+      const slotAgeMs = held === 0 ? null : performance.timeOrigin + performance.now() - held;
+      debug.dspLoadMeasurement = true;
+      const flippedAt = performance.now();
+      let firstWriteMs: number | null = null;
+      while (performance.now() - flippedAt < FIRST_WRITE_WAIT_MS) {
+        if (slot !== null && slot[0] !== held) { firstWriteMs = performance.now() - flippedAt; break; }
+        await sleep(1);
+      }
+      slotOnToggle = { offMs, slotAgeMs, firstWriteMs };
+      return offMs;
+    };
 
     debug.dspLoadMeasurement = true;
     await play();
     await sleep(3000);
 
     await runArm("left-on", "preference left on (control)", async () => 0);
+
+    if (PROBE) {
+      if (PROBE_RENDER_MS > 0) {
+        stage(`a Werkstatt burning up to ${PROBE_RENDER_MS} ms per block`);
+        const box = editing.modify(() => api.insertEffect(audioEffectsFieldOf(project, units[0]), EffectFactories.AudioNamed.Werkstatt) as WerkstattDeviceBox).unwrap("insertEffect");
+        const probeCompiler = ScriptCompiler.create({ headerTag: "werkstatt", registryName: "werkstattProcessors", functionName: "werkstatt" });
+        await withDeadline(probeCompiler.compile(audioContext, editing, box, burnScript(PROBE_RENDER_MS)), 10_000, "compile");
+        await sleep(1000);
+      }
+      await runArm("probe-short-off", `probe: preference off ${SHORT_OFF_MS} ms, then on (control)`, () => probeToggle(SHORT_OFF_MS));
+      for (let i = 1; i <= PROBE_REPEATS; i++) {
+        await runArm("probe-long-off", `probe: preference off ${PROBE_OFF_MS / 1000} s, then on (${i})`, () => probeToggle(PROBE_OFF_MS));
+      }
+      const readings = (kind: ArmKind) => arms.filter((row) => row.arm === kind).flatMap((row) => row.probe === null ? [] : [row.probe]);
+      const [leftOn] = arms;
+      const probeFinal = leftOn === undefined || windowKind(leftOn.after) !== "clean"
+        ? { verdict: "INCONCLUSIVE" as const, reason: "control: the preference left on does not read clean" }
+        : judgeProbe(readings("probe-short-off"), readings("probe-long-off"));
+      return { final: probeFinal, footing: { mode: "probe-long-off", offMs: PROBE_OFF_MS, repeats: PROBE_REPEATS, renderMs: PROBE_RENDER_MS, sampleRate: audioContext.sampleRate, budgetMs } };
+    }
 
     const compiler = ScriptCompiler.create({ headerTag: "werkstatt", registryName: "werkstattProcessors", functionName: "werkstatt" });
     const effects = audioEffectsFieldOf(project, units[0]);
@@ -341,7 +398,7 @@ const App: React.FC = () => {
         setState("done");
         const runToken = Date.now();
         try {
-          await uploadSummary(`dsp-load-clock-restart-${runToken}.json`, { runToken, sdkVersion: OPENDAW_SDK_VERSION, userAgent: navigator.userAgent, ...footing, ...result, rows: collected });
+          await uploadSummary(`dsp-load-clock-restart${PROBE ? "-probe" : ""}-${runToken}.json`, { runToken, sdkVersion: OPENDAW_SDK_VERSION, userAgent: navigator.userAgent, ...footing, ...result, rows: collected });
           setUpload("uploaded");
         } catch (error) {
           console.warn(`[dsp-load-clock] summary not uploaded: ${String(error)}`);
@@ -365,6 +422,7 @@ const App: React.FC = () => {
             Plays a synth with <Code>debug.dspLoadMeasurement</Code> on, restarts the clock behind it and reads every block's
             measured milliseconds. Blocks that add up to more time than passed were not timed by one clock. SDK {OPENDAW_SDK_VERSION}.
             Nothing is heard, no hardware, about 80 seconds, one run per load. Keep the tab visible.
+            {PROBE && ` Probe mode: one ${SHORT_OFF_MS} ms toggle and ${PROBE_REPEATS} toggles of ${PROBE_OFF_MS / 1000} s, reading the clock slot's age when measurement comes back on.`}
           </Text>
           <Flex gap="3" align="center">
             <Button id="run" onClick={run} disabled={state !== "idle"}>Run</Button>
@@ -379,13 +437,14 @@ const App: React.FC = () => {
             <Table.Root size="1">
               <Table.Header>
                 <Table.Row>
-                  {["arm", "before: median / max ms", "after: over budget / blocks", "longest run", "max ms", "sum / wall ms", "cpuLoad % reported", "old clock still written, ms", "overload handler", "end: max ms"]
+                  {["arm", "before: median / max ms", "after: over budget / blocks", "longest run", "max ms", "sum / wall ms", "cpuLoad % reported", "old clock still written, ms", "overload handler", "end: max ms", ...(PROBE ? ["slot age at on, ms", "first write, ms"] : [])]
                     .map((title) => <Table.ColumnHeaderCell key={title}>{title}</Table.ColumnHeaderCell>)}
                 </Table.Row>
               </Table.Header>
               <Table.Body>
                 {rows.map((row) => (
-                  <Table.Row key={row.label} data-arm={row.arm} data-after={windowKind(row.after)}>
+                  <Table.Row key={row.label} data-arm={row.arm} data-after={windowKind(row.after)}
+                    data-stale-block={row.probe === null ? undefined : String(blockMatchesStaleSlot(row.probe))}>
                     <Table.RowHeaderCell>{row.label}</Table.RowHeaderCell>
                     <Table.Cell>{num(row.before.medianMs)} / {num(row.before.maxMs)}</Table.Cell>
                     <Table.Cell>{row.after.overBudget} / {row.after.blocks}</Table.Cell>
@@ -398,6 +457,8 @@ const App: React.FC = () => {
                     <Table.Cell>{row.lingerMs === null ? "—" : Math.round(row.lingerMs)}</Table.Cell>
                     <Table.Cell>{row.overloadCalls === 0 ? "not called" : `called ${row.overloadCalls}×${row.playingAtEnd ? "" : ", playback stopped"}`}</Table.Cell>
                     <Table.Cell>{num(row.recovery.maxMs)}</Table.Cell>
+                    {PROBE && <Table.Cell>{row.probe?.slotAgeMs == null ? "—" : num(row.probe.slotAgeMs)}</Table.Cell>}
+                    {PROBE && <Table.Cell>{row.probe?.firstWriteMs == null ? "—" : num(row.probe.firstWriteMs)}</Table.Cell>}
                   </Table.Row>
                 ))}
               </Table.Body>

@@ -1,6 +1,6 @@
 # `cpuLoad` can read one block of about a second after the DSP-load clock is off for longer than two seconds
 
-**Status:** a candidate, measured once in three runs on SDK 0.1.10 (2026-12-21). Not filed. Found by the standing page of
+**Status:** mechanism measured with a positive control on SDK 0.1.10 (2026-12-21, "Probe" below). Not filed. Found by the standing page of
 openDAW#644 (`dsp-load-clock-restart-debug-demo.html`, `debug/2026-12-15-dsp-load-clock-restart/note.md`), whose verdict
 reads FIXED on 0.1.10: the arm that showed it is the page's long-off control, which the verdict does not judge.
 
@@ -32,12 +32,47 @@ On 0.1.9 the same arm read clean (max 0.17 ms, 6 %; the #644 note's table). Chro
 - Whether a block straddles the new worker's first write depends on which reaches the engine first, the measurement flag
   or the worker's first write: consistent with one run in three.
 
+## Probe: `?probe=long-off` (2026-12-21)
+
+`dsp-load-clock-restart-debug-demo.html?probe=long-off` runs the control (preference left on), one 300 ms toggle (control:
+the old worker is still writing, so the slot is fresh) and `&repeats=` toggles of `&offMs=` (default 10 s). Just before the
+preference goes back on it reads the shared slot (`HRClockWorker.sab`, one buffer for every worker) against
+`performance.timeOrigin + performance.now()`, then polls for the new worker's first write. Verdict `judgeProbe`
+(`src/lib/audit/dspLoadClock.ts`): STALE BLOCK when a long arm reads a block within 20 % of the slot's age.
+`&renderMs=` (up to 2) adds a Werkstatt that burns that long per block (`Date.now()` resolution, so between `ms − 1` and
+`ms`). Chrome 159 through Playwright, macOS, the 44.1 kHz page context, the output device at 44.1 kHz.
+
+| run | `renderMs` | render per block, median | slot age at on, ms | first write after on, ms | long arms with a block of the slot's age | summary |
+|---|---|---|---|---|---|---|
+| 1 | 0 | 0.07 ms | 7998–8000 (5 arms) | 8.9–9.5 | 0 of 5 (max 0.86 ms) | `dsp-load-clock-restart-probe-1797883106110.json` |
+| 2 | 0 | 0.07 ms | 7998–8001 (10 arms) | 8.5–9.7 | 0 of 10 (max 0.31 ms) | `…-probe-1797883294399.json` |
+| 3 | 2 | 1.59 ms | 7998–8000 (5 arms) | 4.1–5.0 | **2 of 5**: 8002.80 and 8003.70 ms | `…-probe-1797883425146.json` |
+
+In run 3 each of the two hits put `cpuLoad` at 275 721 % and 275 752 % for one update, with one over-budget block in the
+window (no run of 30: playback went on). The 300 ms control read a slot written that moment (age 0) and no long block in
+all three runs.
+
+What this measures:
+- **The slot is stale by `off − 2 s` when the preference comes back on**, every time (30 of 30 arms at 10 s). That is the
+  first half of the mechanism, measured; it also puts the old worker's extra writing at 2.0 s.
+- **A block reads that age when the new worker's first write lands inside its render.** The engine reads the slot at a
+  block's start and end (`processor.ts:485`, `:539`) and keeps any positive figure, so a block that starts and ends on the
+  stale value reads 0 and is dropped; only the block whose render the first write falls into measures the whole age.
+  Measured as a rate: 0 of 15 with renders of 0.07 ms in a 2.9 ms block period, 2 of 5 with renders of 1.59 ms. The
+  per-toggle odds following the render's share of the block period is inferred from those counts, not fitted.
+- The 1006 ms block of the standing run (3 s off) is the same event: a slot stale by about 1000 ms.
+
+The page's "old clock still written" column reads nothing on 0.1.10: every worker now writes epoch time, so `slot − now`
+no longer tells two workers apart (`fileSlotRead`), and the figures there (4.9 s, 14.6 s) are the run's lifetime. The slot
+age above replaces it.
+
 ## Not measured
 
-A longer pause (the prediction: a block of about `off − 2 s`), or a page that tells the stale start from a real block. The
-"engine released, then the next one started" arm read up to 1.83 ms / 63 % in run 1 against 0.21–0.26 ms in the others;
-not looked into.
+The same stale start through an engine start rather than a toggle (a clock released for more than 2 s, then a new engine
+leasing it); a browser other than Chrome. The "engine released, then the next one started" arm of the standing run read up
+to 1.83 ms / 63 % in its run 1 against 0.21–0.26 ms in the others; not looked into.
 
 ## Next
 
-The user's call: a probe arm with a 10 s pause (a positive control for the prediction) before any draft.
+The user's call: draft an issue (a one-off meter reading of `off − 2 s` after the DSP-load preference was off for longer
+than 2 s; the probe page as the repro, `&renderMs=2` making it frequent).

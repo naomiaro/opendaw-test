@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { blockStats, fileSlotRead, isNormal, judge, lingerMs, windowKind, type ArmKind, type ArmResult, type ClockSeen } from "./dspLoadClock";
+import {
+  blockMatchesStaleSlot, blockStats, fileSlotRead, isNormal, judge, judgeProbe, lingerMs, windowKind,
+  type ArmKind, type ArmResult, type ClockSeen, type ProbeReading,
+} from "./dspLoadClock";
 
 const BUDGET = 2.5;
 const WALL = 1000; // 400 blocks
@@ -61,5 +64,29 @@ describe("judge", () => {
     expect(judge([...controls.slice(1), arm("toggle", jumped), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");
     expect(judge([arm("left-on"), arm("overload"), arm("toggle-leased"), arm("toggle", jumped), arm("engine-gap")]).verdict).toBe("INCONCLUSIVE");
     expect(judge([...controls, arm("toggle", jumped)]).verdict).toBe("INCONCLUSIVE");
+  });
+});
+
+describe("judgeProbe", () => {
+  const reading = (rest: Partial<ProbeReading>): ProbeReading =>
+    ({ offMs: 10_000, slotAgeMs: 8000, firstWriteMs: 20, workerStarted: true, afterMaxMs: 0.2, ...rest });
+  const short = [reading({ offMs: 300, slotAgeMs: 0.01 })];
+  it("a block of the slot's age is the stale start", () => {
+    expect(blockMatchesStaleSlot(reading({ afterMaxMs: 7990 }))).toBe(true);
+    expect(blockMatchesStaleSlot(reading({ afterMaxMs: 1006 }))).toBe(false);
+    expect(blockMatchesStaleSlot(reading({ slotAgeMs: 500, afterMaxMs: 500 }))).toBe(false);
+  });
+  it("reads STALE BLOCK when one long arm matches", () =>
+    expect(judgeProbe(short, [reading({}), reading({ afterMaxMs: 8005 })]).verdict).toBe("STALE BLOCK"));
+  it("reads STALE SLOT ONLY when the slot is stale and no block matches", () =>
+    expect(judgeProbe(short, [reading({}), reading({})]).verdict).toBe("STALE SLOT ONLY"));
+  it("reads SLOT FRESH when a long arm's slot is not stale, or held 0", () => {
+    expect(judgeProbe(short, [reading({}), reading({ slotAgeMs: 3 })]).verdict).toBe("SLOT FRESH");
+    expect(judgeProbe(short, [reading({ slotAgeMs: null })]).verdict).toBe("SLOT FRESH");
+  });
+  it("refuses when the short control reads stale, or a toggle made no worker", () => {
+    expect(judgeProbe([reading({ offMs: 300 })], [reading({})]).verdict).toBe("INCONCLUSIVE");
+    expect(judgeProbe(short, [reading({ workerStarted: false })]).verdict).toBe("INCONCLUSIVE");
+    expect(judgeProbe([], [reading({})]).verdict).toBe("INCONCLUSIVE");
   });
 });
