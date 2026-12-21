@@ -1,6 +1,6 @@
 # Tubular keeps the A4 it was created with
 
-**Status:** measured on SDK 0.1.9. Filed 2026-12-18: [openDAW#641](https://github.com/andremichelle/openDAW/issues/641) ([as posted](./drafts/posted-openDAW-641-tubular-live-tuning.md)).
+**Status:** FIXED in 0.1.10 (`bae5e355b`), measured 2026-12-21; see "Fixed in 0.1.10". Was measured on SDK 0.1.9. Filed 2026-12-18: [openDAW#641](https://github.com/andremichelle/openDAW/issues/641) ([as posted](./drafts/posted-openDAW-641-tubular-live-tuning.md)).
 
 ## Repro
 
@@ -63,3 +63,20 @@ restarting the engine picks the new A4 up (from the code it does, the device is 
 ## Fix idea (internal, not for the issue)
 
 Read `abi::base_frequency()` in `handle_event`, as the other devices do.
+
+## Fixed in 0.1.10
+
+`bae5e355b`: the device reads `abi::base_frequency()` at each note-on (crates/stock-devices/device-tubular/src/lib.rs:118)
+where it stored the value once at init.
+
+**Measured (2026-12-21, Chrome 159 through Playwright, the Mac's output device at 44.1 kHz):** FIXED at both page rates.
+Semitones against A4 440, raised / restored:
+
+| | 48 kHz | 44.1 kHz |
+|---|---|---|
+| Vaporisateur (control) | +1.0000 / 0.0000 | +1.0000 / 0.0000 |
+| Tubular created at 440 | +0.9999 / 0.0000 | +0.9999 / 0.0000 |
+| Tubular created after A4 was raised | +0.9999 / 0.0000 | +0.9999 / 0.0000 |
+
+Summaries `tubular-live-tuning-1797876028792.json` (48 kHz), `tubular-live-tuning-1797876050135.json` (44.1 kHz). The
+instrument contract audit's offline `tuning-tubular` row cites the new line.

@@ -6570,6 +6570,43 @@ something the release introduced; recorded as an observation in `docs/known-vend
 1.02 ms; 0.0.180 1 and 25 of 60, up to 1.08 ms; none at 48 000 on either device). Sub-millisecond, as
 the 44.1 kHz device's frame-rounding rows, but more of them; not an SDK finding on this evidence.
 
+## Standing sweep on 0.1.10 (2026-12-21)
+
+`@opendaw/studio-sdk@0.1.10` (`buildFeatures: ["recordingStart"]` → `release` profile). `engine.wasm` changed (solo, the
+engine state written after `pause` / `stop` / `stop_recording`, Signalsmith's out-of-range read, the Tubular plug-in); the
+recorder and the stamps are untouched, the stop path writes its state bytes one step earlier (read from the diff;
+`changelogs/sdk-0.1.9-to-0.1.10-changes.md`). Chrome, the Playwright browser, the tab visible, a fresh `node_modules`, **the
+Mac's output device at 44.1 kHz** (the built-in speakers as default output).
+
+### Single tape
+
+| file | rate | rows | error rows | cells `aligned` | finalized | netted medians |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1797876946990.json` | 48000 | 60 | 0 | 10 of 10 | 60 of 60 | +1.10…+1.17 ms |
+| `recaudit-summary-1797877378855.json` | 44100 | 60 | 0 | 10 of 10 | 60 of 60 | +1.09…+1.19 ms |
+
+48 kHz 1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6, the 0.1.9 tally bucket for bucket; 44.1 kHz 1.18 ×25, 1.17 ×24, 1.09 ×6,
+1.19 ×3, 1.16 ×2 (0.1.7's buckets). Head deficit none. Tail deficit 0 of 60 at 48 kHz; at 44.1 kHz two repeats,
+`countin-start/120` r3 0.07 ms and `loop-wrap/97.3` r1 0.04 ms on its six takes, the intermittent sub-millisecond 44.1 kHz
+tail this register carries.
+
+### Multi-mic and forced
+
+| file | rows | error rows | netted, every row | cells | largest raw skew | clock discontinuities (stalls) |
+|---|---|---|---|---|---|---|
+| `recaudit-mt-summary-1797877798755.json` (`multitrack-all`) | 32 | 0 | **+3.167** | both `investigate` | 0.00 | 1 (0) |
+| `recaudit-mt-summary-1797877952586.json` (`multitrack-all`, repeated) | 32 | 0 | +1.167 | both `aligned` | 0.00 | 1 (0) |
+| `recaudit-mt-summary-1797878091226.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 188 (103) |
+| `recaudit-mt-summary-1797878221115.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 197 (104) |
+| `recaudit-mt-summary-1797878290837.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 195 (103) |
+
+**The first `multitrack-all` run read +3.167 ms on every row, 2.000 ms late, and its context reported `outputLatency`
+0.025 s** where every other run of the sweep reported 0.023 s (`harnessPathBiasSec` follows it). The repeat, same page and
+device, read 0.023 s and +1.167. The same browser report stepping between 0.022 and 0.025 s as on the 0.0.180 sweep above,
+recorded as a vendor observation; not the SDK. A graph-churn run in between was lost to a harness poll that navigated away
+mid-run and is not counted. The tap's own missing quanta read 0/0 or 1/0 on every forced row, the mix 0.1.9 read. No tail
+deficit. One-quantum events on 0.1.10: **0 in 92** (stop-lead). Nothing moved.
+
 ## Standing sweep on 0.1.9 (2026-12-18)
 
 `@opendaw/studio-sdk@0.1.9` (`buildFeatures: ["recordingStart"]` → `release` profile). `engine.wasm` changed (solo, modulator

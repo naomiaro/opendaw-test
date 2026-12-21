@@ -388,7 +388,7 @@ const macroJudge = (holds: MrStatus) => (renders: readonly TransportRender[], ct
   requireMotion(b, "probe B (automated)");
   const grid = gridOf(MACRO, ctx);
   // the lane read at the start of the tick's quantum, where the engine refreshes a modulator's own parameters
-  // (crates/engine/src/lib.rs:2782); the reading at the tick itself goes in the figure only
+  // (crates/engine/src/lib.rs:2787); the reading at the tick itself goes in the figure only
   const atQuantum = bTicks.map((tick) => macroOut(laneValueAt(MACRO_LANE, pulseOfFrame(grid, modelTimeOfTick(tick.frame)))));
   const atTick = bTicks.map((tick) => macroOut(laneValueAt(MACRO_LANE, tick.pulse)));
   const moved = judgeSeries(holds, b, atQuantum, MODEL_TOL);

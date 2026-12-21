@@ -95,11 +95,12 @@ stopped (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026
 the region's content start), `seconds` (position in the file). Read through `adapter.optWarpMarkers` or
 `playModeAdapter.warpMarkers` (`EventCollection<WarpMarkerBoxAdapter>`).
 
-- A transaction that ENDS with two markers of one play-mode box at the same `position` panics on commit
-  (`WarpMarkerGuard`, installed by every `Project`). Equal positions mid-transaction are fine, so shifting
-  many markers needs no ordering (upstream: packages/studio/core/src/project/audio/WarpMarkerGuard.ts).
-  The panic does NOT roll the edit back: the two markers stay on one position, the edit has no undo step, and every
-  later marker edit in that region throws until one of the two is moved away or deleted. Check that positions stay distinct, after rounding, before the edit
+- A transaction that ENDS with two markers of one play-mode box at the same `position` is rejected: `editing.modify`
+  throws "Warp markers at the same position …" and the whole transaction rolls back, with no undo step and nothing
+  sent to a sync source (`WarpMarkerGuard`, installed by every `Project`, runs as a `BoxGraph.subscribeValidation`
+  check; upstream: packages/studio/core/src/project/audio/WarpMarkerGuard.ts). Equal positions mid-transaction are
+  fine, so shifting many markers needs no ordering. `RegionEditing.changeSpeed` rounds each marker to a whole pulse,
+  so two markers a pulse apart can collide and the whole speed change is rejected: catch the throw
   (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-rejected-marker-edit-stays/note.md).
   Loading a project drops duplicate-position markers on all three play-mode boxes, Signalsmith included
   (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.1.9 tag).
@@ -237,11 +238,10 @@ const sections = Array.from(track.iterateAll());
 
 `project.rootBox.baseFrequency`: A4 in Hz, default 440, range `BaseFrequencyRange` (400–480) with
 `Validator.clampBaseFrequency(hz)` from `@opendaw/studio-adapters`. The instruments that read it at note-on:
-Vaporisateur, Neon, Korpus, Guitar, Cubed (its own Tuning knob applies on top), Surgeon, every pitched
-OpenDrum voice, and a Composite through its layers. Tubular reads it once, when the engine creates the device: a later
-change does not reach an existing Tubular (measured live at 48 and 44.1 kHz; upstream crate:
-crates/stock-devices/device-tubular/src/lib.rs). An offline render creates the device anew, so it can sound at another
-pitch than live playback (inferred, not compared). An Apparat or
+Vaporisateur, Neon, Korpus, Guitar, Cubed (its own Tuning knob applies on top), Surgeon, Tubular, every pitched
+OpenDrum voice, and a Composite through its layers. A change reaches a running instrument from its next note (measured
+live on Tubular and Vaporisateur at 48 and 44.1 kHz:
+https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-tubular-live-tuning/note.md). An Apparat or
 Werkstatt script reads it as the global `baseFrequency`, beside `sampleRate`; a script that computes against a literal 440 ignores the project tuning. The samplers
 (Nano, Playfield, Sampler, Soundfont), audio regions, clips and sample playback are unaffected (upstream crate:
 crates/engine/src/lib.rs `host_base_frequency`, crates/stock-devices/device-*/src,

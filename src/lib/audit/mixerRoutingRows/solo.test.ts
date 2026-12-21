@@ -10,7 +10,8 @@ const SOLO_TABLE: readonly [id: string, family: string, authority: "manual" | "s
   ["solo-bus-keeps-feeders", "solo", "source", "as-source"],
   ["solo-sender-keeps-fx-return", "solo", "manual", "as-claimed"],
   ["solo-silences-pre-send", "solo", "manual", "as-claimed"],
-  ["solo-bus-drops-member-fx-return", "solo", "source", "as-source"],
+  ["solo-bus-keeps-member-fx-return", "solo", "manual", "as-claimed"],
+  ["solo-bus-sender-drops-other-fx-return", "solo", "source", "as-source"],
   ["solo-sink-track-keeps-bus", "solo", "manual", "as-claimed"],
   ["solo-sink-bus-keeps-track", "solo", "manual", "as-claimed"],
   ["solo-silences-sink", "solo", "source", "as-source"],
@@ -93,7 +94,10 @@ describe("the solo judges", () => {
     ["solo-bus-keeps-feeders", [{ A: 0, B: 0, C: S }], [{ A: 0, B: S, C: S }]],
     ["solo-sender-keeps-fx-return", [{ A: 0, B: 0, C: S }, { A: 0, B: 0, C: 0 }], [{ A: S, B: 0, C: S }, { A: 0, B: 0, C: 0 }]],
     ["solo-silences-pre-send", [{ A: 0, B: S, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }], [{ A: 0, B: 0, C: S }, { A: 0, B: TWO_PATHS_DB, C: 0 }]],
-    ["solo-bus-drops-member-fx-return", [{ A: 0, B: S }, { A: GROUP_AND_FX_DB, B: 0 }], [{ A: GROUP_AND_FX_DB, B: S }, { A: GROUP_AND_FX_DB, B: 0 }]],
+    // broken: the return dropped, as before openDAW#643
+    ["solo-bus-keeps-member-fx-return", [{ A: GROUP_AND_FX_DB, B: S }, { A: GROUP_AND_FX_DB, B: 0 }], [{ A: 0, B: S }, { A: GROUP_AND_FX_DB, B: 0 }]],
+    // broken: the sender keeps its fx return as a member would
+    ["solo-bus-sender-drops-other-fx-return", [{ A: 0, C: S }, { A: GROUP_AND_FX_DB, C: 0 }], [{ A: GROUP_AND_FX_DB, C: S }, { A: GROUP_AND_FX_DB, C: 0 }]],
     ["solo-sink-track-keeps-bus", [{ A: SINK_BUS_DB, B: S }, { A: SINK_BUS_DB, B: 0 }], [{ A: S, B: S }, { A: SINK_BUS_DB, B: 0 }]],
     ["solo-sink-bus-keeps-track", [{ A: SINK_BUS_DB, B: S }, { A: SINK_BUS_DB, B: 0 }], [{ A: S, B: S }, { A: SINK_BUS_DB, B: 0 }]],
     ["solo-silences-sink", [{ A: SINK_BUS_DB, B: S, C: S }, { A: SINK_BUS_DB, B: SINK_BUS_DB, C: 0 }], [{ A: SINK_BUS_DB, B: SINK_BUS_DB, C: S }, { A: SINK_BUS_DB, B: SINK_BUS_DB, C: 0 }]],
@@ -107,8 +111,8 @@ describe("the solo judges", () => {
     ["control-master-strip-at-unity", [{ A: -6, B: S }, { A: -6, B: -6 }], [{ A: 0, B: S }, { A: -6, B: -6 }]],
   ];
 
-  it("solo-bus-drops-member-fx-return differs when the FX return is the path that is left", () => {
-    const id = "solo-bus-drops-member-fx-return";
+  it("solo-bus-keeps-member-fx-return differs when the FX return is the only path left", () => {
+    const id = "solo-bus-keeps-member-fx-return";
     for (const rate of [48000, 44100]) {
       const renders = [mix(rate, { A: FX_PATH_DB, B: S }), mix(rate, { A: GROUP_AND_FX_DB, B: 0 })];
       expect(row(id).judge(renders, ctxFor(id, rate)).status).toBe("differs");

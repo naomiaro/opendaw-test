@@ -13,7 +13,8 @@
  * What the source predicts (`update_solo`): while any unit is soloed, a strip is forced silent unless it is soloed,
  * the output unit, or virtually soloed. Virtual solo comes from two walks: from each soloed unit along everything it
  * feeds (its output, its audio sinks and its sends) recursively, and from each soloed BUS to all its feeders (routed
- * units, aux senders, sinks), recursively. The master's own solo does not count. A silenced unit's sends and sinks are
+ * units, aux senders, sinks), recursively. The members of a soloed bus (the units routed into it, at any depth) start
+ * the first walk too, so they keep their FX returns; a unit that only sends into the bus does not. The master's own solo does not count. A silenced unit's sends and sinks are
  * silenced with it (`SendParams.silent`), a Pre send included, which taps `pre_strip()` (`audio_unit/routing.rs`
  * `resolve_sends`, flow.ts ROUTING_TAP) before the strip whose `forced_silent` applies. The `solo-sink-*` rows render the sink half.
  */
@@ -44,7 +45,7 @@ const regionsOf = (...units: UnitKey[]): SceneSpec["regions"] =>
 const SOLO: StripSettings = { solo: true };
 /** A tone heard twice in phase: its own output and a send at unity */
 export const TWO_PATHS_DB = 20 * Math.log10(2);
-/** The FX path's level in solo-bus-drops-member-fx-return: off unity, so the level that is left names its path */
+/** The FX path's level in the solo-bus-*-fx-return rows: off unity, so the level that is left names its path */
 export const FX_PATH_DB = -6;
 /** A's two paths there: its group at 0 dB plus the FX bus at FX_PATH_DB */
 export const GROUP_AND_FX_DB = 20 * Math.log10(1 + 10 ** (FX_PATH_DB / 20));
@@ -105,7 +106,7 @@ const heardAgainstCompanion = (main: Heard, companion: Heard) => (holds: MrStatu
   });
 };
 
-const UPDATE_SOLO = "source: crates/engine/src/audio_unit/mod.rs update_solo (~899-992)";
+const UPDATE_SOLO = "source: crates/engine/src/audio_unit/mod.rs update_solo (~899-1005)";
 
 /** solo-mutes-others' scene: A and B straight to the master, A soloed when `solo` */
 const twoUnits = (solo: boolean): SceneSpec => ({ regions: regionsOf("A", "B"), strips: { A: { solo } } });
@@ -137,6 +138,14 @@ const groupSendScene = (solo: boolean): SceneSpec => ({
   routes: { A: G.key },
   strips: { [G.key]: { solo }, [FX.key]: { volumeDb: FX_PATH_DB } },
   sends: [{ from: "A", to: FX.key }],
+});
+/** A's output into the muted dry bus, a Post send into g and one to fx (its strip at FX_PATH_DB), C to the master; g soloed when `solo` */
+const senderOnlyScene = (solo: boolean): SceneSpec => ({
+  regions: regionsOf("A", "C"),
+  buses: [G, FX, DRY],
+  routes: { A: DRY.key },
+  strips: { [G.key]: { solo }, [FX.key]: { volumeDb: FX_PATH_DB }, [DRY.key]: { mute: true } },
+  sends: [{ from: "A", to: G.key }, { from: "A", to: FX.key }],
 });
 /** The Sink rows' bus level: off unity, so a unit heard at it came through its Sink and g */
 export const SINK_BUS_DB = -6;
@@ -227,14 +236,24 @@ export const SOLO_ROWS: readonly MrAnyRow[] = [
     judge: heard({ A: 0, B: "silent", C: "silent" }, { A: 0, B: TWO_PATHS_DB, C: 0 }),
   }),
   renderRow({
-    id: "solo-bus-drops-member-fx-return", family: "solo", authority: "source", label: "A soloed bus does not keep its members' FX returns",
-    claim: `${UPDATE_SOLO}: the output walk starts at soloed units only, so a member kept by its soloed bus does not keep the bus it sends to — A into g with a Post send to fx, fx at ${FX_PATH_DB} dB to the master, B to the master, g soloed: A at 0 dB (the path through g; the FX path alone would read ${FX_PATH_DB}), B silent; with nothing soloed (companion) A reads ${fmt(GROUP_AND_FX_DB)} dB, both paths. The manual states the rule for a soloed track, not for the members of a soloed bus`,
+    id: "solo-bus-keeps-member-fx-return", family: "solo", authority: "manual", label: "A soloed bus keeps its members' FX returns",
+    claim: `"A soloed bus keeps its members, the tracks and buses routed into it, with their FX returns." (mixer.md §1.9 Mute / Solo) — A into g with a Post send to fx, fx at ${FX_PATH_DB} dB to the master, B to the master, g soloed: A at ${fmt(GROUP_AND_FX_DB)} dB (through g and through fx), B silent; the same with nothing soloed (companion), B at 0 dB. A at 0 dB is the return dropped (openDAW#643)`,
     seconds: TONE_SECONDS,
     renders: [
       { label: "A into g with a send to fx, B to the master, g soloed", scene: groupSendScene(true) },
       { label: "nothing soloed (companion)", scene: groupSendScene(false) },
     ],
-    judge: heard({ A: 0, B: "silent" }, { A: GROUP_AND_FX_DB, B: 0 }),
+    judge: heard({ A: GROUP_AND_FX_DB, B: "silent" }, { A: GROUP_AND_FX_DB, B: 0 }),
+  }),
+  renderRow({
+    id: "solo-bus-sender-drops-other-fx-return", family: "solo", authority: "source", label: "A unit that only sends into a soloed bus does not keep its other FX returns",
+    claim: `${UPDATE_SOLO}: only a soloed unit and the members of a soloed bus start the output walk, so an aux sender kept by the bus does not keep the other buses it sends to — A's own output into the muted dry bus, a Post send into g and one to fx (fx at ${FX_PATH_DB} dB), C to the master, g soloed: A at 0 dB (through g alone), C silent; with nothing soloed (companion) A reads ${fmt(GROUP_AND_FX_DB)} dB, both sends`,
+    seconds: TONE_SECONDS,
+    renders: [
+      { label: "A sends into g and fx, C to the master, g soloed", scene: senderOnlyScene(true) },
+      { label: "nothing soloed (companion)", scene: senderOnlyScene(false) },
+    ],
+    judge: heard({ A: 0, C: "silent" }, { A: GROUP_AND_FX_DB, C: 0 }),
   }),
   renderRow({
     id: "solo-sink-track-keeps-bus", family: "solo", authority: "manual", label: "A soloed track keeps the bus its Sink feeds",

@@ -1,6 +1,6 @@
 # Versions and upgrading
 
-This skill is verified against **`@opendaw/studio-sdk` 0.1.9**. `scripts/check-sdk.sh` compares the installed
+This skill is verified against **`@opendaw/studio-sdk` 0.1.10**. `scripts/check-sdk.sh` compares the installed
 version with that stamp.
 
 ## On a different SDK version
@@ -17,7 +17,19 @@ version with that stamp.
 
 ## Per release
 
-### 0.1.9 (the stamp)
+### 0.1.10 (the stamp)
+
+Nothing that stops compiling (`BoxGraph` gains `subscribeValidation` and `assertWritable`). Behaviour an app may rely on
+changed:
+- A warp-marker edit that leaves two markers on one position is rolled back whole when it throws; before, it stayed
+  in the project with no undo step and blocked later marker edits (time-pitch.md).
+- A soloed bus keeps its members' FX returns (core.md, Solo).
+- Tubular follows a changed project A4 from its next note (time-pitch.md, Project tuning).
+- `engine.isPlaying` reads false on an engine put to sleep, so a play/stop toggle works after an overload (engine.md).
+- `cpuLoad` no longer reads absurd figures when the DSP-load clock restarts within two seconds (engine.md).
+- A Signalsmith read far past the sample's end is silent (it could read garbage at positions past 2^32 frames).
+
+### 0.1.9
 
 Nothing that stops compiling. Behaviour an app may rely on changed:
 - Solo: a soloed unit keeps the buses it sends to audible; a unit silenced by solo is silent in full, its sends (Pre

@@ -1,6 +1,6 @@
 # `cpuLoad` reads seconds-long blocks after the DSP-load clock restarts
 
-**Status:** measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Filed as
+**Status:** FIXED in 0.1.10 (`055ec2caa`), measured 2026-12-21; see "Fixed in 0.1.10". Was measured on SDK 0.1.9, 2026-12-18, BUG PRESENT. Filed as
 [openDAW#644](https://github.com/andremichelle/openDAW/issues/644) ([as posted](./drafts/posted-openDAW-644-cpuload-clock-restart.md)).
 
 **Page:** `dsp-load-clock-restart-debug-demo.html`. A real click on Run, silent, no hardware, about 80 seconds, one
@@ -122,3 +122,14 @@ clock whose counters reject a pair of timestamps that do not belong together; th
 
 Give each worker its own buffer, let a worker stop itself on a flag before it is terminated, or keep the worker alive
 across a short gap.
+
+## Fixed in 0.1.10
+
+`055ec2caa`: the clock worker writes `performance.timeOrigin + performance.now()`, one time base in every worker.
+
+**Measured (2026-12-21, Chrome 159 through Playwright, 44.1 kHz context):** FIXED in three runs; every restart within two
+seconds reads clean (longest block 0.16–0.26 ms, `cpuLoad` 3–20 %). The "old clock still written" column now reads 4.6–7.6 s:
+with both workers on one time base the page can no longer tell them apart, so the figure means nothing.
+
+In one run of three the "preference off 3 s" arm, clean on 0.1.9, read one block of 1006 ms and `cpuLoad` 34 652 %: a new
+candidate, [its own note](../2026-12-21-cpuload-stale-clock-after-long-off/note.md).

@@ -320,6 +320,7 @@ The rule is not simply "silence everything unsoloed" — it's a graph walk in bo
 
 - **Outputs.** A soloed unit keeps everything it feeds audible, recursively: its output-bus chain, the buses it aux-sends into, and its Sinks' targets. Solo a track and you still hear it through its submix bus, with its reverb return.
 - **Inputs.** A soloed *bus* keeps its feeders audible, recursively — both units routed to it and units aux-sending into it. Solo a reverb return and you still hear what's feeding it.
+- **Members.** The units routed into a soloed bus, at any depth, also start the output walk, so they keep their FX returns. A unit that only aux-sends into the bus does not: it is heard through the bus, its other sends' targets stay silent (`update_solo` in `crates/engine/src/audio_unit/mod.rs`; the main-thread `Mixer` follows the same rule).
 
 Units kept audible this way are marked `virtual_solo`. The final assignment:
 

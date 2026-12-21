@@ -402,3 +402,17 @@ openDAW#624 and #625 as answered above. With the rows untouched the audit read 5
 **Expected from 0.1.9 on:** 66 rows, `data-counts="66,0,0"` at both page rates (measured so:
 `mixer-routing-summary-1797621502423.json` at 48 kHz, `mixer-routing-summary-1797621503432.json` at 44.1 kHz, the Mac's
 output device at 44.1 kHz).
+
+## SDK 0.1.10 (2026-12-21)
+
+openDAW#643 answered (`2ff444681`, [its note](../2026-12-18-solo-bus-member-fx-return/note.md)): a soloed bus keeps its
+members' FX returns, `mixer.md` §1.9 says so, and the engine and the main-thread `Mixer` follow. The rows follow the manual:
+
+- `solo-bus-keeps-member-fx-return` (was `solo-bus-drops-member-fx-return`, now `manual`): A into g with a send to fx, g
+  soloed, A at +3.53 dB (both paths), B silent;
+- `solo-bus-sender-drops-other-fx-return` (new, `source`): a unit whose output goes to the muted dry bus and that sends
+  into g and into fx, g soloed, reads 0 dB (through g alone): the commit's "A unit that only sends into the bus stays
+  audible, its other FX returns do not".
+
+**Expected from 0.1.10 on:** 67 rows, `data-counts="67,0,0"` at both page rates (measured so on 2026-12-21, Chrome 159
+through Playwright, the Mac's output device at 44.1 kHz: `mixer-routing-summary-1797876367810.json` at 48 kHz, `mixer-routing-summary-1797876367841.json` at 44.1 kHz).

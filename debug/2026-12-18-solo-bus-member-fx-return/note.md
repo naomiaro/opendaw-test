@@ -1,6 +1,6 @@
 # A soloed bus does not keep its members' FX returns
 
-**Status:** measured on SDK 0.1.9. A question, not a clear defect: the manual states the rule for a soloed track only. Filed
+**Status:** answered in 0.1.10 (`2ff444681`): a soloed bus keeps its members' FX returns, and the manual says so. Measured 2026-12-21; see "Answered in 0.1.10". Was measured on SDK 0.1.9. A question, not a clear defect: the manual states the rule for a soloed track only. Filed
 2026-12-18: [openDAW#643](https://github.com/andremichelle/openDAW/issues/643) ([as posted](./drafts/posted-openDAW-643-solo-bus-member-fx-return.md)).
 
 ## Repro
@@ -45,3 +45,17 @@ the new rule.
 ## Fix idea (internal, not for the issue)
 
 Start the output walk also at the units the input walk keeps.
+
+## Answered in 0.1.10
+
+`2ff444681`: the members of a soloed bus (routed into it, at any depth) start the output walk like a soloed unit, in the
+engine (`update_solo`) and in the main-thread `Mixer`. A unit that only sends into the bus stays audible through it; its
+other FX returns do not. `mixer.md` §1.9 now reads "A soloed bus keeps its members, the tracks and buses routed into it,
+with their FX returns."
+
+The audit row follows the manual: `solo-bus-drops-member-fx-return` is now `solo-bus-keeps-member-fx-return` (manual,
+`as-claimed`), and `solo-bus-sender-drops-other-fx-return` (source) is new, for the sender's side of the rule.
+
+**Measured (2026-12-21, Chrome 159 through Playwright, both page rates):** with g soloed A reads +3.53 dB (through g and
+through fx) and B is silent (−328 dBFS at 48 kHz, −198 at 44.1); an aux sender into g reads 0 dB (through g alone) with its
+fx return silent. The audit reads `data-counts="67,0,0"` at both rates.

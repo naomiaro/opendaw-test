@@ -341,7 +341,7 @@ export const TRANSPORT_ROWS: readonly ModAnyRow[] = [
   }),
   transportRow({
     id: "loop-via-marker-repeat", label: "A marker repeat re-aligns like a loop",
-    claim: "source: crates/transport/src/transport.rs:320 — a marker repeat jumps back to the section start and re-anchors the transport; crates/engine/src/lib.rs:2769 — a position jump re-anchors the modulators (each pass equals the first)",
+    claim: "source: crates/transport/src/transport.rs:320 — a marker repeat jumps back to the section start and re-anchors the transport; crates/engine/src/lib.rs:2774 — a position jump re-anchors the modulators (each pass equals the first)",
     authority: "source", renders: [MARKER_REPEAT], judge: passesRepeat(MARKER_REPEAT),
   }),
   transportRow({

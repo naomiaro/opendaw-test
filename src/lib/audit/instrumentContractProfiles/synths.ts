@@ -137,7 +137,7 @@ export const tubular: InstrumentProfile = {
     reader: "f0",
     hzAtKey60: C4_HZ,
     authority: source(
-      "crates/stock-devices/device-tubular/src/lib.rs:106,118-120: the project A4 read at init and each key " +
+      "crates/stock-devices/device-tubular/src/lib.rs:116-118: the project A4 read at each note-on and the key " +
         "offset against it; the factory sounds operator 0 alone at ratio 1 (coarse 1, detune 7 = centre)",
     ),
   },
@@ -152,14 +152,14 @@ export const tubular: InstrumentProfile = {
   projectTuning: {
     kind: "follows",
     authority: source(
-      "crates/stock-devices/device-tubular/src/lib.rs:106: state.base_frequency = abi::base_frequency() at init; " +
+      "crates/stock-devices/device-tubular/src/lib.rs:118: note_offset(event.cent, abi::base_frequency()) at each note-on; " +
         "the render copy's A4 is set before its renderer is created",
     ),
   },
   velocity: {
     kind: "rises",
     marginDb: RISES_MARGIN_DB,
-    // velocity is quantised to 1..127 (lib.rs:119): 127 and 64 sit on that grid
+    // velocity is quantised to 1..127 (lib.rs:117): 127 and 64 sit on that grid
     velocities: [1, 64 / 127],
     authority: manual(
       "tubular.md:86",
@@ -170,7 +170,7 @@ export const tubular: InstrumentProfile = {
   onsetLimitFrames: 63,
   onsetReason:
     "Tubular renders fixed blocks of N = 64 frames (crates/stock-devices/device-tubular/src/lib.rs:36-37, render_frame every N frames " +
-    "at 127-137), so a note waits for the next block: at most N - 1 = 63 frames",
+    "at 128-134), so a note waits for the next block: at most N - 1 = 63 frames",
   releaseLimitSeconds: 0.25,
   releaseAuthority: source(
     "no manual figure. The operator's release stage is Rate 4 = 99 (schema default), the DX7 envelope's fastest: " +
