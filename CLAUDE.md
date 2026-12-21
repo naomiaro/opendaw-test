@@ -511,7 +511,8 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   fixed in 0.1.10); BUG PRESENT is the defect back, INCONCLUSIVE a control that failed. Note
   `debug/2026-12-15-dsp-load-clock-restart/note.md`. Also read the "preference off 3 s" arm, which the verdict does not
   judge: one block of about a second there is the stale clock in `debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md`,
-  whose probe is `?probe=long-off` (`&renderMs=2` makes the stale block frequent; expect STALE BLOCK while it stands).
+  whose probe is `?probe=long-off&renderMs=2&repeats=10` (the burn makes the stale block frequent, about 2 arms in 5: expect
+  STALE BLOCK while it stands; STALE SLOT ONLY is still consistent with it, SLOT FRESH means it changed).
 - After an SDK upgrade that touches `engine.sleep()` / `wake()` or the engine state, run
   `engine-sleep-is-playing-debug-demo.html` once (real click, about 20 seconds, silent, no hardware). Expect FIXED
   (openDAW#645, fixed in 0.1.10); BUG PRESENT (a sleeping engine reads `isPlaying` true) is the defect back. Note

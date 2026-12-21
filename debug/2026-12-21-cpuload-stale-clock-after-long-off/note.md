@@ -18,7 +18,7 @@ of 1006 ms, and `engine.cpuLoad` reported 34 652 % for one of its once-a-second 
 On 0.1.9 the same arm read clean (max 0.17 ms, 6 %; the #644 note's table). Chrome 159 through Playwright, macOS, the
 44.1 kHz page context. Every other arm of the three runs read clean.
 
-## Mechanism (read from the source, not proven)
+## Mechanism (read from the source; measured since, see "Probe")
 
 - `packages/studio/core/src/HRClockWorker.ts` at the 0.1.10 tag: the worker spins `performance.timeOrigin +
   performance.now()` into one shared float64 (`055ec2caa`, the #644 fix). On the last release the main thread terminates
@@ -53,14 +53,15 @@ window (no run of 30: playback went on). The 300 ms control read a slot written 
 all three runs.
 
 What this measures:
-- **The slot is stale by `off − 2 s` when the preference comes back on**, every time (30 of 30 arms at 10 s). That is the
+- **The slot is stale by `off − 2 s` when the preference comes back on**, every time (20 of 20 arms at 10 s). That is the
   first half of the mechanism, measured; it also puts the old worker's extra writing at 2.0 s.
 - **A block reads that age when the new worker's first write lands inside its render.** The engine reads the slot at a
   block's start and end (`processor.ts:485`, `:539`) and keeps any positive figure, so a block that starts and ends on the
   stale value reads 0 and is dropped; only the block whose render the first write falls into measures the whole age.
   Measured as a rate: 0 of 15 with renders of 0.07 ms in a 2.9 ms block period, 2 of 5 with renders of 1.59 ms. The
   per-toggle odds following the render's share of the block period is inferred from those counts, not fitted.
-- The 1006 ms block of the standing run (3 s off) is the same event: a slot stale by about 1000 ms.
+- The 1006 ms block of the standing run (3 s off) is inferred to be the same event: that run did not read the slot, and
+  `off − 2 s` gives about 1000 ms for it.
 
 The page's "old clock still written" column reads nothing on 0.1.10: every worker now writes epoch time, so `slot − now`
 no longer tells two workers apart (`fileSlotRead`), and the figures there (4.9 s, 14.6 s) are the run's lifetime. The slot

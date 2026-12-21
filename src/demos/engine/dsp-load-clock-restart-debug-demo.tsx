@@ -6,8 +6,9 @@
 // (`engine.perfBuffer`) in the order the SDK reads them, and judges them against the wall time: blocks run one after
 // another, so a window whose blocks add up to more time than passed was not timed by one clock.
 //
-// It also reads the shared slot itself. Each worker's `performance.now()` starts at its own zero, so `slot - now`
-// names the worker that wrote it, which says how long a terminated worker goes on writing. The slot and the workers'
+// It also reads the shared slot itself. Before openDAW#644's fix each worker wrote its own `performance.now()`, so
+// `slot - now` named the worker that wrote it and said how long a terminated worker goes on writing; every worker now
+// writes epoch time, so that column reads nothing and the probe's slot age replaces it. The slot and the workers'
 // births and terminations are seen through a wrapped `Worker` constructor; nothing in the SDK is changed.
 //
 // Arms: the preference left on (control); a Werkstatt that burns more than a block (positive control: a real overload
