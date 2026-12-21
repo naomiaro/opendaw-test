@@ -1,6 +1,7 @@
 # `cpuLoad` can read one block of about a second after the DSP-load clock is off for longer than two seconds
 
-**Status:** mechanism measured with a positive control on SDK 0.1.10 (2026-12-21, "Probe" below). Not filed. Found by the standing page of
+**Status:** mechanism measured with a positive control on SDK 0.1.10 (2026-12-21, "Probe" below). Not filed: draft
+`drafts/TO-REVIEW-openDAW.md` waits for a read. Found by the standing page of
 openDAW#644 (`dsp-load-clock-restart-debug-demo.html`, `debug/2026-12-15-dsp-load-clock-restart/note.md`), whose verdict
 reads FIXED on 0.1.10: the arm that showed it is the page's long-off control, which the verdict does not judge.
 
@@ -47,18 +48,19 @@ preference goes back on it reads the shared slot (`HRClockWorker.sab`, one buffe
 | 1 | 0 | 0.07 ms | 7998–8000 (5 arms) | 8.9–9.5 | 0 of 5 (max 0.86 ms) | `dsp-load-clock-restart-probe-1797883106110.json` |
 | 2 | 0 | 0.07 ms | 7998–8001 (10 arms) | 8.5–9.7 | 0 of 10 (max 0.31 ms) | `…-probe-1797883294399.json` |
 | 3 | 2 | 1.59 ms | 7998–8000 (5 arms) | 4.1–5.0 | **2 of 5**: 8002.80 and 8003.70 ms | `…-probe-1797883425146.json` |
+| 4 | 2 (`&repeats=10`, the page as merged) | 1.58 ms | 7999–8001 (10 arms) | 4.3–5.1 | **4 of 10**: 8002.81–8004.91 ms | `…-probe-1797885814939.json` |
 
-In run 3 each of the two hits put `cpuLoad` at 275 721 % and 275 752 % for one update, with one over-budget block in the
-window (no run of 30: playback went on). The 300 ms control read a slot written that moment (age 0) and no long block in
+In runs 3 and 4 each of the six hits put `cpuLoad` at 275 721–275 794 % for one update, with one over-budget block in the
+window (no run of 30: playback went on on every arm). The 300 ms control read a slot written that moment (age 0) and no long block in
 all three runs.
 
 What this measures:
-- **The slot is stale by `off − 2 s` when the preference comes back on**, every time (20 of 20 arms at 10 s). That is the
+- **The slot is stale by `off − 2 s` when the preference comes back on**, every time (30 of 30 arms at 10 s). That is the
   first half of the mechanism, measured; it also puts the old worker's extra writing at 2.0 s.
 - **A block reads that age when the new worker's first write lands inside its render.** The engine reads the slot at a
   block's start and end (`processor.ts:485`, `:539`) and keeps any positive figure, so a block that starts and ends on the
   stale value reads 0 and is dropped; only the block whose render the first write falls into measures the whole age.
-  Measured as a rate: 0 of 15 with renders of 0.07 ms in a 2.9 ms block period, 2 of 5 with renders of 1.59 ms. The
+  Measured as a rate: 0 of 15 with renders of 0.07 ms in a 2.9 ms block period, 6 of 15 with renders of about 1.6 ms. The
   per-toggle odds following the render's share of the block period is inferred from those counts, not fitted.
 - The 1006 ms block of the standing run (3 s off) is inferred to be the same event: that run did not read the slot, and
   `off − 2 s` gives about 1000 ms for it.
@@ -73,7 +75,19 @@ The same stale start through an engine start rather than a toggle (a clock relea
 leasing it); a browser other than Chrome. The "engine released, then the next one started" arm of the standing run read up
 to 1.83 ms / 63 % in its run 1 against 0.21–0.26 ms in the others; not looked into.
 
+## After a fix
+
+The probe reads the slot either way, so a fix that keeps the stale value out of a block reads `STALE SLOT ONLY` (the slot
+still stale, no block of its age), and one that clears the slot for good reads `SLOT FRESH`. At the measured rate with
+`&renderMs=2` (6 of 15 arms), ten arms without a hit happen by chance about once in 160 runs, so `STALE SLOT ONLY` on
+`?probe=long-off&renderMs=2&repeats=10` reads as fixed.
+
+## Fix ideas (internal, not for the issue)
+
+- `HRClock.end()` could refuse a block longer than a bound (a block period times a margin).
+- The terminate path could stop the old worker writing before the slot is reset (a flag the loop checks), or the new
+  worker's first write could be awaited before the flag reaches the engine.
+
 ## Next
 
-The user's call: draft an issue (a one-off meter reading of `off − 2 s` after the DSP-load preference was off for longer
-than 2 s; the probe page as the repro, `&renderMs=2` making it frequent).
+The user asked for a draft (2026-12-21): `drafts/TO-REVIEW-openDAW.md`.
