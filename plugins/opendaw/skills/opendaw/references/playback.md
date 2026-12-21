@@ -164,7 +164,7 @@ project.editing.modify(() => {
   (export, offline render) trims an overlapping region back. Warp markers are rounded to whole pulses: two that round
   onto one pulse make the edit throw, and the whole transaction rolls back (time-pitch.md, Warp markers). Run it inside
   `editing.modify` (upstream:
-  packages/studio/adapters/src/timeline/RegionEditing.ts at the 0.1.9 tag).
+  packages/studio/adapters/src/timeline/RegionEditing.ts at the 0.1.10 tag).
 - `adapter.copyTo({ target?, position?, duration?, loopOffset?, loopDuration?, consolidate? })` creates a
   copy (fades, gain, `waveformOffset`, a clone of the play mode included). `target` is the destination
   track's `regions` field (not a track). Without `consolidate: true` the copy SHARES the region's

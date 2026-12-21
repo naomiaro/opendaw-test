@@ -10,7 +10,7 @@ What matters for this repo:
 1. **A rejected warp-marker edit rolls back whole (`74ae6fc5a`, `0c55f789a`, openDAW#642).** `lib-box` gets
    `BoxGraph.subscribeValidation(validator)`: a read-only check that runs inside `endTransaction` once the pointers are
    resolved, and whose error rolls the transaction back before any listener hears of it (as the mandatory-edge check
-   does). `WarpMarkerGuard` is now such a validator. A field written during validation throws
+   does; read from the code, `lib-box` `graph.ts`). `WarpMarkerGuard` is now such a validator. A field written during validation throws
    (`BoxGraph.assertWritable`, called from `PrimitiveField.setValue` and `PointerField`). In a live room
    `deterministicReconcile` keeps the lowest uuid where two peers each moved a marker onto one position (not provoked
    here). **Measured, Node:** the five tests failed as predicted and are inverted (below); with the 0.1.9 `graph.js`,
@@ -27,15 +27,16 @@ What matters for this repo:
 4. **A sleeping engine reports a stopped transport (`833cbd1fe`, openDAW#645).** The engine writes its state bytes right
    after `pause`, `stop`, `stop_faded` and `stop_recording`, so `engine.isPlaying` reads false after `engine.sleep()` and
    after an overload, and a play/stop toggle plays on the next press. **Measured:** `engine-sleep-is-playing-debug-demo.html`
-   reads FIXED; `isPlaying` still reads true for about 13–15 ms in the 30 ms after the sleep (one state already in flight,
-   inferred from its timing), then false.
+   reads FIXED; `isPlaying` reads false at once, true again for one update about 13–15 ms later (one state already in
+   flight, inferred from its timing), then false from about 32 ms on.
 5. **`cpuLoad` reads sensibly when the DSP-load clock restarts (`055ec2caa`, openDAW#644).** The clock worker writes
    `performance.timeOrigin + performance.now()`, one time base in every worker, so a block no longer starts on one worker's
    clock and ends on another's. **Measured:** `dsp-load-clock-restart-debug-demo.html` reads FIXED in three runs, every
    restart within two seconds clean. **A new candidate:** in one run of three the page's 3-second-off arm, clean on 0.1.9,
    read one block of 1006 ms (`cpuLoad` 34 652 %); the mechanism read from the source is the slot's stale epoch time after
    the old worker stops (`debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md`, not filed).
-6. **Signalsmith reads past a sample's end as silence (`5c0914447`, live error 1445).** `resample_read` checked the range
+6. **Signalsmith reads past a sample's end as silence (`5c0914447`; "live error 1445" is the commit's own name for it).**
+   Read from the code: `resample_read` checked the range
    after casting the position to `usize`, so a position at or past 2^32 frames saturated and read out of bounds, and NaN read
    the first sample. Both now return 0. Not provoked here (no row plays a region that far past its file); the stretch
    placement audit reads every row `as-expected` on the new crate.
@@ -90,8 +91,9 @@ triage notes.
   - MIDI input **36 of 36** `aligned` (18 cells), loop-wrap ×5 `aligned`, both effect arms `aligned` (48 of 48 notes).
     Before that, on the dev server that had served the whole session, repeat 1 of an effect arm recorded every note a
     whole number of pulses early (up to 21, −10.94 ms) in most runs. On the same origin, 0.1.9 and 0.1.10 each served by a
-    freshly started server read 0.00 on 4 of 4 runs, so it went with the old server process, not the release or the
-    origin's data (the MIDI input register's "SDK 0.1.10");
+    freshly started server read 0.00 on 4 of 4 runs, so the origin's stored data is ruled out. That it went with the old
+    server process is inferred: 0.1.9 was never served by that process, so 0.1.10 together with it (a pre-bundle from
+    before the upgrade, say) is not ruled out. Open, in the MIDI input register's "SDK 0.1.10";
   - loudness meter **28 of 28** `pass` at 48 kHz and at 44.1 kHz, every judged figure as on 0.1.9 (`loudness-audit-1797880279548`, `-1797880979272`);
   - skill templates `PASS`, and with `?frames=off` `PASS (control: no frame loop, view frozen, audio plays)`.
   - not run: the MIDI output timing audit and the combined MIDI + audio sweep (they need the user's Chrome, the IAC Driver

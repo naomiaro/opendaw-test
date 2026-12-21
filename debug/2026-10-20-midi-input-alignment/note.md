@@ -460,9 +460,10 @@ Each page loaded five seconds after the last run ended:
 | 0.1.10, new server, the long-used origin | `localhost:5173` | 3 pitch, 1 arpeggio | 0.00 on all, 48 of 48 |
 
 The last row is the reading: the same release, the same origin and its stored data, the same browser session, clean
-once the dev server process was replaced. So neither 0.1.10 nor the origin's storage carries the offset; what in the old
-server's process (hours of serving, HMR, the sweeps before) moved the first take's notes was not found. Not an SDK reading;
-a repeat of it on a fresh server would reopen it.
+once the dev server process was replaced. So the origin's storage does not carry the offset, and 0.1.10 alone does not.
+0.1.9 was never served by the old process, so 0.1.10 together with that process (a dependency pre-bundle from before the
+upgrade, say) is not ruled out; what in the old process moved the first take's notes was not found. Open: a repeat on a
+freshly started server would make it an SDK reading.
 
 ## SDK 0.1.9 (2026-12-18)
 

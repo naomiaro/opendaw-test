@@ -981,7 +981,7 @@ OpenDAW's `Mixer` class automatically handles solo propagation through the routi
 
 | Action | Result |
 |--------|--------|
-| Solo a group | All tracks routed to that group are **virtually soloed** — they keep playing, with their FX returns, and so does every bus the group feeds (its own sends included). A track that only sends into the group stays audible through it, without its other FX returns. All other groups and their tracks are muted. |
+| Solo a group | All tracks routed to that group are **virtually soloed** — they keep playing, with their FX returns, and so does every bus the group feeds (its own sends included). A track that only sends into the group stays audible through it, without its other FX returns or the group its own output goes to. All other groups and their tracks are muted. |
 | Solo a track | Everything the track feeds is virtually soloed: its output chain (its group, then master) and the FX buses it sends to, so it keeps its returns. Other tracks in the same group are muted, their sends (Pre and Post) included. |
 | Solo master | Nothing: the master has no solo, its `solo` field does not count. |
 

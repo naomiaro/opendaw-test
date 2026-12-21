@@ -103,7 +103,7 @@ the region's content start), `seconds` (position in the file). Read through `ada
   so two markers a pulse apart can collide and the whole speed change is rejected: catch the throw
   (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-rejected-marker-edit-stays/note.md).
   Loading a project drops duplicate-position markers on all three play-mode boxes, Signalsmith included
-  (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.1.9 tag).
+  (upstream: packages/studio/core/src/project/migration/MigrateWarpMarkers.ts at the 0.1.10 tag).
 - Outside `[first.position, last.position)` the engine plays SILENCE — no extrapolation (varispeed releases
   its voice with the 20 ms fade; granular and Signalsmith stop rendering). Add a lead-in anchor at or before
   the content start and an outro anchor after the last audible beat; the range is half-open, so the last

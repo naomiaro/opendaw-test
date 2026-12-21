@@ -93,7 +93,7 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - `engine.cpuLoad` (`ObservableValue<number>`) is already an integer percent of the block budget — the worst block
   of the last second, updated once a second, above 100 on an overrun. Do not multiply by 100. `project.engine` is a
   facade that re-subscribes to each new engine node, so a subscription to its `cpuLoad` survives a worklet restart
-  (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.9 tag). `engine.perfBuffer` /
+  (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.10 tag). `engine.perfBuffer` /
   `perfIndex` hold the per-block milliseconds.
 - The DSP-load clock is a worker that writes epoch time into shared memory while any engine holds a lease; releasing
   the last lease and taking one again (preference off and on, `releaseWorklet()` then `startAudioWorklet()`) starts a
@@ -105,8 +105,8 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 - With measurement on, 30 consecutive overrunning blocks put the engine to sleep (playback stops, a notice through
   `RuntimeNotifier.notify`) while the studio preference `engine["stop-playback-when-overloading"]` is true, its
   default. (upstream: packages/studio/core/src/EngineWorklet.ts, project/Project.ts `handleCpuOverload`)
-- After that sleep `engine.isPlaying` settles on `false` within about 30 ms (one engine state already in flight can read
-  `true` for about 15 ms first), so a toggle wired as `isPlaying ? stop() : play()` plays on the next press; `play()`
+- After that sleep `engine.isPlaying` reads `false` at once, then `true` again for one update about 13–15 ms later, then
+  `false` from about 32 ms on (the late `true` is inferred to be a state already in flight, not traced), so a toggle wired as `isPlaying ? stop() : play()` plays on the next press; `play()`
   wakes the engine. (measured:
   https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-18-engine-sleep-is-playing/note.md)
 - Dropout counts come from the browser: `audioContext.playbackStats.underrunEvents` (Chromium only; feature-check
