@@ -57,6 +57,7 @@ interface RowRecord {
   ok: boolean;
   fault: Fault | null;
   detail: string;
+  untilJump?: RowJudgement["untilJump"];
   known: boolean;
   knownFinding?: string;
   renderMs: number;
@@ -125,8 +126,9 @@ const App: React.FC = () => {
         out.push({
           id: row.id, family: row.family, label: row.label, expected: row.control?.expect.verdict ?? "same",
           status: judged.verdict, ok: isOk(row, judged), fault: judged.fault, detail: judged.detail,
+          ...(judged.untilJump === undefined ? {} : { untilJump: judged.untilJump }),
           known: isKnownFinding(row.knownFinding, judged),
-          ...(row.knownFinding === undefined ? {} : { knownFinding: row.knownFinding }),
+          ...(row.knownFinding === undefined ? {} : { knownFinding: row.knownFinding.note }),
           renderMs: Math.round(performance.now() - started),
         });
         setRows([...out]);

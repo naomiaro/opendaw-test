@@ -39,21 +39,22 @@ throughout. A sequence also checks that each step changes the sound; the quiet s
 
 ## Measured
 
-SDK 0.1.10, Chrome 159, macOS 15.6.1. 85 rows. The first two runs are the page as merged. The three before them
-differ from it only in the judge (no pitch in the onset compare, the silence check on both channels); the two of them at 48 kHz have the
-same detail in every row.
+SDK 0.1.10, Chrome 159, macOS 15.6.1. 85 rows.
 
 | rate | run | ok | not ok | errored | known finding |
 |---|---|---|---|---|---|
-| 48000 | 1797981406989 | 82 | 0 | 0 | 3 |
-| 44100 | 1797981466047 | 82 | 0 | 0 | 3 |
-| 48000 | 1797980169624 | 82 | 0 | 0 | 3 |
-| 48000 | 1797980594811 | 82 | 0 | 0 | 3 |
-| 44100 | 1797980230727 | 82 | 0 | 0 | 3 |
+| 48000 | 1797982006580 | 82 | 0 | 0 | 3 |
+| 44100 | 1797982063538 | 82 | 0 | 0 | 3 |
+
+Five earlier runs with looser judges gave the same counts (48 kHz: 1797980169624, 1797980594811, 1797981406989; 44.1 kHz:
+1797980230727, 1797981466047). The first two have the same detail in every row.
 
 **Expected: `data-counts="82,0,0,3"` at both rates.** The three known rows are `regions-waveform-offset`,
 `stretch-signalsmith-waveform-offset` and `stretch-signalsmith-marker-move`. When one of them reads `same`, the status line
-names it under "no longer reproducing": the fix has landed, or the row stopped exposing the finding.
+names it under "no longer reproducing": the fix has landed, or the row stopped exposing the finding. A row counts as known only
+while it has the finding's shape: until the jump the two offset rows are identical to the unedited render, and the marker row
+(which takes up the speed, not the place) is within 1 dB of fresh. The marker row's place is read by `source-position-edit-debug-demo.html`,
+so run that page too.
 
 - Every copy equals its fresh project: no edit in this list was lost or changed by a save and load.
 - After the jump every row equals fresh, the known ones included.
@@ -65,17 +66,17 @@ names it under "no longer reproducing": the fix has landed, or the row stopped e
 ## What is allowed to differ, and why
 
 Each row waits a settle time after the edit and must be bit-identical from there. The frame where the two last differed is in the
-row's detail (not for the rows that expect no change: the split's figure is from run 1797979530441, before it had its tolerance).
+detail of the rows compared sample for sample. The split's −150.5 dBFS is from run 1797979530441, before the row had its tolerance.
 
 | Allowance | Rows | Cause |
 |---|---|---|
-| 0.05 s to 2.7 s of settling | all | ramps, voices, detectors, tails. The longest is the Reverb: 105,701 frames at 48 kHz |
+| 0.05 s to 2.7 s of settling | all | ramps, voices, detectors, tails. The longest is the Reverb: 2.53 s at 44.1 kHz (111,475 frames), 2.20 s at 48 kHz |
 | 0.5 s | time stretch rate | a slice already sounding keeps the rate it started with until the next transient (15,423 frames, transients 0.25 s apart) |
 | 0.9 s after the jump, −140 dBFS | tempo | live and fresh jump away from different notes, whose releases ring past the jump |
 | −100 dBFS | automation | an automated gain ramp is given a new target every quantum and never lands, so its 32-bit sum keeps the rounding of its past (−113.8 dBFS at most) |
 | −140 dBFS | region split | the second half counts its read position from its own start (−150.5 dBFS) |
 | −200 dBFS | all | read positions reach the same place by two different 64-bit sums (−253 dBFS at most, at 44.1 kHz) |
-| onsets instead of samples | Signalsmith edits while running on | the stretcher carries its past until it restarts. Median within 256 frames, no onset over 30 ms off, pitch within half a semitone (the bursts are a semitone apart), level within 1 dB. Bit-identical after the jump |
+| onsets instead of samples | Signalsmith edits while running on | the stretcher carries its past until it restarts. Median within 256 frames; every onset within 30 ms and half a semitone (the bursts are a semitone apart); level within 1 dB. Bit-identical after the jump |
 | only after the jump is judged | tempo | live is at another song position than a project that had the tempo from the start |
 
 ## About the instrument
@@ -88,7 +89,7 @@ row's detail (not for the rows that expect no change: the split's figure is from
   with `live[i + L]`, L being the signal graph's arrival at `master-sum`.
 - Worklet renders are not freed during the page's life; an engine never got ready between 120 and 150 of them. The page stops at 100,
   of which a clean run spends 93: 2 gates, 85 rows and 2 more for each of the 3 known findings to locate the fault. Three more findings can
-  be located; past that a row still reads `differs`, its fault `unlocated`. A second run needs a reload. Whether the SDK or Chrome keeps them was not looked into.
+  be located; past that a row still reads `differs`, its fault `unlocated`, and a known row then counts as not OK: run it alone with `?row=`. A second run needs a reload. Whether the SDK or Chrome keeps them was not looked into.
 - Boxes get their UUIDs from a counter, because UUID order sets the summing order.
 
 ## Not covered

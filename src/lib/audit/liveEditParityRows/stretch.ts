@@ -58,7 +58,9 @@ export const STRETCH_ROWS: readonly ParityRow[] = [
   row("signalsmith-off", "Signalsmith → no play mode", (project, refs) => void project.editing.modify(() => playModeOf(project, refs).delete()), stretch("signalsmith")),
   row("signalsmith-transpose", "Signalsmith transposed 5 semitones up", (project, refs) => void project.editing.modify(() =>
     (playModeOf(project, refs) as AudioSignalsmithBox).transpose.setValue(5)), stretch("signalsmith"), "onsets"),
-  { ...row("signalsmith-marker-move", "a warp marker moved under Signalsmith", moveMarker, stretch("signalsmith"), "onsets"), knownFinding: LATE_SOURCE_POSITION },
+  { ...row("signalsmith-marker-move", "a warp marker moved under Signalsmith", moveMarker, stretch("signalsmith"), "onsets"),
+    // it takes up the speed, not the place: source-position-edit-debug-demo.html reads which
+    knownFinding: { ...LATE_SOURCE_POSITION, live: "keeps its level" } },
   { ...row("signalsmith-waveform-offset", "the waveform offset 0 → 0.6 s under Signalsmith", setWaveformOffset, stretch("signalsmith"), "onsets"), knownFinding: LATE_SOURCE_POSITION },
   single("stretch", "audio", "timestretch-rate", "time stretch playback rate 1 → 1.5", (project, refs) => void project.editing.modify(() =>
     (playModeOf(project, refs) as AudioTimeStretchBox).playbackRate.setValue(1.5)),

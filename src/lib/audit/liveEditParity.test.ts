@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  compareOnsets, isKnownFinding, judgeRow, locateFault, readSpan, type RowJudgement, type RowPolicy, type RowRenders,
+  compareOnsets, isKnownFinding, judgeRow, locateFault, readSpan, type KnownFinding, type RowPolicy, type RowRenders,
 } from "./liveEditParity";
 import { EDIT_QUANTUM, END_QUANTUM, JUMP_QUANTUM, QUANTUM } from "./liveEditParityRun";
 
@@ -184,15 +184,27 @@ describe("judgeRow", () => {
 });
 
 describe("isKnownFinding", () => {
-  const differs = (detail: string): RowJudgement => ({ verdict: "differs", fault: "incremental", detail });
-  it("covers a difference while running on, and nothing else", () => {
-    expect(isKnownFinding("a note", differs("live against copy, running on: −6.5 dBFS at 1..2"))).toBe(true);
-    expect(isKnownFinding(undefined, differs("live against copy, running on: −6.5 dBFS at 1..2"))).toBe(false);
-    expect(isKnownFinding("a note", differs("live against copy, running on: x; live against copy, after the jump: y"))).toBe(false);
-    expect(isKnownFinding("a note", differs("live against copy, running on: x; copy against fresh, running on: y"))).toBe(false);
-    expect(isKnownFinding("a note", differs("live against copy, running on: x; the bystander changed: y"))).toBe(false);
-    expect(isKnownFinding("a note", { ...differs("running on"), fault: "save-load" })).toBe(false);
-    expect(isKnownFinding("a note", { ...differs("running on"), verdict: "error" })).toBe(false);
+  const ignored: KnownFinding = { note: "a note", live: "ignores the edit" };
+  const late: KnownFinding = { note: "a note", live: "keeps its level" };
+  const until = (live: Float32Array[]) => live.map((c, i) => { const out = heard(0.5)[i]; out.set(c.subarray(0, JUMP)); return out; });
+  const judged = (live: Float32Array[], over: Partial<RowRenders> = {}) => judgeRow(row({
+    live, freshWorklet: heard(0.5), copyWorklet: heard(0.5), ...over,
+  }), policy());
+  it("covers a live render that ignores its edit until the jump", () => {
+    expect(judged(until(heard(1)))).toMatchObject({ verdict: "differs", fault: "incremental" });
+    expect(isKnownFinding(ignored, judged(until(heard(1))))).toBe(true);
+    expect(isKnownFinding(undefined, judged(until(heard(1))))).toBe(false);
+  });
+  it("does not cover silence, or another wrong sound", () => {
+    expect(isKnownFinding(ignored, judged(until(heard(0))))).toBe(false);
+    expect(isKnownFinding(late, judged(until(heard(0))))).toBe(false);
+    expect(isKnownFinding(ignored, judged(until(heard(0.9))))).toBe(false);
+    expect(isKnownFinding(late, judged(until(heard(0.9))))).toBe(false);
+    expect(isKnownFinding(late, judged(until(heard(0.52))))).toBe(true);
+  });
+  it("does not cover a difference that outlasts the jump, or one of the copy", () => {
+    expect(isKnownFinding(ignored, judged(heard(1)))).toBe(false);
+    expect(isKnownFinding(ignored, judged(until(heard(1)), { copy: heard(0.4), copyWorklet: heard(0.4) }))).toBe(false);
   });
 });
 
@@ -229,6 +241,15 @@ describe("compareOnsets", () => {
     const read = compareOnsets(sines(0), sines(1), RATE);
     expect(read.ok).toBe(false);
     expect(read.detail).toContain("1.00 semitones");
+  });
+  it("fails when a minority of the bursts is at another pitch, or cannot be read", () => {
+    const sines = (hz: (burst: number) => number): Float32Array => {
+      const out = new Float32Array(96_000);
+      for (let start = 6000, k = 0; start + 6000 < out.length; start += 12_000, k++) for (let i = 0; i < 6000; i++) out[start + i] = 0.5 * Math.sin(i * 2 * Math.PI * hz(k) / RATE);
+      return out;
+    };
+    expect(compareOnsets(sines(() => 440), sines((k) => (k < 2 ? 587 : 440)), RATE).ok).toBe(false);
+    expect(compareOnsets(sines(() => 440), sines((k) => (k < 2 ? 5 : 440)), RATE).ok).toBe(false);
   });
   it("fails when a burst is missing or nothing sounds", () => {
     const missing = bursts(0);

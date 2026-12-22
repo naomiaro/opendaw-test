@@ -41,7 +41,7 @@ export interface RowPolicy {
   reason: string;
   /** After the jump, where what sounded before it rings on longer than `JUMP_SETTLE_SECONDS` */
   jumpSettleSeconds?: number;
-  /** Before the jump: sample for sample, by onsets and level (a running stretcher), or not at all (another tempo) */
+  /** Before the jump: sample for sample, by onsets, pitch and level (a running stretcher), or not at all (another tempo) */
   runningOn: "exact" | "onsets" | "skip";
   bystander: "untouched" | "affected";
   /** The edit must change nothing; the row named here makes the same kind of edit audibly */
@@ -71,6 +71,8 @@ export interface RowJudgement {
   verdict: "same" | "differs" | "error";
   fault: Fault | null;
   detail: string;
+  /** Of a difference: live on the edited channel from the settle frame to the jump, against `unedited` and in level against `fresh` */
+  untilJump?: { isUnedited: boolean; levelDb: number };
 }
 
 const toDb = (amplitude: number): number => 20 * Math.log10(amplitude);
@@ -131,12 +133,14 @@ export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): {
   const offsets = onsetsA.map((onset, index) => Math.round((onsetsB[index] - onset) * rate));
   const offset = median(offsets);
   const furthest = Math.max(...offsets.map(Math.abs));
-  const pitches = onsetsA.map((onset, index) => 12 * Math.log2(pitchAfter(b, onsetsB[index], rate) / pitchAfter(a, onset, rate))).filter(Number.isFinite);
-  if (pitches.length < onsetsA.length / 2) return { ok: false, detail: `the pitch reads on ${pitches.length} of ${onsetsA.length} onsets only` };
-  const pitch = median(pitches);
-  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, pitch ${pitch.toFixed(2)} semitones apart, level ${level.toFixed(2)} dB apart`;
+  // each burst by itself: the edit may reach only a few of them
+  const pitches = onsetsA.map((onset, index) => Math.abs(12 * Math.log2(pitchAfter(b, onsetsB[index], rate) / pitchAfter(a, onset, rate))));
+  const unread = pitches.filter((x) => !Number.isFinite(x)).length;
+  if (unread > 0) return { ok: false, detail: `${unread} of ${onsetsA.length} onsets have no readable pitch` };
+  const pitch = Math.max(...pitches);
+  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, pitch at most ${pitch.toFixed(2)} semitones apart, level ${level.toFixed(2)} dB apart`;
   return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate
-    && Math.abs(pitch) <= ONSET_PITCH_SEMITONES && Math.abs(level) <= ONSET_LEVEL_DB, detail };
+    && pitch <= ONSET_PITCH_SEMITONES && Math.abs(level) <= ONSET_LEVEL_DB, detail };
 }
 
 const describeRead = (read: SpanRead): string =>
@@ -148,9 +152,16 @@ const peakDbOf = (channels: readonly Float32Array[], from: number, to: number): 
   return toDb(peak);
 };
 
-/** A recorded finding covers a live render that lags its edit until the jump. Anything past that is news */
-export const isKnownFinding = (note: string | undefined, { verdict, fault, detail }: RowJudgement): boolean =>
-  note !== undefined && verdict === "differs" && fault === "incremental"
+/** A finding already recorded, and what live does until the jump while it stands */
+export interface KnownFinding {
+  /** Its debug note */
+  note: string;
+  live: "ignores the edit" | "keeps its level";
+}
+/** Only the finding's own shape, over at the jump. Anything past that is news */
+export const isKnownFinding = (known: KnownFinding | undefined, { verdict, fault, detail, untilJump }: RowJudgement): boolean =>
+  known !== undefined && verdict === "differs" && fault === "incremental" && untilJump !== undefined
+  && (known.live === "ignores the edit" ? untilJump.isUnedited : Math.abs(untilJump.levelDb) <= ONSET_LEVEL_DB)
   && !["after the jump", "copy against fresh", "bystander", "unedited"].some((news) => detail.includes(news));
 
 export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
@@ -239,5 +250,10 @@ export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
       workerCopyIsWorklet: same(copy, 0, input.copyWorklet, lag, "the worker's copy against the worklet's", unread),
     }) ?? "unlocated";
   }
-  return { verdict: "differs", fault, detail: findings.join("; ") };
+  const heard = (channels: Float32Array[], shift: number): Float32Array => channels[EDITED_CHANNEL].subarray(running.from + shift, running.to + shift);
+  const untilJump = running.mode === "skip" ? undefined : {
+    isUnedited: readSpan([heard(unedited, 0)], [heard(live, lag)], 0, Math.min(running.to, unedited[0].length) - running.from).peakDb <= ROUNDING_FLOOR_DB,
+    levelDb: toDb(rms(heard(live, lag))) - toDb(rms(heard(fresh, 0))),
+  };
+  return { verdict: "differs", fault, detail: findings.join("; "), untilJump };
 }

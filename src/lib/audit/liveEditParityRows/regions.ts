@@ -26,7 +26,7 @@ export const split = (gainDb: number): Build => (project, refs) => void project.
   half.gain.setValue(gainDb);
 });
 /** Where a sounding region reads its sample is edited, and the engine reads on from the old place */
-export const LATE_SOURCE_POSITION = "debug/2026-12-22-live-source-position-edit/note.md";
+export const LATE_SOURCE_POSITION = { note: "debug/2026-12-22-live-source-position-edit/note.md", live: "ignores the edit" } as const;
 /** No whole number of bursts, so an onset in the old place cannot pass for the new one */
 const WAVEFORM_OFFSET = 0.6;
 export const setWaveformOffset = region(0, (box) => box.waveformOffset.setValue(WAVEFORM_OFFSET));
