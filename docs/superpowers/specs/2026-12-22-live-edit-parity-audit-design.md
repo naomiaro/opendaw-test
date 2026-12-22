@@ -53,19 +53,29 @@ Every render then runs in two parts:
 
 | Render | How | Stands for |
 |---|---|---|
-| `unedited` | worklet on an offline context, setup only | reference, once per distinct setup and rate |
-| `live` | same, edits applied while suspended at their frames | what the user hears |
-| `copy` | `project.copy()` of the `live` row's edited project, through the offline worker with the same locate (`renderTransportScript` in `modulationTransport.ts` does both) | what is exported |
-| `fresh` | the same project with the edits applied before the engine boots | the control that locates a fault |
-| `copy-worklet` | the edited project's copy through the worklet; rendered only when a row fails | separates the copy from the offline worker |
+| `live` | the engine worklet on an offline context, edits applied while suspended at their frames | what the user hears |
+| `copy` | `project.copy()` of the `live` row's edited project, through the offline worker | what is exported |
+| `fresh` | a new copy of the base with setup and edits applied before the engine boots, through the offline worker | proves the edit itself |
+| `unedited` | setup only, through the offline worker; once per distinct setup | reference |
+| `fresh-worklet`, `copy-worklet` | the same two projects through the worklet; rendered only when a row fails | locate the fault |
 
 | Result | Fault |
 |---|---|
-| `live` differs, `copy` = `fresh` | the engine's incremental path |
-| `copy` differs, `live` = `fresh`, `copy-worklet` = `copy` | the save and load |
-| `copy` differs, `live` = `fresh`, `copy-worklet` = `live` | the offline worker, not the copy |
-| `fresh` differs, `live` = `copy` | the harness: the edit built different boxes. The row is an error |
-| all three differ | unlocated, read by hand |
+| `live` differs from `fresh-worklet`, and `copy-worklet` = `fresh-worklet` | the engine's incremental path |
+| `live` = `fresh-worklet`, and `copy-worklet` differs from both | the save and load |
+| `live` = `fresh-worklet` = `copy-worklet`, and `copy` differs | the offline worker, not the copy |
+| the box graphs of `live` and `fresh` have different checksums | the harness: the edit built different boxes. The row is an error |
+| anything else | unlocated, read by hand |
+
+**Timeline**, in 128-frame quanta at both rates: first edit at 375, last sequence edit by 750, jump at 1875 to pulse 3840, end at 2625.
+
+**Latency.** The offline worker drops the compensation latency L from the start of its output, the worklet does not. A worker
+render steps `1875 * 128 - L` frames before its jump, so both engines jump at the same engine frame, and `worker[i]` is
+compared with `live[i + L]` over the whole render. L is the signal graph's arrival at `master-sum`. Measured identical at both
+rates for Compressor lookahead (240 / 220), Fold (15), Autotune (1280) and a Reverb behind a Compressor.
+
+**Worklet budget.** Worklet renders are not freed during the page's life (100 of 100 contexts alive 10 s after the last one; the next
+engine never got ready between 120 and 150). At most 100 per page load; the run stops with an error past that.
 
 **Checks, in order. The first failing gate makes the row an error, not a pass:**
 1. Gate: before the edit, `live` is bit-identical to `unedited`.
@@ -154,9 +164,8 @@ The shape is that of the other offline audits.
 - **Unsupported setup.** `WasmEngine.ensureReady` registers the processor on the first context only (openDAW#315, wontfix), so
   the runner calls `audioWorklet.addModule(SdkAssets.urls().processor)` itself. A start-up gate compares the worklet with the
   offline worker on both base projects, with a send and a stretched region; if it fails, the page says so and runs nothing.
-- **Loading during an edit.** An edit may need a sample or device module the engine has not loaded. The runner polls
-  `queryLoadingComplete()` before resuming. Whether loading finishes while the context is suspended is NOT yet known for
-  a new sample or Signalsmith: check it first. The fallback is to load it in the base project beforehand.
+- **Loading during an edit** completes while the context is suspended: a new sample took 15 ms, Signalsmith under 2 ms. The runner
+  polls `queryLoadingComplete()` before it resumes.
 - **Chrome only.** `OfflineAudioContext.suspend` is not available in every browser.
 - Two page rates are the sweep. The device rate does not matter to an offline render.
 - The spike files (`offline-live-edit-spike.html`, `src/demos/engine/offline-live-edit-spike.ts`) are deleted.
