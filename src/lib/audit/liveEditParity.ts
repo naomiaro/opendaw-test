@@ -1,0 +1,204 @@
+/**
+ * The live edit parity audit's judges: no SDK, no audio context. All spans are in frames AS HEARD: frame 0 is the song's
+ * first. A worker render (`copy`, `fresh`, `unedited`) starts there; a worklet render (`live`, `freshWorklet`,
+ * `copyWorklet`) carries the compensation latency in front, so it is read `latencyFrames` later.
+ */
+import { END_QUANTUM, JUMP_QUANTUM, QUANTUM } from "./liveEditParityRun";
+import { detectOnsets } from "./onsetDetection";
+
+/** The edited track is panned hard left, the bystander hard right */
+export const EDITED_CHANNEL = 0;
+export const BYSTANDER_CHANNEL = 1;
+export const AUDIBLE_CHANGE_DB = -60;
+export const SOUNDING_DB = -40;
+export const JUMP_SETTLE_SECONDS = 0.05;
+export const ONSET_LIMIT_FRAMES = 256;
+export const ONSET_LEVEL_DB = 1;
+const ONSET_SILENCE_DB = -60;
+
+export type Fault = "incremental" | "save-load" | "offline-worker" | "harness" | "unlocated";
+
+export interface SpanRead {
+  equal: boolean;
+  firstDiff: number | null;
+  lastDiff: number | null;
+  peakDb: number;
+}
+
+export interface RowPolicy {
+  /** How long live and fresh may differ after the last edit, and why */
+  settleSeconds: number;
+  reason: string;
+  /** Before the jump: sample for sample, by onsets and level (a running stretcher), or not at all (another tempo) */
+  runningOn: "exact" | "onsets" | "skip";
+  bystander: "untouched" | "affected";
+  /** The edit must change nothing; the row named here makes the same kind of edit audibly */
+  inaudibleTwin?: string;
+  tolerance?: { db: number; reason: string };
+}
+
+export interface RowRenders {
+  rate: number;
+  firstEdit: number;
+  lastEdit: number;
+  latencyBefore: number;
+  latencyFrames: number;
+  live: Float32Array[];
+  copy: Float32Array[];
+  fresh: Float32Array[];
+  unedited: Float32Array[];
+  liveChecksum: Int8Array;
+  freshChecksum: Int8Array;
+  freshWorklet?: Float32Array[];
+  copyWorklet?: Float32Array[];
+}
+
+export interface RowJudgement {
+  verdict: "same" | "differs" | "error";
+  fault: Fault | null;
+  detail: string;
+}
+
+const toDb = (amplitude: number): number => 20 * Math.log10(amplitude);
+const showDb = (db: number): string => (db === -Infinity ? "−inf" : db.toFixed(1));
+
+/** `a` over [from, to) against `b` read `lag` frames later */
+export function readSpan(a: readonly Float32Array[], b: readonly Float32Array[], from: number, to: number, lag = 0): SpanRead {
+  if (a.length !== b.length) throw new Error(`renders differ in channels (${a.length} vs ${b.length})`);
+  if (to <= from) throw new Error(`the span ${from}..${to} is empty`);
+  let firstDiff: number | null = null;
+  let lastDiff: number | null = null;
+  let peak = 0;
+  a.forEach((channel, index) => {
+    const other = b[index];
+    if (from < 0 || from + lag < 0 || to > channel.length || to + lag > other.length) {
+      throw new Error(`the span ${from}..${to} (lag ${lag}) is outside renders of ${channel.length} and ${other.length} frames`);
+    }
+    for (let frame = from; frame < to; frame++) {
+      const difference = Math.abs(channel[frame] - other[frame + lag]);
+      if (difference === 0) continue;
+      if (firstDiff === null || frame < firstDiff) firstDiff = frame;
+      if (lastDiff === null || frame > lastDiff) lastDiff = frame;
+      peak = Math.max(peak, Number.isFinite(difference) ? difference : Infinity);
+    }
+  });
+  return { equal: firstDiff === null, firstDiff, lastDiff, peakDb: toDb(peak) };
+}
+
+/** Which step is at fault, all three read on the worklet but the last: the worker's copy against the worklet's */
+export function locateFault(reads: { liveIsFresh: boolean; copyIsFresh: boolean; workerCopyIsWorklet: boolean }): Fault | null {
+  const { liveIsFresh, copyIsFresh, workerCopyIsWorklet } = reads;
+  if (liveIsFresh && copyIsFresh) return workerCopyIsWorklet ? null : "offline-worker";
+  if (!workerCopyIsWorklet) return "unlocated";
+  if (copyIsFresh) return "incremental";
+  return liveIsFresh ? "save-load" : "unlocated";
+}
+
+const rms = (channel: Float32Array): number => Math.sqrt(channel.reduce((sum, x) => sum + x * x, 0) / channel.length);
+const median = (values: readonly number[]): number => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
+
+/** A running stretcher's phases carry its past, so its bursts are compared by place and level */
+export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): { ok: boolean; detail: string } {
+  const [levelA, levelB] = [toDb(rms(a)), toDb(rms(b))];
+  if (!(levelA > ONSET_SILENCE_DB && levelB > ONSET_SILENCE_DB)) return { ok: false, detail: `silent (${showDb(levelA)} / ${showDb(levelB)} dB)` };
+  const [onsetsA, onsetsB] = [detectOnsets(a, rate), detectOnsets(b, rate)];
+  const level = levelB - levelA;
+  if (onsetsA.length !== onsetsB.length) return { ok: false, detail: `${onsetsA.length} onsets against ${onsetsB.length}` };
+  const offset = Math.round(median(onsetsA.map((onset, index) => (onsetsB[index] - onset) * rate)));
+  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, level ${level.toFixed(2)} dB apart`;
+  return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && Math.abs(level) <= ONSET_LEVEL_DB, detail };
+}
+
+const describeRead = (read: SpanRead): string =>
+  read.equal ? "same" : `${showDb(read.peakDb)} dBFS at ${read.firstDiff}..${read.lastDiff}`;
+
+const peakDbOf = (channels: readonly Float32Array[], from: number, to: number): number => {
+  let peak = 0;
+  for (const channel of channels) for (let frame = from; frame < to; frame++) peak = Math.max(peak, Math.abs(channel[frame]));
+  return toDb(peak);
+};
+
+export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
+  const { live, copy, fresh, unedited, rate, latencyBefore, latencyFrames: lag } = input;
+  const error = (detail: string, fault: Fault | null = null): RowJudgement => ({ verdict: "error", fault, detail });
+
+  if (input.liveChecksum.length !== input.freshChecksum.length || input.liveChecksum.some((byte, i) => byte !== input.freshChecksum[i])) {
+    return error("live and fresh hold different box graphs: the edit built different boxes", "harness");
+  }
+  for (const [name, channels] of Object.entries({ live, copy, fresh, unedited })) {
+    if (channels.some((channel) => channel.some((x) => !Number.isFinite(x)))) return error(`${name} holds a value that is not a number`);
+  }
+
+  const firstEdit = input.firstEdit * QUANTUM - latencyBefore;
+  const before = readSpan(unedited, live, 0, firstEdit, latencyBefore);
+  if (!before.equal) return error(`live differs before the edit: ${describeRead(before)}`);
+
+  const jump = JUMP_QUANTUM * QUANTUM - lag;
+  const end = END_QUANTUM * QUANTUM - lag;
+  const running = { name: "running on", from: input.lastEdit * QUANTUM + Math.round(policy.settleSeconds * rate), to: jump, mode: policy.runningOn };
+  const after = { name: "after the jump", from: jump + Math.round(JUMP_SETTLE_SECONDS * rate), to: end, mode: "exact" as const };
+  const spans = running.mode === "skip" ? [after] : [running, after];
+  for (const { from, to, name } of spans) if (to - from < rate) return error(`${name}: only ${to - from} frames to compare, under 1 s`);
+
+  const uneditedTo = (to: number): number => Math.min(to, unedited[0].length);
+  if (policy.inaudibleTwin === undefined) {
+    for (const { name, from, to } of spans) {
+      const change = readSpan(unedited, live, from, uneditedTo(to), lag).peakDb;
+      if (!(change > AUDIBLE_CHANGE_DB)) return error(`${name}: the edit is inaudible (${showDb(change)} dBFS of change)`);
+      const level = peakDbOf(live, from + lag, to + lag);
+      if (!(level > SOUNDING_DB)) return error(`${name}: live is silent (${showDb(level)} dBFS)`);
+    }
+  }
+
+  const isEqual = (read: SpanRead): boolean => read.equal || (policy.tolerance !== undefined && read.peakDb <= policy.tolerance.db);
+  const findings: string[] = [];
+  const notes: string[] = [];
+  /** `a` worker or worklet, `b` too: each carries its own lag */
+  const same = (a: Float32Array[], lagA: number, b: Float32Array[], lagB: number, what: string, into: string[]): boolean =>
+    spans.map(({ name, from, to, mode }) => {
+      if (mode === "onsets") {
+        const cut = (channels: Float32Array[], shift: number) => channels[EDITED_CHANNEL].subarray(from + shift, to + shift);
+        const { ok, detail } = compareOnsets(cut(a, lagA), cut(b, lagB), rate);
+        (ok ? notes : into).push(`${what}, ${name}: ${detail}`);
+        return ok;
+      }
+      const read = readSpan(a, b, from + lagA, to + lagA, lagB - lagA);
+      if (!read.equal) (isEqual(read) ? notes : into).push(`${what}, ${name}: ${describeRead(read)}`);
+      return isEqual(read);
+    }).every(Boolean);
+
+  const liveIsCopy = same(copy, 0, live, lag, "live against copy", findings);
+  const liveIsFresh = same(fresh, 0, live, lag, "live against fresh", findings);
+  const copyIsFresh = same(copy, 0, fresh, 0, "copy against fresh", findings);
+  if (policy.inaudibleTwin !== undefined) {
+    for (const { name, from, to } of spans) {
+      const read = readSpan(unedited, live, from, uneditedTo(to), lag);
+      if (!isEqual(read)) findings.push(`live against unedited, ${name}: ${describeRead(read)}`);
+    }
+  }
+  if (policy.bystander === "untouched") {
+    if (latencyBefore !== lag) {
+      findings.push(`the bystander moved: the latency went from ${latencyBefore} to ${lag} frames`);
+    } else {
+      const read = readSpan([unedited[BYSTANDER_CHANNEL]], [live[BYSTANDER_CHANNEL]], 0, end, lag);
+      if (!read.equal) findings.push(`the bystander changed: ${describeRead(read)}`);
+    }
+  }
+
+  // where live and fresh last differed before the jump: the settle time the row really needs
+  if (running.mode === "exact") {
+    const settled = readSpan(fresh, live, input.lastEdit * QUANTUM, jump, lag).lastDiff;
+    notes.push(settled === null ? "settled at once" : `settled ${settled - input.lastEdit * QUANTUM + 1} frames after the last edit`);
+  }
+  if (findings.length === 0) return { verdict: "same", fault: null, detail: notes.join("; ") };
+  let fault: Fault | null = null;
+  if (input.freshWorklet !== undefined && input.copyWorklet !== undefined && !(liveIsCopy && liveIsFresh && copyIsFresh)) {
+    const unread: string[] = [];
+    fault = locateFault({
+      liveIsFresh: same(input.freshWorklet, lag, live, lag, "live against fresh on the worklet", unread),
+      copyIsFresh: same(input.copyWorklet, lag, input.freshWorklet, lag, "copy against fresh on the worklet", unread),
+      workerCopyIsWorklet: same(copy, 0, input.copyWorklet, lag, "the worker's copy against the worklet's", unread),
+    }) ?? "unlocated";
+  }
+  return { verdict: "differs", fault, detail: findings.join("; ") };
+}
