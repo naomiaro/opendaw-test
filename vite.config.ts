@@ -174,6 +174,7 @@ export default defineConfig(() => ({
                 fxContainersAuditDebug: resolve(__dirname, "fx-containers-audit-debug-demo.html"),
                 audioEffectSemanticsAuditDebug: resolve(__dirname, "audio-effect-semantics-audit-debug-demo.html"),
                 mixerRoutingAuditDebug: resolve(__dirname, "mixer-routing-audit-debug-demo.html"),
+                liveEditParityAuditDebug: resolve(__dirname, "live-edit-parity-audit-debug-demo.html"),
                 modulationAuditDebug: resolve(__dirname, "modulation-audit-debug-demo.html"),
                 instrumentContractAuditDebug: resolve(__dirname, "instrument-contract-audit-debug-demo.html"),
                 tubularLiveTuningDebug: resolve(__dirname, "tubular-live-tuning-debug-demo.html"),
