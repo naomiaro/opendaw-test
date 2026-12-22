@@ -169,6 +169,7 @@ export default defineConfig(() => ({
                 monitorPanLawDebug: resolve(__dirname, "monitor-pan-law-debug-demo.html"),
                 captureArmedWithoutInputDebug: resolve(__dirname, "capture-armed-without-input-debug-demo.html"),
                 streamSourceChannelsDebug: resolve(__dirname, "stream-source-channels-debug-demo.html"),
+                micPathStepDebug: resolve(__dirname, "mic-path-step-debug-demo.html"),
                 automationSuspendedAfterStopDebug: resolve(__dirname, "automation-suspended-after-stop-debug-demo.html"),
                 nanoPlayModesDebug: resolve(__dirname, "nano-play-modes-debug-demo.html"),
                 fxContainersAuditDebug: resolve(__dirname, "fx-containers-audit-debug-demo.html"),

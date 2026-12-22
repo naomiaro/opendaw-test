@@ -48,6 +48,8 @@ writeFileSync(
     'user_pref("datareporting.policy.dataSubmissionEnabled", false);',
     'user_pref("browser.aboutwelcome.enabled", false);',
     'user_pref("remote.active-protocols", 1);',
+    // FIREFOX_MIC=1: this throwaway profile answers the microphone prompt itself.
+    ...(process.env.FIREFOX_MIC === "1" ? ['user_pref("media.navigator.permission.disabled", true);'] : []),
   ].join("\n")
 );
 const firefox = spawn(
