@@ -59,7 +59,8 @@ const openMidi = async () => {
 - `capture.captureNoteOnCount` (`ObservableValue<int>`) counts note-ons an armed capture received while NOT recording
   (reset when the transport starts or recording begins). Read it before and after a key press: if it rises but the
   output is silent, the fault is rendering, not MIDI routing.
-- Only note-on and note-off reach an instrument. `CaptureMidi` drops every other channel message without a warning
+- Only note-on and note-off reach an instrument so far (sustain is planned upstream, openDAW#498; per-note expression is
+  requested, openDAW#597: check both before building a workaround). `CaptureMidi` drops every other channel message without a warning
   (sustain pedal and all other CC, pitch bend, channel and key pressure, program change), and `NoteSignal` has no type
   for them (note-on, note-off, audition; `NoteSignal.fromEvent` panics on anything else). So a held pedal does not
   sustain, a bend does not bend, and a take holds notes alone. What an app can do: bind a CC to a parameter with
