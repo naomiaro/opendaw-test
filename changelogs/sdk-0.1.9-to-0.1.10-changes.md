@@ -96,8 +96,10 @@ triage notes.
     before the upgrade, say) is not ruled out. Open, in the MIDI input register's "SDK 0.1.10";
   - loudness meter **28 of 28** `pass` at 48 kHz and at 44.1 kHz, every judged figure as on 0.1.9 (`loudness-audit-1797880279548`, `-1797880979272`);
   - skill templates `PASS`, and with `?frames=off` `PASS (control: no frame loop, view frozen, audio plays)`.
-  - not run: the MIDI output timing audit and the combined MIDI + audio sweep (they need the user's Chrome, the IAC Driver
-    and the room), the hidden-page `cover` row (it needs a hand), the 48 kHz device pass, and the vendor rows
+  - run on 2026-12-22, after the merge, in the user's Chrome: MIDI output timing, every page cell `bus-true` and every engine
+    cell `on-time` (one 90 bpm `investigate` on a −6.00 ms pair drift, `on-time` when repeated); combined MIDI + audio,
+    calibrated `together` and default `matches-known-defect` in every scenario, 144 of 144 clicks per cell;
+  - not run: the hidden-page `cover` row (it needs a hand), the 48 kHz device pass, and the vendor rows
     (`chromium-watched-issues-debug-demo.html`, not part of an SDK upgrade).
 - **Docs:** chapter 07 and internals 05 (a soloed bus's members), 18 (Tubular follows A4). Root `CLAUDE.md`: the
   DSP-load and engine-sleep pages now expect FIXED; the mixer audit's count. The skill moves to the 0.1.10 stamp (plugin
