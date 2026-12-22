@@ -5,7 +5,7 @@ Found by the [live edit parity audit](../2026-12-22-live-edit-parity/note.md).
 
 ## The page
 
-`source-position-edit-debug-demo.html`, then `?rate=44100`: a real click on Run once "Ready" shows, about five seconds, offline
+`source-position-edit-debug-demo.html`, then `?rate=44100`: a real click on Run once "Ready" shows, a few seconds, offline
 and silent, Chrome only. The sample is a sweep rising by 1000 Hz a second, so the pitch heard names the sample second being
 read. Each row edits that place 375 quanta into playback and jumps the transport at quantum 1875. `#verdict[data-verdict]`
 reads BUG PRESENT, FIXED, INCONCLUSIVE or THREW.
@@ -21,7 +21,8 @@ Varispeed and time stretch follow the same edits while playing, and so does an e
 
 ## Measured
 
-Chrome 159, macOS 15.6.1, runs 1797980552067 (48 kHz) and 1797980566582 (44.1 kHz), one run per rate on the final page. Sample
+Chrome 159, macOS 15.6.1, two runs per rate with identical readings: 1797980552067 and 1797981523324 (48 kHz), 1797980566582 and
+1797981537820 (44.1 kHz). Sample
 seconds heard at 48 kHz, the edit at 1.00 s and the jump at 5.00 s to song second 2:
 
 | play mode | edit | | 0.80 s | 1.30 s | 1.50 s | 1.70 s | 5.30 s | 5.70 s |
@@ -56,7 +57,7 @@ the old place after it (within 30 ms, and up to one 4096-frame stretcher block f
   contiguous and the loop cycle's `raw_start` is unchanged. `waveform_offset` enters only when one of those fails.
 - Signalsmith, `:567-578`: the stream is put at `source_pos` only on region entry, a discontinuous block or a changed `raw_start`. The
   speed is passed on every block, so a moved marker changes the speed at once.
-- `loopOffset` moves `raw_start`, which is why that edit is followed.
+- An edit of `loopOffset` changes `raw_start`, one of the conditions above; the controls that follow it fit that.
 - Varispeed computes the read position from the warp markers and `waveform_offset` on every block, `:869-878`.
 
 The comment at `:849-853` states the carried position as the intent, so a tempo ramp cannot make the read rate jitter. An edit of the

@@ -3,7 +3,7 @@ import type { UUID } from "@opendaw/lib-std";
 import type { Project } from "@opendaw/studio-core";
 import { AUDIBLE_CHANGE_DB, judgeRow, readSpan, SOUNDING_DB, type RowJudgement } from "./liveEditParity";
 import {
-  buildProject, EDIT_QUANTUM, END_QUANTUM, QUANTUM, renderCopy, renderLive, renderWorker,
+  buildProject, EDIT_QUANTUM, END_QUANTUM, QUANTUM, renderCopy, renderLive, renderWorker, workletBudget,
 } from "./liveEditParityRun";
 import { bindEdits, stepsToCheck } from "./liveEditParityRows";
 import { buildBase, unitOf } from "./liveEditParityRows/base";
@@ -58,7 +58,8 @@ const oneQuantumLate = (channels: Float32Array[]): Float32Array[] => channels.ma
   return out;
 });
 
-export async function runRow(row: ParityRow, { project: source, refs }: Base, rate: number): Promise<RowJudgement> {
+/** `rowsToCome` keep their worklet renders: a finding past the budget is still a finding, with its fault not located */
+export async function runRow(row: ParityRow, { project: source, refs }: Base, rate: number, rowsToCome: number): Promise<RowJudgement> {
   const tamper = row.control?.tamper ?? null;
   const setup = (project: Project): void => row.setup(project, refs);
   const edits = bindEdits(row, refs);
@@ -102,6 +103,9 @@ export async function runRow(row: ParityRow, { project: source, refs }: Base, ra
     };
     const judged = judgeRow(input, row.policy);
     if (judged.verdict !== "differs" || row.control !== undefined) return judged;
+    if (!workletBudget.allows(2, rowsToCome)) {
+      return { ...judged, fault: "unlocated", detail: `${judged.detail}; no worklet renders left to locate the fault, run this row alone` };
+    }
     // a finding: two more worklet renders say which step is at fault
     const freshWorklet = await renderLive(source, rate, setup, [], edits);
     freshWorklet.dispose();

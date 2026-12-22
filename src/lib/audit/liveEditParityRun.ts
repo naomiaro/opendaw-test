@@ -116,7 +116,12 @@ export function masterArrival(nodes: readonly { label: string; arrival: number }
   return master.arrival;
 }
 
-export function createWorkletBudget(limit: number): { spend(): void; spent(): number } {
+export function createWorkletBudget(limit: number): {
+  spend(): void;
+  spent(): number;
+  /** Whether `extra` renders fit beside the `needed` ones still to come */
+  allows(extra: number, needed: number): boolean;
+} {
   let spent = 0;
   return {
     spend() {
@@ -124,10 +129,11 @@ export function createWorkletBudget(limit: number): { spend(): void; spent(): nu
       spent++;
     },
     spent: () => spent,
+    allows: (extra, needed) => spent + extra + needed <= limit,
   };
 }
 
-const budget = createWorkletBudget(WORKLET_RENDER_LIMIT);
+export const workletBudget = createWorkletBudget(WORKLET_RENDER_LIMIT);
 
 /** A copy of `source` with the setup and, for a fresh project, every edit already made. The caller terminates it */
 export function buildProject(
@@ -153,7 +159,7 @@ export async function renderLive(
   source: Project, rate: number, setup: (project: Project) => void, edits: readonly TimedEdit[], builtIn: readonly TimedEdit[] = [],
 ): Promise<LiveRender> {
   if (edits.length > 0) assertSchedule(edits);
-  budget.spend();
+  workletBudget.spend();
   const { AudioWorklets } = await import("@opendaw/studio-core");
   const { SdkAssets } = await import("@opendaw/studio-sdk");
   const context = new OfflineAudioContext(2, (IDLE_QUANTA + END_QUANTUM) * QUANTUM, rate);

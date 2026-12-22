@@ -25,8 +25,8 @@ The transport runs on through the edit, then jumps to one song position (pulse 3
 quanta: edit 375 (sequences until 750), jump 1875, end 2625. Both parts are compared.
 
 A row is an **error**, not a pass, unless live equals `unedited` before the edit, the edit changes the sound by more than
-−60 dBFS in each compared part (asked of `fresh`, so an edit the live engine ignores reads as a difference), the part is louder
-than −40 dBFS, and live and fresh hold the same boxes. A second track the edit does not touch must stay bit-identical
+−60 dBFS in each compared part (asked of `fresh`, so an edit the live engine ignores reads as a difference), the edited track by
+itself is louder than −40 dBFS there (the mute row must be silent instead), and live and fresh hold the same boxes. A second track the edit does not touch must stay bit-identical
 throughout. A sequence also checks that each step changes the sound; the quiet steps say why they do not.
 
 | `differs`, and the fault reads | Means |
@@ -39,10 +39,14 @@ throughout. A sequence also checks that each step changes the sound; the quiet s
 
 ## Measured
 
-SDK 0.1.10, Chrome 159, macOS 15.6.1. 85 rows. The two 48 kHz runs have the same detail in every row.
+SDK 0.1.10, Chrome 159, macOS 15.6.1. 85 rows. The first two runs are the page as merged. The three before them
+differ from it only in the judge (no pitch in the onset compare, the silence check on both channels); the two of them at 48 kHz have the
+same detail in every row.
 
 | rate | run | ok | not ok | errored | known finding |
 |---|---|---|---|---|---|
+| 48000 | 1797981406989 | 82 | 0 | 0 | 3 |
+| 44100 | 1797981466047 | 82 | 0 | 0 | 3 |
 | 48000 | 1797980169624 | 82 | 0 | 0 | 3 |
 | 48000 | 1797980594811 | 82 | 0 | 0 | 3 |
 | 44100 | 1797980230727 | 82 | 0 | 0 | 3 |
@@ -61,7 +65,7 @@ names it under "no longer reproducing": the fix has landed, or the row stopped e
 ## What is allowed to differ, and why
 
 Each row waits a settle time after the edit and must be bit-identical from there. The frame where the two last differed is in the
-row's detail.
+row's detail (not for the rows that expect no change: the split's figure is from run 1797979530441, before it had its tolerance).
 
 | Allowance | Rows | Cause |
 |---|---|---|
@@ -71,7 +75,7 @@ row's detail.
 | −100 dBFS | automation | an automated gain ramp is given a new target every quantum and never lands, so its 32-bit sum keeps the rounding of its past (−113.8 dBFS at most) |
 | −140 dBFS | region split | the second half counts its read position from its own start (−150.5 dBFS) |
 | −200 dBFS | all | read positions reach the same place by two different 64-bit sums (−253 dBFS at most, at 44.1 kHz) |
-| onsets instead of samples | Signalsmith edits while running on | the stretcher carries its past until it restarts. Median within 256 frames, no onset over 30 ms off, level within 1 dB. Bit-identical after the jump |
+| onsets instead of samples | Signalsmith edits while running on | the stretcher carries its past until it restarts. Median within 256 frames, no onset over 30 ms off, pitch within half a semitone (the bursts are a semitone apart), level within 1 dB. Bit-identical after the jump |
 | only after the jump is judged | tempo | live is at another song position than a project that had the tempo from the start |
 
 ## About the instrument
@@ -82,8 +86,9 @@ row's detail.
   seeds itself from its first block, starts elsewhere than in the offline worker, which renders a silent stretch first.
 - The worker drops the compensation latency L from the start of its output and the worklet does not: `worker[i]` is compared
   with `live[i + L]`, L being the signal graph's arrival at `master-sum`.
-- Worklet renders are not freed during the page's life; an engine never got ready between 120 and 150 of them. The page stops with an
-  error at 100. Whether the SDK or Chrome keeps them was not looked into.
+- Worklet renders are not freed during the page's life; an engine never got ready between 120 and 150 of them. The page stops at 100,
+  of which a clean run spends 93: 2 gates, 85 rows and 2 more for each of the 3 known findings to locate the fault. Three more findings can
+  be located; past that a row still reads `differs`, its fault `unlocated`. A second run needs a reload. Whether the SDK or Chrome keeps them was not looked into.
 - Boxes get their UUIDs from a counter, because UUID order sets the summing order.
 
 ## Not covered

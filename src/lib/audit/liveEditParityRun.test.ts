@@ -91,4 +91,11 @@ describe("createWorkletBudget", () => {
     expect(budget.spent()).toBe(2);
     expect(() => budget.spend()).toThrow("2 worklet renders");
   });
+  it("keeps the renders the rows still need before it grants extra ones", () => {
+    const budget = createWorkletBudget(10);
+    expect(budget.allows(2, 8)).toBe(true);
+    expect(budget.allows(2, 9)).toBe(false);
+    budget.spend();
+    expect(budget.allows(2, 8)).toBe(false);
+  });
 });

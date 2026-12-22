@@ -2,6 +2,7 @@ import { UUID } from "@opendaw/lib-std";
 import { AudioBusBox, AudioUnitBox, AuxSendBox } from "@opendaw/studio-boxes";
 import type { Project } from "@opendaw/studio-core";
 import { find, unitOf } from "./base";
+import type { RowPolicy } from "../liveEditParity";
 import { exact, single, type BaseRefs, type Build, type ParityRow } from "./types";
 
 const RAMP = "the strip ramps to a new gain within a few quanta (239 frames measured)";
@@ -43,10 +44,11 @@ const both = (...builds: Build[]): Build => (project, refs) => builds.forEach((b
 const row = (id: string, label: string, apply: Build, setup?: Build, affected = false): ParityRow =>
   single("mixer", "notes", id, label, apply, exact(RAMP, { bystander: affected ? "affected" : "untouched" }), setup);
 
+const withPolicy = (parity: ParityRow, over: Partial<RowPolicy>): ParityRow => ({ ...parity, policy: { ...parity.policy, ...over } });
 export const MIXER_ROWS: readonly ParityRow[] = [
   row("volume", "volume −6 → −18 dB", setVolume(-18)),
   row("pan", "pan hard left → centre", setPan(0), undefined, true),
-  row("mute", "mute", setMute(true)),
+  withPolicy(row("mute", "mute", setMute(true)), { silences: "the edit mutes the edited track" }),
   row("unmute", "un-mute", setMute(false), setMute(true)),
   row("solo", "solo: the bystander goes silent", setSolo(true), undefined, true),
   row("unsolo", "un-solo: the bystander comes back", setSolo(false), setSolo(true), true),

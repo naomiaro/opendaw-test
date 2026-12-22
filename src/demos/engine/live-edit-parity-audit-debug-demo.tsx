@@ -25,6 +25,7 @@ import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
 import { registerSource } from "@/lib/audit/exportRegressionProject";
 import { isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
 import { isKnownFinding, type Fault, type RowJudgement } from "@/lib/audit/liveEditParity";
+import { workletBudget } from "@/lib/audit/liveEditParityRun";
 import { resolveRows, type BaseId, type ParityRow } from "@/lib/audit/liveEditParityRows";
 import { BASE_BPM, burstSample } from "@/lib/audit/liveEditParityRows/base";
 import { checkBase, createBase, isOk, runRow, type Base } from "@/lib/audit/liveEditParityRowRun";
@@ -99,6 +100,7 @@ const App: React.FC = () => {
   const runAudit = useCallback(async ({ project, samples }: Boot): Promise<void> => {
     const runToken = Date.now();
     const runStarted = performance.now();
+    if (!workletBudget.allows(0, BASES.length + ROWS.length)) throw new Error("too few worklet renders are left on this page load: reload the page to run again");
     const bases = new Map<BaseId, Base>();
     const gates: Record<string, string> = {};
     const out: RowRecord[] = [];
@@ -109,13 +111,13 @@ const App: React.FC = () => {
         bases.set(id, base);
         gates[id] = await checkBase(base, RATE).catch((error: unknown) => { throw new Error(`gate, ${id} base: ${messageOf(error)}`); });
       }
-      for (const row of ROWS) {
+      for (const [index, row] of ROWS.entries()) {
         setAuditState(`running:${row.id}`);
         setStatus(`Rendering: ${row.label}`);
         const started = performance.now();
         let judged: RowJudgement;
         try {
-          judged = await runRow(row, bases.get(row.base)!, RATE);
+          judged = await runRow(row, bases.get(row.base)!, RATE, ROWS.length - index - 1);
         } catch (error) {
           console.error(`[live-edit-parity] ${row.id}: ${messageOf(error)}`);
           judged = { verdict: "error", fault: null, detail: messageOf(error) };

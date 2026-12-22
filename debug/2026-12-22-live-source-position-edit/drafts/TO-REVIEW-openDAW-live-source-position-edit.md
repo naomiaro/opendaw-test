@@ -1,5 +1,5 @@
 Not posted. Target: andremichelle/openDAW, a new issue.
-Title: A `waveformOffset` edit is not heard on a sounding region until the next jump (no play mode, Signalsmith)
+Title: A sounding region does not take up a `waveformOffset` edit, or a moved Signalsmith warp marker, until the next jump
 
 ---
 
@@ -25,13 +25,13 @@ heard gives the sample second being read. The engine worklet runs on an `Offline
 Controls that follow the edit while playing: `waveformOffset` under varispeed and time stretch, the same marker under varispeed, and
 `loopOffset` 0 → 0.5 s with no play mode and with Signalsmith.
 
-Page (one click, about five seconds, silent): https://opendaw-test.pages.dev/source-position-edit-debug-demo.html
+Page (Chrome, one click, silent, a few seconds): https://opendaw-test.pages.dev/source-position-edit-debug-demo.html
 Note: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-22-live-source-position-edit/note.md
 
 **Cause, read from the source** (`crates/engine/src/audio_region_player.rs` at the 0.1.10 tag): with no play mode the read position is
 carried from block to block, and `waveform_offset` enters only at a discontinuous block, a gap in the pulses or a changed `raw_start`
 (lines 857–867). Signalsmith puts its stream at the source position under the same kind of condition (567–578) and takes the speed on
-every block. `loopOffset` moves `raw_start`, so it is followed. The comment above the first (849–853) gives the reason for carrying the
+every block. An edit of `loopOffset` changes `raw_start`, which is one of those conditions. The comment above the first (849–853) gives the reason for carrying the
 position: a tempo ramp should not make the read rate jitter. It does not mention an edit, so I can't tell whether this one is meant.
 
 I did not run a loop wrap or a Stop and Play after the edit, a region in the Seconds time base, audio clips, or another browser.

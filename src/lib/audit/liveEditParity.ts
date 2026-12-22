@@ -16,6 +16,9 @@ export const ONSET_LIMIT_FRAMES = 256;
 /** Any single onset: a stretcher places a burst within its block, and a burst in the old place is a tenth of a second off */
 export const ONSET_EACH_SECONDS = 0.03;
 export const ONSET_LEVEL_DB = 1;
+/** The bursts are a semitone apart, so this also tells a burst from its neighbour */
+export const ONSET_PITCH_SEMITONES = 0.5;
+const PITCH_WINDOW_SECONDS = [0.02, 0.1] as const;
 /**
  * A read position is reckoned in 64 bits from the region's start or from where the voice began; its last bit shows in a sample
  * next to a zero crossing (−250 dBFS and under measured). A 32-bit float sample of −50 dBFS is itself only good to −200.
@@ -44,6 +47,8 @@ export interface RowPolicy {
   /** The edit must change nothing; the row named here makes the same kind of edit audibly */
   inaudibleTwin?: string;
   tolerance?: { db: number; reason: string };
+  /** The edit leaves the edited track silent, and why. Otherwise it must sound in every compared part */
+  silences?: string;
 }
 
 export interface RowRenders {
@@ -106,7 +111,17 @@ export function locateFault(reads: { liveIsFresh: boolean; copyIsFresh: boolean;
 const rms = (channel: Float32Array): number => Math.sqrt(channel.reduce((sum, x) => sum + x * x, 0) / channel.length);
 const median = (values: readonly number[]): number => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
 
-/** A running stretcher's phases carry its past, so its bursts are compared by place and level */
+/** Cycles a second just after an onset, off the rising zero crossings; NaN where there are too few */
+function pitchAfter(channel: Float32Array, onsetSeconds: number, rate: number): number {
+  const [from, to] = PITCH_WINDOW_SECONDS.map((into) => Math.min(channel.length, Math.round((onsetSeconds + into) * rate)));
+  const crossings: number[] = [];
+  for (let i = Math.max(1, from); i < to; i++) {
+    if (channel[i - 1] < 0 && channel[i] >= 0) crossings.push(i - 1 + channel[i - 1] / (channel[i - 1] - channel[i]));
+  }
+  return crossings.length < 4 ? NaN : (crossings.length - 1) * rate / (crossings[crossings.length - 1] - crossings[0]);
+}
+
+/** A running stretcher's phases carry its past, so its bursts are compared by place, pitch and level */
 export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): { ok: boolean; detail: string } {
   const [levelA, levelB] = [toDb(rms(a)), toDb(rms(b))];
   if (!(levelA > ONSET_SILENCE_DB && levelB > ONSET_SILENCE_DB)) return { ok: false, detail: `silent (${showDb(levelA)} / ${showDb(levelB)} dB)` };
@@ -116,8 +131,12 @@ export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): {
   const offsets = onsetsA.map((onset, index) => Math.round((onsetsB[index] - onset) * rate));
   const offset = median(offsets);
   const furthest = Math.max(...offsets.map(Math.abs));
-  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, level ${level.toFixed(2)} dB apart`;
-  return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate && Math.abs(level) <= ONSET_LEVEL_DB, detail };
+  const pitches = onsetsA.map((onset, index) => 12 * Math.log2(pitchAfter(b, onsetsB[index], rate) / pitchAfter(a, onset, rate))).filter(Number.isFinite);
+  if (pitches.length < onsetsA.length / 2) return { ok: false, detail: `the pitch reads on ${pitches.length} of ${onsetsA.length} onsets only` };
+  const pitch = median(pitches);
+  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, pitch ${pitch.toFixed(2)} semitones apart, level ${level.toFixed(2)} dB apart`;
+  return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate
+    && Math.abs(pitch) <= ONSET_PITCH_SEMITONES && Math.abs(level) <= ONSET_LEVEL_DB, detail };
 }
 
 const describeRead = (read: SpanRead): string =>
@@ -162,8 +181,11 @@ export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
     for (const { name, from, to } of spans) {
       const change = readSpan(unedited, fresh, from, uneditedTo(to)).peakDb;
       if (!(change > AUDIBLE_CHANGE_DB)) return error(`${name}: the edit is inaudible (${showDb(change)} dBFS of change)`);
-      const level = peakDbOf(fresh, from, to);
-      if (!(level > SOUNDING_DB)) return error(`${name}: fresh is silent (${showDb(level)} dBFS)`);
+      // the edited track alone: the bystander sounds whatever the edit did
+      const level = peakDbOf([fresh[EDITED_CHANNEL]], from, to);
+      const sounds = level > SOUNDING_DB;
+      if (sounds && policy.silences !== undefined) return error(`${name}: the edited track still sounds (${showDb(level)} dBFS)`);
+      if (!sounds && policy.silences === undefined) return error(`${name}: the edited track is silent (${showDb(level)} dBFS)`);
     }
   }
 

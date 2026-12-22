@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { JUMP_SETTLE_SECONDS } from "./liveEditParity";
-import { END_QUANTUM, JUMP_QUANTUM, QUANTUM } from "./liveEditParityRun";
+import { END_QUANTUM, JUMP_QUANTUM, QUANTUM, WORKLET_RENDER_LIMIT } from "./liveEditParityRun";
 import { bindEdits, GATE_ROWS, PARITY_ROWS, resolveRows, stepsToCheck } from "./liveEditParityRows";
 import { AHEAD_PULSE, pulseAt, REGION_SPLIT, SOUNDING_PULSE } from "./liveEditParityRows/base";
 
@@ -39,8 +39,9 @@ describe("the rows", () => {
   it("have schedules the runner accepts", () => {
     for (const row of PARITY_ROWS) expect(() => bindEdits(row, {} as never), row.id).not.toThrow();
   });
-  it("keep a page load under the worklet budget, with room for five failures' two extra renders", () => {
-    expect(PARITY_ROWS.length + GATE_ROWS).toBeLessThanOrEqual(90);
+  it("fit one page load with the two extra renders each known finding takes, and those of three new ones", () => {
+    const known = PARITY_ROWS.filter(({ knownFinding }) => knownFinding !== undefined).length;
+    expect(PARITY_ROWS.length + GATE_ROWS + 2 * (known + 3)).toBeLessThanOrEqual(WORKLET_RENDER_LIMIT);
   });
 });
 

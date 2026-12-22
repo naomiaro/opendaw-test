@@ -100,6 +100,13 @@ describe("judgeRow", () => {
     expect(result.verdict).toBe("error");
     expect(result.detail).toContain("silent");
   });
+  it("errors on a silent edited track beside a sounding bystander, unless the row says the edit silences it", () => {
+    const muted = heard(0);
+    const all = row({ live: muted, copy: muted, fresh: muted });
+    expect(judgeRow(all, policy())).toMatchObject({ verdict: "error", detail: expect.stringContaining("silent") });
+    expect(judgeRow(all, policy({ silences: "the edit mutes it" })).verdict).toBe("same");
+    expect(judgeRow(row(), policy({ silences: "the edit mutes it" }))).toMatchObject({ verdict: "error", detail: expect.stringContaining("still sounds") });
+  });
   it("errors on a NaN in any render, the same one in all included", () => {
     const bad = changed(heard(0.5), 0, JUMP - 100, NaN);
     expect(judgeRow(row({ live: bad, copy: bad, fresh: bad }), policy()).verdict).toBe("error");
@@ -210,6 +217,18 @@ describe("compareOnsets", () => {
   it("holds the level to 1 dB", () => {
     expect(compareOnsets(bursts(0), bursts(0, db(0.99)), RATE).ok).toBe(true);
     expect(compareOnsets(bursts(0), bursts(0, db(1.1)), RATE).ok).toBe(false);
+  });
+  it("fails on bursts in the right places at another pitch", () => {
+    const sines = (semitones: number): Float32Array => {
+      const out = new Float32Array(96_000);
+      const step = 2 * Math.PI * 440 * Math.pow(2, semitones / 12) / RATE;
+      for (let start = 6000; start + 6000 < out.length; start += 12_000) for (let i = 0; i < 6000; i++) out[start + i] = 0.5 * Math.sin(i * step);
+      return out;
+    };
+    expect(compareOnsets(sines(0), sines(0.1), RATE).ok).toBe(true);
+    const read = compareOnsets(sines(0), sines(1), RATE);
+    expect(read.ok).toBe(false);
+    expect(read.detail).toContain("1.00 semitones");
   });
   it("fails when a burst is missing or nothing sounds", () => {
     const missing = bursts(0);
