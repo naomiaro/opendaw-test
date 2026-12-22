@@ -59,6 +59,16 @@ const openMidi = async () => {
 - `capture.captureNoteOnCount` (`ObservableValue<int>`) counts note-ons an armed capture received while NOT recording
   (reset when the transport starts or recording begins). Read it before and after a key press: if it rises but the
   output is silent, the fault is rendering, not MIDI routing.
+- Only note-on and note-off reach an instrument so far (sustain is planned upstream, openDAW#498; per-note expression is
+  requested, openDAW#597: check both before building a workaround). `CaptureMidi` drops every other channel message without a warning
+  (sustain pedal and all other CC, pitch bend, channel and key pressure, program change), and `NoteSignal` has no type
+  for them (note-on, note-off, audition; `NoteSignal.fromEvent` panics on anything else). So a held pedal does not
+  sustain, a bend does not bend, and a take holds notes alone. What an app can do: bind a CC to a parameter with
+  `project.midiLearning` (`learnMIDIControls(field)`, or `createMapping(field, init)` in code; controllers only, and only
+  after `project.follow(…)` has named the user who owns the mappings), or read the raw events with
+  `MidiDevices.subscribeMessageEvents` and act on them itself: write a parameter for a bend, hold back note-offs while
+  the pedal is down. (read from the source, not measured: upstream packages/studio/core/src/capture/CaptureMidi.ts
+  `#updateStream`, packages/studio/adapters/src/NoteSignal.ts, packages/studio/core/src/midi/MIDILearning.ts)
 - Push notes in code: `capture.notify(NoteSignal.on(capture.uuid, pitch, velocity))` / `NoteSignal.off(…)` goes through
   the capture exactly like a key; `engine.noteSignal(signal)` plays without the capture (`NoteSignal` from
   `@opendaw/studio-adapters`).
