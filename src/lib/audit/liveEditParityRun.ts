@@ -13,6 +13,12 @@ import { Option, UUID } from "@opendaw/lib-std";
 import { withDeadline } from "@/lib/deadline";
 
 export const QUANTUM = 128;
+/**
+ * Quanta the live engine renders before Play, cut from the result: an app's engine idles before Play, and the offline worker
+ * renders a silent stretch too. Without them a device that seeds itself from its first block starts elsewhere (the Compressor's
+ * auto makeup, up to −15 dBFS apart for the first second).
+ */
+export const IDLE_QUANTA = 8;
 export const EDIT_QUANTUM = 375;
 export const LAST_EDIT_QUANTUM = 750;
 export const JUMP_QUANTUM = 1875;
@@ -150,7 +156,7 @@ export async function renderLive(
   budget.spend();
   const { AudioWorklets } = await import("@opendaw/studio-core");
   const { SdkAssets } = await import("@opendaw/studio-sdk");
-  const context = new OfflineAudioContext(2, END_QUANTUM * QUANTUM, rate);
+  const context = new OfflineAudioContext(2, (IDLE_QUANTA + END_QUANTUM) * QUANTUM, rate);
   const audioWorklets = await AudioWorklets.createFor(context);
   // `WasmEngine.ensureReady` registers the processor on the page's first context only
   await context.audioWorklet.addModule(SdkAssets.urls().processor);
@@ -168,15 +174,13 @@ export async function renderLive(
     })(), LOADING_DEADLINE_MS, "live render: loading");
     const latency = async (): Promise<number> =>
       masterArrival((await withDeadline(engine.querySignalGraph(), LOADING_DEADLINE_MS, "live render: signal graph")).nodes);
-    engine.setPosition(0 as ppqn);
-    engine.play();
     await loaded();
 
     const guard = editGuard(edits);
     let latencyBefore: number | null = null;
     let latencyFrames = 0;
     const pauseAt = (quantum: number, act: () => Promise<void>): void => {
-      const expected = quantum * QUANTUM;
+      const expected = (IDLE_QUANTA + quantum) * QUANTUM;
       void context.suspend(expected / rate).then(async () => {
         try {
           const frame = Math.round(context.currentTime * rate);
@@ -188,6 +192,11 @@ export async function renderLive(
         await context.resume();
       }).catch((cause: unknown) => { failure ??= new Error(`pause at quantum ${quantum}: ${messageOf(cause)}`); });
     };
+    pauseAt(0, async () => {
+      engine.setPosition(0 as ppqn);
+      engine.play();
+      await loaded();
+    });
     edits.forEach(({ quantum }, index) => pauseAt(quantum, async () => {
       latencyBefore ??= await latency();
       uuids.during(() => guard.run(index, project));
@@ -205,7 +214,7 @@ export async function renderLive(
     const failed = guard.failure() ?? (failure as Error | null);
     if (failed !== null) throw failed;
     return {
-      channels: [buffer.getChannelData(0).slice(), buffer.getChannelData(1).slice()],
+      channels: [0, 1].map((channel) => buffer.getChannelData(channel).slice(IDLE_QUANTA * QUANTUM)),
       latencyBefore: latencyBefore ?? latencyFrames, latencyFrames, edited: project, dispose: () => project.terminate(),
     };
   } catch (cause) {

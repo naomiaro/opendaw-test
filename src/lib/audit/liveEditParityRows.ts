@@ -1,7 +1,11 @@
 /** The live edit parity audit's rows by family. Note: debug/2026-12-22-live-edit-parity/note.md */
 import { assertSchedule, type TimedEdit } from "./liveEditParityRun";
+import { AUTOMATION_ROWS } from "./liveEditParityRows/automation";
 import { CONTROL_ROWS } from "./liveEditParityRows/controls";
+import { EFFECT_ROWS } from "./liveEditParityRows/effects";
+import { INSTRUMENT_ROWS } from "./liveEditParityRows/instruments";
 import { MIXER_ROWS } from "./liveEditParityRows/mixer";
+import { NOTE_ROWS } from "./liveEditParityRows/notes";
 import { PARITY_FAMILIES, type BaseRefs, type ParityFamily, type ParityRow } from "./liveEditParityRows/types";
 
 export type { BaseId, BaseRefs, Build, ParityFamily, ParityRow } from "./liveEditParityRows/types";
@@ -9,7 +13,9 @@ export type { BaseId, BaseRefs, Build, ParityFamily, ParityRow } from "./liveEdi
 /** Worklet renders the page's start-up gates take: one per base project */
 export const GATE_ROWS = 2;
 
-export const PARITY_ROWS: readonly ParityRow[] = [...CONTROL_ROWS, ...MIXER_ROWS];
+export const PARITY_ROWS: readonly ParityRow[] = [
+  ...CONTROL_ROWS, ...MIXER_ROWS, ...EFFECT_ROWS, ...INSTRUMENT_ROWS, ...NOTE_ROWS, ...AUTOMATION_ROWS,
+];
 
 export function bindEdits(row: ParityRow, refs: BaseRefs): TimedEdit[] {
   const edits = row.edits.map(({ quantum, apply }): TimedEdit => ({ quantum, apply: (project) => apply(project, refs) }));
