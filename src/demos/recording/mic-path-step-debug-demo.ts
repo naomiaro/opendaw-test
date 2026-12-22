@@ -8,6 +8,8 @@
 //
 // ?seconds=<20-600> (default 180)  ?rate=<hz> (default: the device's)  ?jank=1 a 150 ms main-thread block every 10 s
 // ?graph=1 a burst of 200 node connections every 10 s, 5 s after each block
+// ?stallMs=<ms> (default 0) a busy loop on the AUDIO thread, ?stallEvery=<s> (default 5) apart, the first at 7 s
+// Audio-thread gaps over 15 ms between process calls are logged, and the raw audio of both nodes round each step is saved.
 // The verdict: STEADY, STEPPED, or INCONCLUSIVE (a click missing in more than 5 % of the slots, or the positive
 // control, the first node's own capture with 117 frames cut out, not found).
 import { arrivalsOf, shortened, stepsOf, zeroRunsOf, type Arrival } from "@/lib/audit/micPathStep";
@@ -17,11 +19,16 @@ const SECONDS = Math.min(600, Math.max(20, Number(params.get("seconds") ?? "180"
 const RATE = params.get("rate") === null ? undefined : Number(params.get("rate"));
 const JANK = params.get("jank") === "1";
 const GRAPH = params.get("graph") === "1";
+const STALL_MS = Math.min(200, Math.max(0, Number(params.get("stallMs") ?? "0") || 0));
+const STALL_EVERY_SEC = Math.max(1, Number(params.get("stallEvery") ?? "5") || 5);
+const MAX_RAW_STEPS = 6;
 const HZ = 6000;
 const CLICK_SEC = 0.008;
 const GAP_SEC = 0.5;
 const LEAD_SEC = 4;
 const SEARCH_SEC = 0.3;
+/** A gap made before the resampler comes out with its edges smeared, so shorter than it went in */
+const MIN_ZERO_RUN = 16;
 const MIN_STEP_SEC = 0.0005;
 const CONTROL_FRAMES = 117;
 
@@ -29,9 +36,17 @@ const PROCESSOR = `registerProcessor("mic-path-step", class extends AudioWorklet
   constructor({ processorOptions: o }) {
     super(); Object.assign(this, o); this.frame = 0; this.sent = false;
     this.takes = [new Float32Array(this.total), new Float32Array(this.total)]; this.empty = [0, 0];
+    this.last = Date.now(); this.stalls = []; this.nextStall = this.stallMs > 0 ? this.stallFirst : Infinity;
   }
   process(inputs, outputs) {
     if (this.sent) return false;
+    const now = Date.now();
+    if (now - this.last > 15 && this.frame > 0 && this.stalls.length < 1000) this.stalls.push({ frame: this.frame, ms: now - this.last });
+    this.last = now;
+    if (this.frame >= this.nextStall) {
+      this.nextStall += this.stallEvery;
+      while (Date.now() - now < this.stallMs);
+    }
     const out = outputs[0][0];
     for (let c = 0; c < 2; c++) {
       const channel = inputs[c][0];
@@ -46,7 +61,7 @@ const PROCESSOR = `registerProcessor("mic-path-step", class extends AudioWorklet
     this.frame += out.length;
     if (this.frame < this.total) return true;
     this.sent = true;
-    this.port.postMessage({ takes: this.takes, empty: this.empty }, this.takes.map((t) => t.buffer));
+    this.port.postMessage({ takes: this.takes, empty: this.empty, stalls: this.stalls }, this.takes.map((t) => t.buffer));
     return false;
   }
 });`;
@@ -64,6 +79,13 @@ const state = (value: string): void => {
 };
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+const base64Of = (samples: Float32Array): string => {
+  const bytes = new Uint8Array(samples.buffer);
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(text);
+};
+
 async function run(): Promise<void> {
   const token = String(Date.now());
   state("running:open");
@@ -80,9 +102,10 @@ async function run(): Promise<void> {
     const clickFrames = frames(CLICK_SEC);
     const node = new AudioWorkletNode(context, "mic-path-step", {
       numberOfInputs: 2, numberOfOutputs: 1, outputChannelCount: [1],
-      processorOptions: { total: frames(LEAD_SEC + SECONDS + 1), lead: frames(LEAD_SEC), gap: frames(GAP_SEC), clickFrames, hz: HZ, gain: 0.5 },
+      processorOptions: { total: frames(LEAD_SEC + SECONDS + 1), lead: frames(LEAD_SEC), gap: frames(GAP_SEC), clickFrames, hz: HZ, gain: 0.5,
+        stallMs: STALL_MS, stallFirst: frames(7.25), stallEvery: frames(STALL_EVERY_SEC) },
     });
-    const captured = new Promise<{ takes: Float32Array[]; empty: number[] }>((resolve, reject) => {
+    const captured = new Promise<{ takes: Float32Array[]; empty: number[]; stalls: { frame: number; ms: number }[] }>((resolve, reject) => {
       node.port.onmessage = (event) => resolve(event.data);
       node.onprocessorerror = () => reject(new Error("the worklet threw"));
       setTimeout(() => reject(new Error("deadline passed: capture")), (LEAD_SEC + SECONDS + 20) * 1000);
@@ -107,7 +130,7 @@ async function run(): Promise<void> {
     await sleep(2000);
     sources.push(context.createMediaStreamSource(stream));
     sources[1].connect(node, 0, 1);
-    const { takes, empty } = await captured;
+    const { takes, empty, stalls } = await captured;
     document.removeEventListener("visibilitychange", onVisibility);
     state("running:judge");
     await sleep(50);
@@ -118,7 +141,7 @@ async function run(): Promise<void> {
       const arrivals = read(take);
       const found = arrivals.filter((a) => a.roundTrip !== null);
       return { index, arrivals, found: found.length, steps: stepsOf(arrivals, minStep), empty: empty[index],
-        zeroRuns: zeroRunsOf(take, 64).map((z) => ({ sec: z.at / rate, frames: z.frames })) };
+        zeroRuns: zeroRunsOf(take, MIN_ZERO_RUN).map((z) => ({ sec: z.at / rate, frames: z.frames })) };
     });
     // The control is cut half a gap before a click in the middle third with no step of its own near it.
     const own = nodes[0].steps.map((s) => s.click);
@@ -129,6 +152,11 @@ async function run(): Promise<void> {
     const heard = nodes.every((n) => n.found >= 0.95 * emits.length);
     const stepped = nodes.some((n) => n.steps.length > 0);
     const verdict = !control || !heard ? "INCONCLUSIVE" : stepped ? "STEPPED" : "STEADY";
+    // from the last click in the old place to the first in the new one, both nodes: what was put in or left out
+    const raw = nodes.flatMap((n) => n.steps.map((step) => ({ node: n.index, ...step }))).slice(0, MAX_RAW_STEPS).map((step) => {
+      const from = step.emitFrame - frames(GAP_SEC);
+      return { ...step, from, takes: takes.map((take) => base64Of(take.slice(from, step.emitFrame + frames(SEARCH_SEC)))) };
+    });
     const ms = (v: number): string => ((v / rate) * 1000).toFixed(2);
     document.getElementById("rows")!.innerHTML = nodes.map((n) => {
       const found = n.arrivals.flatMap((a) => (a.roundTrip === null ? [] : [a.roundTrip]));
@@ -143,8 +171,8 @@ async function run(): Promise<void> {
     const label = stream.getAudioTracks()[0].label;
     document.getElementById("verdict")!.textContent = verdict;
     document.getElementById("summary-note")!.textContent = `${verdict} | context ${rate} Hz | mic "${label}" ${settings.sampleRate ?? "?"} Hz | ${SECONDS} s`
-      + ` | outputLatency ${latencies.join(", ")} ms | jank ${JANK} graph ${GRAPH} | hidden spells ${visibility.filter((v) => v.state === "hidden").length} | token ${token}`;
-    const body = JSON.stringify({ token, verdict, control, heard, rate, seconds: SECONDS, jank: JANK, graph: GRAPH, label, settings, latency, visibility, userAgent: navigator.userAgent, nodes });
+      + ` | outputLatency ${latencies.join(", ")} ms | jank ${JANK} graph ${GRAPH} stallMs ${STALL_MS} | audio-thread gaps ${stalls.length} | hidden spells ${visibility.filter((v) => v.state === "hidden").length} | token ${token}`;
+    const body = JSON.stringify({ token, verdict, control, heard, rate, seconds: SECONDS, jank: JANK, graph: GRAPH, stallMs: STALL_MS, stallEverySec: STALL_EVERY_SEC, stalls, raw, label, settings, latency, visibility, userAgent: navigator.userAgent, nodes });
     const put = await fetch(`/__verify/mic-path-step-${token}.json`, { method: "PUT", body }).catch(() => null);
     if (put === null || !put.ok) document.getElementById("summary-note")!.textContent += " | envelope NOT saved";
     state("done");

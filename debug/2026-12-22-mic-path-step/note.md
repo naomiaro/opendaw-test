@@ -1,7 +1,8 @@
 # Does the microphone path change length in the middle of a capture?
 
-**Status:** measured 2026-12-22, no SDK involved. In Chrome it can, rarely: one step in five loaded runs, on one source node
-only. Not seen in Firefox, in too few runs to call it a difference. Nothing filed.
+**Status:** measured 2026-12-22, no SDK involved. In Chrome it can, rarely: one lasting step in six loaded runs, on one source node
+only. The same one-block changes were then provoked on purpose, and they come from the buffer behind each source node, the one in
+[Chromium 40103985](https://issues.chromium.org/issues/40103985). Nothing filed.
 
 The combined MIDI and audio audit twice read a round trip that changed by 117 frames (2.65 ms) between two calibration clicks and
 stayed there ([its note](../2026-10-20-midi-audio-combined/note.md)). This page asks where such a step comes from.
@@ -14,13 +15,15 @@ microphone stream, counting its own frames, so no context time or latency figure
 node; a step on both at the same click is in front of the nodes.
 
 - `jank=1`: a 150 ms main-thread block every 10 s. `graph=1`: 200 node connections every 10 s.
+- `stallMs=…&stallEvery=…`: a busy loop on the audio thread, every 5 s unless set.
 - **STEPPED:** the round trip changes by at least 0.5 ms and holds for three clicks. **STEADY:** it does not. **INCONCLUSIVE:** over 5% of
   the clicks missing, or the positive control (the first node's capture with 117 frames cut out) not found.
 
 ## Measured
 
-Built-in microphone (48 kHz) and speakers, context 44.1 kHz, macOS 15.6.1. The control was found and every click was heard in every run;
-no run had a stretch of zeros. One run per row.
+Built-in microphone (48 kHz) and speakers, context 44.1 kHz, macOS 15.6.1. The control was found and every click was heard in every run.
+One run per row. All but 1797983036885 counted only zero runs of 64 frames and more, and had none; a missing block is shorter than that
+(next section). That run counts from 16, logs audio-thread gaps and keeps the audio round a step: no gap, and no zeros after the start.
 
 | Browser | Load | Seconds | Run | Verdict |
 |---|---|---|---|---|
@@ -33,6 +36,7 @@ no run had a stretch of zeros. One run per row.
 | Chrome 159 | both | 60 | 1797980824086 | STEADY |
 | Chrome 159 | both | 60 | 1797980896459 | STEADY |
 | Chrome 159 | both | 300 | 1797980979749 | STEADY |
+| Chrome 159 | both | 300 | 1797983036885 | STEADY |
 | Firefox 159 | none | 180 | 1797976202488 | STEADY |
 | Firefox 159 | both | 300 | 1797981623622 | STEADY |
 
@@ -40,15 +44,42 @@ no run had a stretch of zeros. One run per row.
   within 3132 to 3134. So the microphone, the speakers and the stream did not move: that one node's delay did.
 - 117 frames at 44.1 kHz is 128 frames at the microphone's 48 kHz, to the frame.
 - Outside that step no loaded run moved by more than 2 frames on a node, over up to five minutes.
-- In the five loaded Chrome runs the two nodes sat 3 to 99 frames apart at the start. In the loaded Firefox run they were identical.
+- In the six runs with both loads the two nodes sat 3 to 99 frames apart at the start. In the loaded Firefox run they were identical.
+
+## The buffer behind it
+
+Each source node has its own buffer between the microphone and the audio graph (read in Chromium's `main`,
+`modules/mediastream/webaudio_media_stream_audio_sink.cc`, 2026-12-22, `OnData` and `ProvideInput`). When it is full, a whole incoming block is dropped, and the path gets one block shorter. When it is empty, a block of silence is played, and the path
+gets one block longer. A block is 128 frames at the microphone's 48 kHz: 117.6 frames at 44.1 kHz.
+
+Stalling the audio thread on purpose, Chrome 159, idle page but for the last row:
+
+| Stall | Every | Seconds | Run | Zero runs after a stall, node 1 / 2 | Round trip |
+|---|---|---|---|---|---|
+| 20 ms | 5 s | 60 | 1797982651314 | none | steady |
+| 40 ms | 5 s | 60 | 1797982574804 | none | steady |
+| 43 ms, with block and graph | 1.7 s | 40 | 1797982951926 | none | steady |
+| 47 ms | 1.7 s | 40 | 1797982900189 | 25 / 26 | node 2: 3141 → 3023 → 3141 frames, twice; node 1 steady |
+| 55 ms | 5 s | 60 | 1797982810750 | 32 / 32 | steady |
+| 80 ms | 5 s | 60 | 1797982738776 | 30 / 30 | steady |
+
+- **One missing block reads as 59 or 60 exact zeros,** not 117: the resampler smears its edges. The first runs above looked for 64, so they
+  could not have seen one.
+- **Drop and silence are two events, and between them the path is one block off.** At 47 ms, node 2 lost a block at the 34.46 s stall and
+  its silence came at 34.63 s; the click at 34.5 s arrived 118 frames early and the next one was back in place. The same at 42.95 s and 43.16 s.
+  Node 1's silence came at 34.53 s, before its click arrived, so it reads steady.
+- After every provoked stall the path returned to its length. A step that lasts needs one of the two without the other; it was not
+  provoked.
+- The step rule asks for three clicks, so the 47 ms run's verdict is STEADY; its changes are read from the single arrivals.
+- The page was covered by another window from 20 s on in the runs of 80, 55, 47 and 43 ms. The audio thread's log shows no gap but the
+  planned ones.
 
 ## What this does not say
 
-- **The cause.** The step fell in a run with both loads on; four more such runs, one of them five times as long, had none. One event cannot
-  tell the block from the graph work from chance, and the page does not log when each load fired.
-- **That Firefox is free of it.** At one step in nine loaded Chrome minutes, five clean Firefox minutes are no evidence.
-- **That it is what the combined audit saw.** The size is the same; that audit's steps made the path shorter, this one longer, and
-  the audit listens to one node, so it cannot tell a node from the device.
+- **What set off the lasting step.** Its run had no audio-thread log and kept no audio, so the missing or added block itself was not seen.
+- **That Firefox is free of it.** At one step in fourteen Chrome minutes under both loads, five clean Firefox minutes are no evidence.
+- **That it is what the combined audit saw.** Size and both directions fit, but that audit listens to one node, so it cannot tell a
+  node from the device.
 - Other microphones, USB interfaces, Safari, and a 48 kHz context were not run.
 
 For a recording it means a take can sit 2.65 ms off from the middle on, against a second input on the same stream. An app cannot see it

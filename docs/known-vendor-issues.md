@@ -408,6 +408,9 @@ on the two Bugzillas): the SDK's `MidiDevices` is a Web MIDI client, and the MID
   - **At 48 000 on both:** one hole of exactly 480 frames (10 ms) about 32 s in, 3 of 3 with both outputs
     silent and once more with only the generator dithered. The recording
     context's output dither removes it; the generator's alone does not.
+- **The delay moves too:** a dropped block shortens the node's path by one block, a block of silence lengthens it
+  (`debug/2026-12-22-mic-path-step/note.md`). One missing block reads as 59 or 60 exact zeros on a 44.1 kHz context with a 48 kHz
+  microphone, so look for runs well under 128.
 - **Where it bites here:** any recording through a `MediaStreamAudioSourceNode`. An 80 ms render-thread
   stall cost about 32 ms of input. The sink's buffer of about 48 ms is inferred from where the zeros
   start, not measured, since only 80 ms stalls were run. A long WASM compile, a large message handled on
@@ -1023,8 +1026,10 @@ upstream tracker, or are by design.
 - **Symptom:** two source nodes on the same stream clone, created in one task, are a render quantum
   apart in a third to a half of the pairs; nodes started at different moments differ by up to 12 ms; at
   44.1 kHz a node's delay can step by 441 frames (10 ms) in its first second. Rarely a node's delay
-  also steps in the middle of a capture: +117 frames (2.65 ms, 128 frames at the microphone's 48 kHz) 34.5 s in, in one of five runs
-  under main-thread blocks and graph work, a second node on the same stream unmoved. Two tapes recorded together
+  also steps in the middle of a capture: +117 frames (2.65 ms, 128 frames at the microphone's 48 kHz) 34.5 s in, in one of six runs
+  under main-thread blocks and graph work, a second node on the same stream unmoved. The buffer behind each node drops a whole block
+  when full and plays a block of silence when empty (Chromium 40103985's buffer), and each moves the delay by one block: a 47 ms stall of
+  the audio thread provoked −118 and +118 frames on one node, a few hundred ms apart. Two tapes recorded together
   therefore carry a raw skew of 0 to 4 quanta that is the browser's, not the SDK's.
 - **Where it bites here:** the multi-mic recording-alignment rows; any two-input recording.
 - **Workaround:** none in the SDK: it cannot see a node's delay, and two takes recorded together sit
