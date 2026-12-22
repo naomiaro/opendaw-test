@@ -35,8 +35,12 @@ export interface ParityRow {
   setup: Build;
   edits: readonly { quantum: number; apply: Build }[];
   policy: RowPolicy;
-  /** A finding already recorded: counted apart, never as a pass */
+  /** The debug note of a finding already recorded: counted apart, never as a pass (`isKnownFinding`) */
   knownFinding?: string;
+  /** Steps of a sequence that change nothing one can hear by themselves, and why. Every other step must */
+  quietSteps?: Readonly<Record<number, string>>;
+  /** The steps to check where checking every one says no more */
+  checkedSteps?: readonly number[];
   control?: { tamper: Tamper | null; expect: Pick<RowJudgement, "verdict"> & { mention: string } };
 }
 

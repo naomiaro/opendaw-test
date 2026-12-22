@@ -24,7 +24,7 @@ import { resolveRate, type RenderRate } from "@/lib/audit/midiEffectScenarios";
 import { uploadSummary } from "@/lib/audit/midiEffectBootstrap";
 import { registerSource } from "@/lib/audit/exportRegressionProject";
 import { isMissingSink } from "@/lib/audit/exportRegressionArtifacts";
-import type { Fault, RowJudgement } from "@/lib/audit/liveEditParity";
+import { isKnownFinding, type Fault, type RowJudgement } from "@/lib/audit/liveEditParity";
 import { resolveRows, type BaseId, type ParityRow } from "@/lib/audit/liveEditParityRows";
 import { BASE_BPM, burstSample } from "@/lib/audit/liveEditParityRows/base";
 import { checkBase, createBase, isOk, runRow, type Base } from "@/lib/audit/liveEditParityRowRun";
@@ -56,6 +56,7 @@ interface RowRecord {
   ok: boolean;
   fault: Fault | null;
   detail: string;
+  known: boolean;
   knownFinding?: string;
   renderMs: number;
 }
@@ -122,6 +123,7 @@ const App: React.FC = () => {
         out.push({
           id: row.id, family: row.family, label: row.label, expected: row.control?.expect.verdict ?? "same",
           status: judged.verdict, ok: isOk(row, judged), fault: judged.fault, detail: judged.detail,
+          known: isKnownFinding(row.knownFinding, judged),
           ...(row.knownFinding === undefined ? {} : { knownFinding: row.knownFinding }),
           renderMs: Math.round(performance.now() - started),
         });
@@ -134,9 +136,9 @@ const App: React.FC = () => {
     const failing = out.filter((record) => !record.ok);
     const tally = {
       ok: out.length - failing.length,
-      notOk: failing.filter(({ status, knownFinding }) => status !== "error" && knownFinding === undefined).length,
+      notOk: failing.filter(({ status, known }) => status !== "error" && !known).length,
       errored: failing.filter(({ status }) => status === "error").length,
-      known: failing.filter(({ status, knownFinding }) => status !== "error" && knownFinding !== undefined).length,
+      known: failing.filter(({ known }) => known).length,
     };
     setElapsedMs(elapsed);
     setCounts(`${tally.ok},${tally.notOk},${tally.errored},${tally.known}`);
@@ -154,7 +156,9 @@ const App: React.FC = () => {
     }
     const broken = failing.filter(({ family }) => family === "control").map(({ id }) => id);
     if (broken.length > 0) throw new Error(`the run is void: ${broken.join(", ")} did not fail as it must`);
-    setStatus(`Done (${uploaded})`);
+    // a recorded finding that reads same is its fix landing, or a row that stopped exposing it: either way someone must look
+    const gone = out.filter(({ knownFinding, status }) => knownFinding !== undefined && status === "same").map(({ id }) => id);
+    setStatus(`Done (${uploaded})${gone.length === 0 ? "" : `. Known findings no longer reproducing: ${gone.join(", ")}`}`);
     setAuditState("done");
   }, []);
 
@@ -229,7 +233,7 @@ const App: React.FC = () => {
                             <Table.Cell>
                               {record === undefined ? <Badge color="gray">pending</Badge> : (
                                 <Badge color={record.ok ? "green" : record.status === "error" ? "red" : "amber"}>
-                                  {record.status}{record.fault === null ? "" : ` (${record.fault})`}
+                                  {record.status}{record.fault === null ? "" : ` (${record.fault})`}{record.known ? ", known" : ""}
                                 </Badge>
                               )}
                             </Table.Cell>

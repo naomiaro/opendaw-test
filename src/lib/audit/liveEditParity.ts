@@ -13,7 +13,14 @@ export const AUDIBLE_CHANGE_DB = -60;
 export const SOUNDING_DB = -40;
 export const JUMP_SETTLE_SECONDS = 0.05;
 export const ONSET_LIMIT_FRAMES = 256;
+/** Any single onset: a stretcher places a burst within its block, and a burst in the old place is a tenth of a second off */
+export const ONSET_EACH_SECONDS = 0.03;
 export const ONSET_LEVEL_DB = 1;
+/**
+ * A read position is reckoned in 64 bits from the region's start or from where the voice began; its last bit shows in a sample
+ * next to a zero crossing (−250 dBFS and under measured). A 32-bit float sample of −50 dBFS is itself only good to −200.
+ */
+export const ROUNDING_FLOOR_DB = -200;
 const ONSET_SILENCE_DB = -60;
 
 export type Fault = "incremental" | "save-load" | "offline-worker" | "harness" | "unlocated";
@@ -29,6 +36,8 @@ export interface RowPolicy {
   /** How long live and fresh may differ after the last edit, and why */
   settleSeconds: number;
   reason: string;
+  /** After the jump, where what sounded before it rings on longer than `JUMP_SETTLE_SECONDS` */
+  jumpSettleSeconds?: number;
   /** Before the jump: sample for sample, by onsets and level (a running stretcher), or not at all (another tempo) */
   runningOn: "exact" | "onsets" | "skip";
   bystander: "untouched" | "affected";
@@ -104,9 +113,11 @@ export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): {
   const [onsetsA, onsetsB] = [detectOnsets(a, rate), detectOnsets(b, rate)];
   const level = levelB - levelA;
   if (onsetsA.length !== onsetsB.length) return { ok: false, detail: `${onsetsA.length} onsets against ${onsetsB.length}` };
-  const offset = Math.round(median(onsetsA.map((onset, index) => (onsetsB[index] - onset) * rate)));
-  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, level ${level.toFixed(2)} dB apart`;
-  return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && Math.abs(level) <= ONSET_LEVEL_DB, detail };
+  const offsets = onsetsA.map((onset, index) => Math.round((onsetsB[index] - onset) * rate));
+  const offset = median(offsets);
+  const furthest = Math.max(...offsets.map(Math.abs));
+  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, level ${level.toFixed(2)} dB apart`;
+  return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate && Math.abs(level) <= ONSET_LEVEL_DB, detail };
 }
 
 const describeRead = (read: SpanRead): string =>
@@ -117,6 +128,11 @@ const peakDbOf = (channels: readonly Float32Array[], from: number, to: number): 
   for (const channel of channels) for (let frame = from; frame < to; frame++) peak = Math.max(peak, Math.abs(channel[frame]));
   return toDb(peak);
 };
+
+/** A recorded finding covers a live render that lags its edit until the jump. Anything past that is news */
+export const isKnownFinding = (note: string | undefined, { verdict, fault, detail }: RowJudgement): boolean =>
+  note !== undefined && verdict === "differs" && fault === "incremental"
+  && !["after the jump", "copy against fresh", "bystander", "unedited"].some((news) => detail.includes(news));
 
 export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
   const { live, copy, fresh, unedited, rate, latencyBefore, latencyFrames: lag } = input;
@@ -136,21 +152,22 @@ export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
   const jump = JUMP_QUANTUM * QUANTUM - lag;
   const end = END_QUANTUM * QUANTUM - lag;
   const running = { name: "running on", from: input.lastEdit * QUANTUM + Math.round(policy.settleSeconds * rate), to: jump, mode: policy.runningOn };
-  const after = { name: "after the jump", from: jump + Math.round(JUMP_SETTLE_SECONDS * rate), to: end, mode: "exact" as const };
+  const after = { name: "after the jump", from: jump + Math.round((policy.jumpSettleSeconds ?? JUMP_SETTLE_SECONDS) * rate), to: end, mode: "exact" as const };
   const spans = running.mode === "skip" ? [after] : [running, after];
   for (const { from, to, name } of spans) if (to - from < rate) return error(`${name}: only ${to - from} frames to compare, under 1 s`);
 
+  // asked of fresh, so an edit the live engine ignores is a difference and not an inaudible edit
   const uneditedTo = (to: number): number => Math.min(to, unedited[0].length);
   if (policy.inaudibleTwin === undefined) {
     for (const { name, from, to } of spans) {
-      const change = readSpan(unedited, live, from, uneditedTo(to), lag).peakDb;
+      const change = readSpan(unedited, fresh, from, uneditedTo(to)).peakDb;
       if (!(change > AUDIBLE_CHANGE_DB)) return error(`${name}: the edit is inaudible (${showDb(change)} dBFS of change)`);
-      const level = peakDbOf(live, from + lag, to + lag);
-      if (!(level > SOUNDING_DB)) return error(`${name}: live is silent (${showDb(level)} dBFS)`);
+      const level = peakDbOf(fresh, from, to);
+      if (!(level > SOUNDING_DB)) return error(`${name}: fresh is silent (${showDb(level)} dBFS)`);
     }
   }
 
-  const isEqual = (read: SpanRead): boolean => read.equal || (policy.tolerance !== undefined && read.peakDb <= policy.tolerance.db);
+  const isEqual = (read: SpanRead): boolean => read.peakDb <= Math.max(ROUNDING_FLOOR_DB, policy.tolerance?.db ?? -Infinity);
   const findings: string[] = [];
   const notes: string[] = [];
   /** `a` worker or worklet, `b` too: each carries its own lag */

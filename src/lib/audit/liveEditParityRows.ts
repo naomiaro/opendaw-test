@@ -6,6 +6,10 @@ import { EFFECT_ROWS } from "./liveEditParityRows/effects";
 import { INSTRUMENT_ROWS } from "./liveEditParityRows/instruments";
 import { MIXER_ROWS } from "./liveEditParityRows/mixer";
 import { NOTE_ROWS } from "./liveEditParityRows/notes";
+import { REGION_ROWS } from "./liveEditParityRows/regions";
+import { SEQUENCE_ROWS } from "./liveEditParityRows/sequences";
+import { STRETCH_ROWS } from "./liveEditParityRows/stretch";
+import { TIMELINE_ROWS } from "./liveEditParityRows/timeline";
 import { PARITY_FAMILIES, type BaseRefs, type ParityFamily, type ParityRow } from "./liveEditParityRows/types";
 
 export type { BaseId, BaseRefs, Build, ParityFamily, ParityRow } from "./liveEditParityRows/types";
@@ -15,6 +19,7 @@ export const GATE_ROWS = 2;
 
 export const PARITY_ROWS: readonly ParityRow[] = [
   ...CONTROL_ROWS, ...MIXER_ROWS, ...EFFECT_ROWS, ...INSTRUMENT_ROWS, ...NOTE_ROWS, ...AUTOMATION_ROWS,
+  ...REGION_ROWS, ...STRETCH_ROWS, ...TIMELINE_ROWS, ...SEQUENCE_ROWS,
 ];
 
 export function bindEdits(row: ParityRow, refs: BaseRefs): TimedEdit[] {
@@ -22,6 +27,10 @@ export function bindEdits(row: ParityRow, refs: BaseRefs): TimedEdit[] {
   assertSchedule(edits);
   return edits;
 }
+
+/** The steps of a sequence whose own effect on the sound is checked: none for a single edit, the judge does that */
+export const stepsToCheck = ({ edits, quietSteps = {}, checkedSteps }: ParityRow): readonly number[] =>
+  edits.length === 1 ? [] : (checkedSteps ?? edits.map((_, step) => step)).filter((step) => quietSteps[step] === undefined);
 
 const isFamily = (value: string): value is ParityFamily => (PARITY_FAMILIES as readonly string[]).includes(value);
 

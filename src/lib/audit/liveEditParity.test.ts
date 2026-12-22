@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { compareOnsets, judgeRow, locateFault, readSpan, type RowPolicy, type RowRenders } from "./liveEditParity";
+import {
+  compareOnsets, isKnownFinding, judgeRow, locateFault, readSpan, type RowJudgement, type RowPolicy, type RowRenders,
+} from "./liveEditParity";
 import { EDIT_QUANTUM, END_QUANTUM, JUMP_QUANTUM, QUANTUM } from "./liveEditParityRun";
 
 const RATE = 48_000;
@@ -82,6 +84,10 @@ describe("judgeRow", () => {
     expect(result.verdict).toBe("error");
     expect(result.detail).toContain("inaudible");
   });
+  it("reads an edit the live engine ignores, or falls silent on, as a difference", () => {
+    expect(judgeRow(row({ live: heard(1) }), policy())).toMatchObject({ verdict: "differs" });
+    expect(judgeRow(row({ live: changed(heard(1), 0, 0, 0).map((c) => c.map((x, i) => (i < EDIT ? x : 0))) }), policy({ bystander: "affected" })).verdict).toBe("differs");
+  });
   it("errors on an edit that is only heard before the compared span", () => {
     const click = changed(heard(1), 0, EDIT + 10, 0.5);
     expect(judgeRow(row({ live: click, copy: click, fresh: click }), policy()).verdict).toBe("error");
@@ -106,6 +112,11 @@ describe("judgeRow", () => {
   it("settles again after the jump", () => {
     expect(judgeRow(row({ live: changed(heard(0.5), 0, JUMP + SETTLE - 1) }), policy()).verdict).toBe("same");
     expect(judgeRow(row({ live: changed(heard(0.5), 0, JUMP + SETTLE) }), policy()).verdict).toBe("differs");
+  });
+  it("takes a row's own settle time after the jump", () => {
+    const late = row({ live: changed(heard(0.5), 0, JUMP + 24_000) });
+    expect(judgeRow(late, policy()).verdict).toBe("differs");
+    expect(judgeRow(late, policy({ jumpSettleSeconds: 0.6 })).verdict).toBe("same");
   });
   it("reads a copy that differs from fresh, with live equal to fresh", () => {
     expect(judgeRow(row({ copy: changed(heard(0.5), 0, JUMP - 50) }), policy()).verdict).toBe("differs");
@@ -133,6 +144,17 @@ describe("judgeRow", () => {
     expect(judgeRow(off, policy({ tolerance: { db: -101, reason: "a test" } })).verdict).toBe("differs");
   });
 
+  it("passes a rounding rest under −200 dBFS and nothing above it", () => {
+    const off = (by: number) => {
+      const [live, fresh] = [heard(0.5), heard(0.5)];
+      live[0][JUMP - 50] = by;
+      fresh[0][JUMP - 50] = 0;
+      return row({ live, fresh, copy: fresh });
+    };
+    expect(judgeRow(off(9e-11), policy()).verdict).toBe("same");
+    expect(judgeRow(off(1.1e-10), policy()).verdict).toBe("differs");
+  });
+
   it("skips the part before the jump for a row that says so, and still judges the part after", () => {
     expect(judgeRow(row({ live: changed(heard(0.5), 0, JUMP - 50) }), policy({ runningOn: "skip" })).verdict).toBe("same");
     expect(judgeRow(row({ live: changed(heard(0.5), 0, END - 50) }), policy({ runningOn: "skip" })).verdict).toBe("differs");
@@ -154,6 +176,19 @@ describe("judgeRow", () => {
   });
 });
 
+describe("isKnownFinding", () => {
+  const differs = (detail: string): RowJudgement => ({ verdict: "differs", fault: "incremental", detail });
+  it("covers a difference while running on, and nothing else", () => {
+    expect(isKnownFinding("a note", differs("live against copy, running on: −6.5 dBFS at 1..2"))).toBe(true);
+    expect(isKnownFinding(undefined, differs("live against copy, running on: −6.5 dBFS at 1..2"))).toBe(false);
+    expect(isKnownFinding("a note", differs("live against copy, running on: x; live against copy, after the jump: y"))).toBe(false);
+    expect(isKnownFinding("a note", differs("live against copy, running on: x; copy against fresh, running on: y"))).toBe(false);
+    expect(isKnownFinding("a note", differs("live against copy, running on: x; the bystander changed: y"))).toBe(false);
+    expect(isKnownFinding("a note", { ...differs("running on"), fault: "save-load" })).toBe(false);
+    expect(isKnownFinding("a note", { ...differs("running on"), verdict: "error" })).toBe(false);
+  });
+});
+
 describe("compareOnsets", () => {
   const bursts = (shift: number, gain = 1): Float32Array => {
     const out = new Float32Array(96_000);
@@ -164,6 +199,13 @@ describe("compareOnsets", () => {
   it("holds the median onset to 256 frames", () => {
     expect(compareOnsets(bursts(0), bursts(256), RATE).ok).toBe(true);
     expect(compareOnsets(bursts(0), bursts(257), RATE).ok).toBe(false);
+  });
+  it("fails on a misplaced minority the median does not see", () => {
+    const partly = bursts(0);
+    partly.set(bursts(4000).subarray(0, 40_000), 0);
+    const read = compareOnsets(bursts(0), partly, RATE);
+    expect(read.detail).toContain("median 0 frames");
+    expect(read.ok).toBe(false);
   });
   it("holds the level to 1 dB", () => {
     expect(compareOnsets(bursts(0), bursts(0, db(0.99)), RATE).ok).toBe(true);

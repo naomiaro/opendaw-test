@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { JUMP_SETTLE_SECONDS } from "./liveEditParity";
 import { END_QUANTUM, JUMP_QUANTUM, QUANTUM } from "./liveEditParityRun";
-import { bindEdits, GATE_ROWS, PARITY_ROWS, resolveRows } from "./liveEditParityRows";
+import { bindEdits, GATE_ROWS, PARITY_ROWS, resolveRows, stepsToCheck } from "./liveEditParityRows";
 import { AHEAD_PULSE, pulseAt, REGION_SPLIT, SOUNDING_PULSE } from "./liveEditParityRows/base";
 
 // studio-core's index extends AudioWorkletNode, which Node lacks: the factories come from their own file (hoisted above the imports)
@@ -33,7 +33,7 @@ describe("the rows", () => {
       const lastEdit = Math.max(...edits.map(({ quantum }) => quantum));
       const running = (JUMP_QUANTUM - lastEdit) * QUANTUM / rate - policy.settleSeconds;
       if (policy.runningOn !== "skip") expect(running, id).toBeGreaterThanOrEqual(1);
-      expect((END_QUANTUM - JUMP_QUANTUM) * QUANTUM / rate - JUMP_SETTLE_SECONDS, id).toBeGreaterThanOrEqual(1);
+      expect((END_QUANTUM - JUMP_QUANTUM) * QUANTUM / rate - (policy.jumpSettleSeconds ?? JUMP_SETTLE_SECONDS), id).toBeGreaterThanOrEqual(1);
     }
   });
   it("have schedules the runner accepts", () => {
@@ -41,6 +41,25 @@ describe("the rows", () => {
   });
   it("keep a page load under the worklet budget, with room for five failures' two extra renders", () => {
     expect(PARITY_ROWS.length + GATE_ROWS).toBeLessThanOrEqual(90);
+  });
+});
+
+describe("the sequences", () => {
+  const sequences = PARITY_ROWS.filter(({ family }) => family === "sequences");
+  it("are ten, of several edits each", () => {
+    expect(sequences.length).toBe(10);
+    for (const { id, edits } of sequences) expect(edits.length, id).toBeGreaterThan(1);
+  });
+  it("check every step for a change in the sound but the quiet ones, which say why", () => {
+    for (const row of sequences) {
+      const quiet = Object.entries(row.quietSteps ?? {});
+      for (const [step, reason] of quiet) {
+        expect(Number(step), row.id).toBeLessThan(row.edits.length);
+        expect(reason, row.id).not.toBe("");
+      }
+      if (row.checkedSteps === undefined) expect(stepsToCheck(row).length, row.id).toBe(row.edits.length - quiet.length);
+      else expect(row.checkedSteps, row.id).toContain(row.edits.length - 1);
+    }
   });
 });
 

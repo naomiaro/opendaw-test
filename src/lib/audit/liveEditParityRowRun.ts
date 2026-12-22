@@ -1,11 +1,11 @@
 /** Renders one row of the live edit parity audit and judges it; and the gates that say the instrument itself works */
 import type { UUID } from "@opendaw/lib-std";
 import type { Project } from "@opendaw/studio-core";
-import { judgeRow, readSpan, SOUNDING_DB, type RowJudgement } from "./liveEditParity";
+import { AUDIBLE_CHANGE_DB, judgeRow, readSpan, SOUNDING_DB, type RowJudgement } from "./liveEditParity";
 import {
   buildProject, EDIT_QUANTUM, END_QUANTUM, QUANTUM, renderCopy, renderLive, renderWorker,
 } from "./liveEditParityRun";
-import { bindEdits } from "./liveEditParityRows";
+import { bindEdits, stepsToCheck } from "./liveEditParityRows";
 import { buildBase, unitOf } from "./liveEditParityRows/base";
 import type { BaseId, BaseRefs, ParityRow, Tamper } from "./liveEditParityRows/types";
 
@@ -70,6 +70,19 @@ export async function runRow(row: ParityRow, { project: source, refs }: Base, ra
       unedited = await renderWorker(plain.project, rate, live.latencyBefore);
     } finally {
       plain.project.terminate();
+    }
+    const soundAfter = async (steps: number): Promise<Float32Array[]> => {
+      const { project } = buildProject(source, setup, edits.slice(0, steps));
+      try {
+        return await renderWorker(project, rate, live.latencyFrames);
+      } finally {
+        project.terminate();
+      }
+    };
+    for (const step of stepsToCheck(row)) {
+      const [before, after] = [await soundAfter(step), await soundAfter(step + 1)];
+      const { peakDb: change } = readSpan(before, after, 0, before[0].length);
+      if (!(change > AUDIBLE_CHANGE_DB)) throw new Error(`step ${step} changes nothing one can hear (${change.toFixed(1)} dBFS)`);
     }
     const built = buildProject(source, setup, tamper === "fresh-without-edit" ? [] : edits);
     let fresh: Float32Array[];
