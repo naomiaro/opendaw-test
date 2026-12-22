@@ -36,7 +36,7 @@ const markerOf = (project: Project, refs: BaseRefs, index: number): WarpMarkerBo
 export const moveMarker: Build = (project, refs) =>
   void project.editing.modify(() => markerOf(project, refs, 1).seconds.setValue(SAMPLE_SECONDS * 0.625));
 /** Time stretch slices the sample at its transients */
-const markTransients: Build = (project, refs) => void project.editing.modify(() => {
+export const markTransients: Build = (project, refs) => void project.editing.modify(() => {
   const file = find(project, refs.regions[0], AudioRegionBox).file.targetVertex.unwrap("the region has no file").box as AudioFileBox;
   for (let seconds = 0; seconds <= SAMPLE_SECONDS; seconds += BURST_SECONDS) {
     TransientMarkerBox.create(project.boxGraph, UUID.generate(), (marker) => {
