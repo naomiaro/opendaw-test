@@ -6,7 +6,7 @@ Documented bugs and open questions from working with the OpenDAW SDK. Each inves
 
 Drafts that are written and not posted. Find them at any time with `ls debug/*/drafts/TO-REVIEW-*`.
 
-- `2026-12-21-cpuload-stale-clock-after-long-off/drafts/TO-REVIEW-openDAW-652-confirmed.md` — confirms the fix and the corrected probe page (the issue is closed). Read and approved 2026-12-23: post it once the 0.1.11 upgrade PR is merged.
+None at the moment.
 
 ## Layout
 
