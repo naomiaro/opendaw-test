@@ -2,7 +2,8 @@
 
 **Status:** measured 2026-12-22, no SDK involved. In Chrome it can, rarely: one lasting step in six loaded runs, on one source node
 only. The same one-block changes were then provoked on purpose, and they come from the buffer behind each source node, the one in
-[Chromium 40103985](https://issues.chromium.org/issues/40103985). Nothing filed.
+[Chromium 40103985](https://issues.chromium.org/issues/40103985). A silent page without a microphone shows it to the frame, a lasting
+step without any stall included. A comment for that issue waits for a read in [`drafts/`](drafts/); nothing is posted.
 
 The combined MIDI and audio audit twice read a round trip that changed by 117 frames (2.65 ms) between two calibration clicks and
 stayed there ([its note](../2026-10-20-midi-audio-combined/note.md)). This page asks where such a step comes from.
@@ -73,6 +74,30 @@ Stalling the audio thread on purpose, Chrome 159, idle page but for the last row
 - The step rule asks for three clicks, so the 47 ms run's verdict is STEADY; its changes are read from the single arrivals.
 - The page was covered by another window from 20 s on in the runs of 80, 55, 47 and 43 ms. The audio thread's log shows no gap but the
   planned ones.
+
+## To the frame, without a microphone
+
+`stream-source-fifo-debug-demo.html[?stallMs=…][&rate=…][&seconds=…]`: a real click on Run, silent, 20 s. One context plays a ramp whose
+sample value is its own position into a `MediaStreamAudioDestinationNode`; two source nodes in another context read the stream and log
+every change of "position minus frame". That context's audio thread is stalled every 1.5 s. The first four rows are from before the second
+node was given its later start (both nodes started together, first stall at 2 s, and read the same).
+
+| Browser | Rate | Stall | Runs | Before the first stall | After it |
+|---|---|---|---|---|---|
+| Chrome 159 | 48000 | 0 | 1797983954111 | 480 zeros at 0.505 s, +480 frames, lasting | nothing |
+| Chrome 159 | 44100 | 0 | 1797983905376 | 441 zeros at 0.039 s, +441 frames, lasting | nothing |
+| Chrome 159 | 48000 | 80 ms | 1797983880986 | 480 zeros at 0.505 s, +480 frames | 960 zeros at each stall, delay −480 or 0; later 480 zeros, +480 |
+| Chrome 159 | 44100 | 80 ms | 1797983929856 | nothing | 882 zeros at each stall, or 441 (−441) and 441 (+441) |
+| Firefox 159 | 48000 | 0, 80 ms | 1797984000870, 1797983978486 | nothing | nothing |
+| Chrome 159, node 2 a second later | 48000 | 0 | 1797984062387 | node 1: 480 zeros at 0.505 s, +480, lasting; node 2: nothing | nothing |
+| Chrome 159, node 2 a second later | 48000 | 80 ms | 1797984086791 | node 1: 480 zeros at 0.155 s; node 2: nothing | the nodes lose different amounts at different times |
+
+- **A lasting step needs no stall:** one block of silence early in a node's life, and the rest of the run is 10 ms later. This is the shape of the
+  441-frame step the recording campaign saw in a node's first second.
+- **It is the node's:** node 2 read the same stream through node 1's step without one.
+- A generated stream comes in 10 ms blocks (480 or 441 frames), the built-in microphone in 128-frame blocks, which is why the sizes differ.
+- At 48 kHz the step came in every run, at 0.505 s or 0.155 s; at 44.1 kHz in one of two.
+- `repro-snippet.js` is the one-node version for a console (its run with no stall: one line, 480 zeros at 0.155 s).
 
 ## What this does not say
 

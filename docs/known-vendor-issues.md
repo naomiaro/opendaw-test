@@ -410,7 +410,8 @@ on the two Bugzillas): the SDK's `MidiDevices` is a Web MIDI client, and the MID
     context's output dither removes it; the generator's alone does not.
 - **The delay moves too:** a dropped block shortens the node's path by one block, a block of silence lengthens it
   (`debug/2026-12-22-mic-path-step/note.md`). One missing block reads as 59 or 60 exact zeros on a 44.1 kHz context with a 48 kHz
-  microphone, so look for runs well under 128.
+  microphone, so look for runs well under 128. Silent, microphone-free and exact: `stream-source-fifo-debug-demo.html` (Chrome 159: a lasting
+  480-frame step at 0.505 s with no stall at all, on one node and not on a second node on the same stream).
 - **Where it bites here:** any recording through a `MediaStreamAudioSourceNode`. An 80 ms render-thread
   stall cost about 32 ms of input. The sink's buffer of about 48 ms is inferred from where the zeros
   start, not measured, since only 80 ms stalls were run. A long WASM compile, a large message handled on
