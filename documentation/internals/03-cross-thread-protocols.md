@@ -10,7 +10,7 @@ Three primitives carry all the traffic between them:
 
 1. **`MessagePort` + `Messenger` + `Communicator`** — typed RPC for commands, async resource loading, and structural notifications.
 2. **`SharedArrayBuffer` + `SyncStream`** — lock-free state polling, used by the audio thread to publish playhead / meters / DSP load that the UI reads every animation frame.
-3. **`SharedArrayBuffer` + `Atomics.wait/notify`** — blocking notification, used by the `RingBuffer` (the HRClock worker shares a buffer too, but spins instead of waiting).
+3. **`SharedArrayBuffer` + `Atomics.wait/notify`** — blocking notification, used by the `RingBuffer` (the HRClock worker spins while it is leased, and waits only between leases).
 
 Almost every cross-thread interaction in openDAW is one of these three patterns dressed up in a typed wrapper.
 
@@ -500,23 +500,17 @@ Today only slot `[0]` is used. The buffer is sized for future flags; any new one
 
 ## HRClock — high-resolution timing from a spinning clock worker
 
-The audio thread cannot call `performance.now()` reliably (worklet scope) and certainly cannot sleep. To measure how long the worklet's pass takes (`render()` plus the analysers, meters and sync broadcasts after it) — for the DSP load meter — openDAW runs a dedicated worker that does nothing but write `performance.now()` into one shared float, and the audio thread reads that float at the start and the end of each block.
+The audio thread cannot call `performance.now()` reliably (worklet scope) and certainly cannot sleep. To measure how long the worklet's pass takes (`render()` plus the analysers, meters and sync broadcasts after it) — for the DSP load meter — openDAW runs a dedicated worker that does nothing but write the epoch time (`performance.timeOrigin + performance.now()`) into one shared float, and the audio thread reads that float at the start and the end of each block.
 
 ### The worker
 
-`packages/studio/core/src/HRClockWorker.ts` constructs an inline Worker on demand:
+`packages/studio/core/src/HRClockWorker.ts` makes one inline Worker on the first lease and keeps it. Its buffer holds two values: the clock (a float at byte 0) and a run flag (an int32 at byte 8). While the flag is 1 the worker writes the time in a loop; when it turns 0 the worker writes 0 into the clock itself and sleeps in `Atomics.wait` on the flag.
 
-```typescript
-this.sab = new SharedArrayBuffer(Float64Array.BYTES_PER_ELEMENT)
-const code = `onmessage = (event) => {const now = new Float64Array(event.data); while (true) {now[0] = performance.now()}}`
-this.#url = URL.createObjectURL(new Blob([code], {type: "application/javascript"}))
-```
-
-The worker exists only while someone holds a lease: `HRClockWorker.get().lease()` returns a `Terminable`; the first lease starts the worker, the last one ending terminates it and resets the shared float to 0. `EngineWorklet` holds a lease while `debug.dspLoadMeasurement` is on. On a machine with fewer than four hardware threads (`navigator.hardwareConcurrency < 4`) `lease()` returns `Terminable.Empty`: no worker, the clock reads 0, the meter reports nothing. The spinning worker burns one core for as long as it is leased, which is why the measurement is off by default.
+`HRClockWorker.get().lease()` returns a `Terminable`: the first lease sets the flag and wakes the worker, the last one ending clears it. The worker is never terminated, because Chrome lets a terminated worker in an endless loop run for about two more seconds, and its last write would replace the 0 that means "no clock". `EngineWorklet` holds a lease while `debug.dspLoadMeasurement` is on. On a machine with fewer than four hardware threads (`navigator.hardwareConcurrency < 4`) `lease()` returns `Terminable.Empty`: no worker, the clock reads 0, the meter reports nothing. The spinning worker burns one core for as long as it is leased, which is why the measurement is off by default.
 
 ### Audio-thread API
 
-`packages/studio/core-processors/src/HRClock.ts` is the consumer side and knows only the one-float layout:
+`packages/studio/core-processors/src/HRClock.ts` is the consumer side and reads only the float:
 
 ```typescript
 start(): void {this.#start = this.#now[0]}

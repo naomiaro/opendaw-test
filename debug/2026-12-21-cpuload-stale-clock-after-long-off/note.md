@@ -1,6 +1,6 @@
 # `cpuLoad` can read one block of about a second after the DSP-load clock is off for longer than two seconds
 
-**Status:** mechanism measured with a positive control on SDK 0.1.10 (2026-12-21, "Probe" below). Posted as
+**Status:** **FIXED in 0.1.11, measured 2026-12-23** ("On 0.1.11" below). Mechanism measured with a positive control on SDK 0.1.10 (2026-12-21, "Probe" below). Posted as
 [openDAW#652](https://github.com/andremichelle/openDAW/issues/652) on 2026-12-21 (`drafts/posted-openDAW-652-cpuload-stale-clock.md`). Found by the standing page of
 openDAW#644 (`dsp-load-clock-restart-debug-demo.html`, `debug/2026-12-15-dsp-load-clock-restart/note.md`), whose verdict
 reads FIXED on 0.1.10: the arm that showed it is the page's long-off control, which the verdict does not judge.
@@ -75,19 +75,19 @@ The same stale start through an engine start rather than a toggle (a clock relea
 leasing it); a browser other than Chrome. The "engine released, then the next one started" arm of the standing run read up
 to 1.83 ms / 63 % in its run 1 against 0.16–0.28 ms in the other five arms; not looked into.
 
-## After a fix
+## On 0.1.11 (2026-12-23)
 
-The probe reads the slot either way, so a fix that keeps the stale value out of a block reads `STALE SLOT ONLY` (the slot
-still stale, no block of its age), and one that clears the slot for good reads `SLOT FRESH`. At the measured rate with
-`&renderMs=2` (6 of 15 arms), ten arms without a hit happen by chance about once in 160 runs, so `STALE SLOT ONLY` on
-`?probe=long-off&renderMs=2&repeats=10` reads as fixed.
+The clock is one worker that is never terminated: a flag in the shared buffer (now 16 bytes) pauses it, and it writes 0 into the
+slot itself before it sleeps (read from the source, `HRClockWorker.ts` at the 0.1.11 tag). The probe's first judge required a new
+worker per toggle and an 8-byte buffer, so it read INCONCLUSIVE there, as the maintainer noted on the issue. It now requires that the clock
+wrote again after every toggle, finds the buffer at either size, and counts a slot at 0 ("no clock") as fresh.
 
-## Fix ideas (internal, not for the issue)
+`?probe=long-off&renderMs=2&repeats=10`, Chrome 159 through Playwright, the 44.1 kHz page context, the same judge on both; the control run is
+`dsp-load-clock-restart-probe-1798046224385.json`, served from a second checkout with the whole 0.1.10 install:
 
-- `HRClock.end()` could refuse a block longer than a bound (a block period times a margin).
-- The terminate path could stop the old worker writing before the slot is reset (a flag the loop checks), or the new
-  worker's first write could be awaited before the flag reaches the engine.
+| SDK | verdict | slot at on | first write after on, ms | longest block | long arms with a block of the slot's age |
+|---|---|---|---|---|---|
+| 0.1.11 | **SLOT FRESH** | 0 in all 11 toggles | 4.6–5.2 (10 s off) | 2.11 ms (`cpuLoad` at most 73 %) | 0 of 10 |
+| 0.1.10 (control) | STALE BLOCK | 7999–8002 ms old | – | about 8000 ms | 5 of 10 |
 
-## Next
-
-Posted as openDAW#652 (2026-12-21). After a fix, run `?probe=long-off&renderMs=2&repeats=10` ("After a fix" above).
+The standing page reads FIXED on 0.1.11, all six restarts clean, the 3 s arm at most 0.23 ms.

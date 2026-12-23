@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  compareOnsets, isKnownFinding, judgeRow, locateFault, readSpan, type KnownFinding, type RowPolicy, type RowRenders,
+  compareOnsets, isKnownFinding, JUMP_SETTLE_SECONDS, judgeRow, locateFault, readSpan, type KnownFinding, type RowPolicy, type RowRenders,
 } from "./liveEditParity";
 import { EDIT_QUANTUM, END_QUANTUM, JUMP_QUANTUM, QUANTUM } from "./liveEditParityRun";
 
@@ -167,6 +167,32 @@ describe("judgeRow", () => {
     expect(judgeRow(row({ live: changed(heard(0.5), 0, END - 50) }), policy({ runningOn: "skip" })).verdict).toBe("differs");
   });
 
+  it("compares a stretched region by onsets up to its end, and what follows it sample for sample", () => {
+    const until = JUMP / RATE - 1.5;
+    const stretched = policy({ runningOn: "onsets", settleSeconds: 0.25, onsetsUntilSeconds: until });
+    const at = (seconds: number) => judgeRow(row({ live: changed(heard(0.5), 0, Math.round(seconds * RATE)) }), stretched).verdict;
+    expect(at(until - 0.5)).toBe("same");
+    expect(at(until + JUMP_SETTLE_SECONDS - 0.01)).toBe("same");
+    expect(at(until + JUMP_SETTLE_SECONDS)).toBe("differs");
+    // the edit ends with the region: what follows is as it was
+    const regionOnly = (gain: number) => heard(1).map((c, i) => {
+      const [edited, end] = [heard(gain)[i], Math.round(until * RATE)];
+      return c.map((x, frame) => (frame < end || frame >= JUMP ? edited[frame] : x));
+    });
+    const over = (live: number) => judgeRow(row({ live: regionOnly(live), copy: regionOnly(0.5), fresh: regionOnly(0.5) }), stretched).verdict;
+    expect(over(0.5)).toBe("same");
+    expect(over(0.4)).toBe("differs");
+    // wrong in the stretched region alone: only the onset part can see it
+    const settled = (EDIT_QUANTUM + 1) * 128;
+    const region = regionOnly(0.5).map((c, i) => { c.set(heard(0.4)[i].subarray(settled, Math.round(until * RATE)), settled); return c; });
+    const inRegion = judgeRow(row({ live: region, copy: regionOnly(0.5), fresh: regionOnly(0.5) }), stretched);
+    expect(inRegion.verdict).toBe("differs");
+    expect(inRegion.detail).toContain("running on");
+    expect(inRegion.detail).not.toContain("after the jump");
+    expect(judgeRow(row(), policy({ runningOn: "onsets" })).verdict).toBe("error");
+    expect(judgeRow(row(), policy({ onsetsUntilSeconds: until })).verdict).toBe("error");
+  });
+
   it("expects an inaudible edit to leave the unedited render as it was", () => {
     const same = heard(1);
     const twin = policy({ inaudibleTwin: "other" });
@@ -225,6 +251,29 @@ describe("compareOnsets", () => {
     const read = compareOnsets(bursts(0), partly, RATE);
     expect(read.detail).toContain("median 0 frames");
     expect(read.ok).toBe(false);
+  });
+  it("leaves out a burst already sounding when the span begins, and nothing after it", () => {
+    const cut = (frames: number): Float32Array => {
+      const out = bursts(0);
+      out.fill(0.5, 0, frames);
+      return out;
+    };
+    expect(compareOnsets(cut(380), cut(400), RATE).ok).toBe(true);
+    // on one side only it is a dropout or a wrong burst, not a cut one
+    expect(compareOnsets(bursts(0), cut(400), RATE).ok).toBe(false);
+    // a cut burst at another pitch, its ring-out left out of the reading
+    const tail = (hz: number, ring: number): Float32Array => {
+      const out = bursts(0);
+      for (let i = 0; i < 5000; i++) out[i] = i < 1500 ? 0.4 * Math.sin(2 * Math.PI * hz * i / RATE) : 0.002 * Math.sin(2 * Math.PI * ring * i / RATE);
+      return out;
+    };
+    expect(compareOnsets(tail(440, 100), tail(440, 900), RATE).ok).toBe(true);
+    expect(compareOnsets(tail(440, 100), tail(554, 100), RATE).ok).toBe(false);
+    const later = bursts(0);
+    later.fill(0.5, 600, 1000);
+    expect(compareOnsets(bursts(0), later, RATE).ok).toBe(false);
+    const tone = new Float32Array(96_000).fill(0.5);
+    expect(compareOnsets(tone, tone, RATE)).toMatchObject({ ok: false, detail: "no onsets to compare" });
   });
   it("holds the level to 1 dB", () => {
     expect(compareOnsets(bursts(0), bursts(0, db(0.99)), RATE).ok).toBe(true);

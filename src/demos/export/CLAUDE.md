@@ -72,8 +72,8 @@ reopen): `debug/2026-12-15-freeze-vs-bounce/note.md`.
   The sound check reads a comparison "too quiet to judge" when its reference pass peaks under −30 dBFS
   (`QUIET_REFERENCE_DB`, `guardLevel` in `soundCheck.ts`): two quiet passes agree whatever they hold, which is how the
   near-silent first version passed every check (the note, "Near-silent before the level fix").
-- The page starts the new engine before it releases the old one: a fresh engine reads one or more
-  absurd `cpuLoad` figures (a block measured in seconds) otherwise (`debug/2026-12-15-dsp-load-clock-restart/note.md`).
+- The page starts the new engine before it releases the old one, so a start that fails leaves the old session. `cpuLoad`
+  reads normally in either order (`debug/2026-12-15-dsp-load-clock-restart/note.md`).
 - Standing check `freeze-bounce-audit-debug-demo.html` (unlisted; `?rate=44100`): 13 rows, a level row (the project
   rendered offline must peak between −20 and −1 dBFS) and twelve claims of
   `AudioBounce.ts` / `AudioUnitFreeze.ts` read on the box graph or on offline renders, judges in

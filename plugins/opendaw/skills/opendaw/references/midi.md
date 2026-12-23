@@ -27,6 +27,11 @@ Grooves and notes
   `sendNoteOff(note)`, `releaseAllNotes()`. Setting `softwareMIDIInput.channel` releases held notes first.
 - `MidiDevices.subscribeMessageEvents(observer, channel?)` gives raw `MIDIMessageEvent`s; it waits for access if
   none yet. `findInputDeviceById(id)` / `findOutputDeviceById(id)` return `Option`s.
+- `BrowserMidiInput.instance.borrow(deviceId, observer)` (`@opendaw/studio-core`) gives one observer the note-ons (for a
+  preview or a learn mode): until its subscription ends, armed captures and other `BrowserMidiInput.subscribe` listeners get everything
+  except note-ons, so a key held before still goes up; `MidiDevices.subscribeMessageEvents` is not affected. `deviceId` is an
+  `Option<string>`, `Option.None` for every input; an unknown id falls back to every input with a console warning (read from the code:
+  packages/studio/core/src/io/browser/BrowserMidiInput.ts).
 - Note names: `MidiKeys.toFullString(60)` is `"C3"` (`@opendaw/lib-dsp`; octave = `floor(note / 12) − 2`). Print
   names with it so labels agree with the SDK's.
 
@@ -167,6 +172,12 @@ const writeBar = (project: Project, trackBox: TrackBox) =>
     return region;
   }).unwrap();
 ```
+
+## MIDI files
+
+`MidiFile.decoder(buffer).decode()` (`@opendaw/lib-midi`) skips SysEx messages by their length and keeps the time of the events
+after them. A truncated SysEx or an invalid status byte throws, so wrap a user's file in `try` (read from the code:
+packages/lib/midi/src/MidiFileDecoder.ts).
 
 ## Read and edit notes
 

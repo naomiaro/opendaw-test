@@ -109,7 +109,7 @@ Bouncing an `AudioUnit` to an offline-rendered audio buffer that replaces the li
 ## H
 
 ### `HRClock`
-A dedicated Worker that spins `performance.now()` into a shared float while the DSP-load meter is on; the audio thread reads it at the start and the end of each block. Not started on machines with fewer than four hardware threads. See [internals/03](./internals/03-cross-thread-protocols.md).
+A dedicated Worker that spins the epoch time into a shared float while the DSP-load meter is on and sleeps while it is off; the audio thread reads it at the start and the end of each block. Not started on machines with fewer than four hardware threads. See [internals/03](./internals/03-cross-thread-protocols.md).
 
 ## I
 

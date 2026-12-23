@@ -1,6 +1,6 @@
 # A sounding region does not take up an edit of its source position (`waveformOffset`, a Signalsmith warp marker) until the next jump
 
-**Status:** measured on SDK 0.1.10, 2026-12-22. Filed as [openDAW#656](https://github.com/andremichelle/openDAW/issues/656); as posted in `drafts/posted-openDAW-656-live-source-position-edit.md`.
+**Status:** **FIXED in 0.1.11, measured 2026-12-23** ("On 0.1.11" below). Measured on SDK 0.1.10, 2026-12-22. Filed as [openDAW#656](https://github.com/andremichelle/openDAW/issues/656); as posted in `drafts/posted-openDAW-656-live-source-position-edit.md`; confirmed and closed 2026-12-23 (`drafts/posted-openDAW-656-confirmed.md`).
 Found by the [live edit parity audit](../2026-12-22-live-edit-parity/note.md).
 
 ## The page
@@ -42,10 +42,36 @@ seconds heard at 48 kHz, the edit at 1.00 s and the jump at 5.00 s to song secon
 expected place at every point after 1 s. A row counts as "reads on" only when the live render was right before the edit, went on from
 the old place after it (within 30 ms, and up to one 4096-frame stretcher block for a change of speed) and is right after the jump.
 
+## On 0.1.11 (2026-12-23)
+
+The page reads **FIXED** at 48 kHz and 44.1 kHz, all eight rows at the expected place at every point (Chrome 159 through
+Playwright, macOS, the output device at 44.1 kHz). The audit's three rows pass sample for sample or on their onsets
+([live-edit-parity](../2026-12-22-live-edit-parity/note.md), "On 0.1.11").
+
+The release also names audio clips and a place before the start of the file, which the page does not cover. Measured on both
+releases with an ad hoc script on the same sweep sample (48 kHz, the edit at 1.00 s, no jump; sample seconds heard at 1.30 s, the
+expected place in the last column). The script was not kept.
+
+| | edit | 0.1.10 | 0.1.11 | expected |
+|---|---|---|---|---|
+| clip, no play mode | `waveformOffset` 0 → 0.6 s | 1.30 | 1.90 | 1.90 |
+| clip, Signalsmith | `waveformOffset` 0 → 0.6 s | 1.30 | 1.90 | 1.90 |
+| clip, varispeed (control) | `waveformOffset` 0 → 0.6 s | 1.90 | 1.90 | 1.90 |
+| clip, Signalsmith | marker at 2 s: sample second 2 → 2.5 | 1.30 | 1.61 | 1.63 |
+| clip, varispeed | the same marker | 1.30 | 1.62 | 1.63 |
+| clip, Signalsmith | transpose 0 → 12 | 1.30, no transpose | 1.30, an octave up | 1.30, an octave up |
+| region and clip, no play mode | `waveformOffset` 0 → −1.5 s | 1.30 | silent until 1.5 s, then from the file's start | silent until 1.5 s |
+
+So on 0.1.10 a playing clip took up no warp-marker edit in either mode and no transpose. The varispeed marker and transpose rows are
+corrected for the change of pitch the edit itself makes. Time stretch on a clip and its transients were not measured.
+
+Mechanism (read from the source, 0.1.11 tag): the player compares the carried place with the one the edited region gives and, when
+they differ, moves the stream there with a 5 ms crossfade; audio clips now watch their play mode, warp markers and transients.
+
 ## Not measured
 
 - A loop wrap, the region's own end, and a Stop and Play as the event that brings the new place in: read from the source only.
-- A region in the Seconds time base; audio clips; a browser other than Chrome; a live (not offline) `AudioContext`. The engine is the
+- A region in the Seconds time base; a browser other than Chrome; a live (not offline) `AudioContext`. The engine is the
   shipped worklet, but it ran on an `OfflineAudioContext`.
 - `AudioRegionBoxAdapter.moveContentStart`, which writes `waveformOffset` on a Seconds region together with the position.
 
@@ -63,12 +89,6 @@ the old place after it (within 30 ms, and up to one 4096-frame stretcher block f
 The comment at `:849-853` states the carried position as the intent, so a tempo ramp cannot make the read rate jitter. An edit of the
 offset is not mentioned there.
 
-## After a fix
+## Standing check
 
-The page reads FIXED, and the audit's status line names its three rows under "no longer reproducing": drop their `knownFinding` and
-change the audit's expected counts to `85,0,0,0`.
-
-## Fix ideas (internal, never in the issue)
-
-Keep the `waveform_offset` (and for Signalsmith the warp markers) the carried position was reckoned with, and reseat with the
-existing jump crossfade when they change.
+Expect FIXED at both page rates; BUG PRESENT is the defect back.

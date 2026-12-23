@@ -6570,6 +6570,37 @@ something the release introduced; recorded as an observation in `docs/known-vend
 1.02 ms; 0.0.180 1 and 25 of 60, up to 1.08 ms; none at 48 000 on either device). Sub-millisecond, as
 the 44.1 kHz device's frame-rounding rows, but more of them; not an SDK finding on this evidence.
 
+## Standing sweep on 0.1.11 (2026-12-23)
+
+`@opendaw/studio-sdk@0.1.11` (`buildFeatures: ["recordingStart"]` → `release` profile). `engine.wasm` changed (the source position of
+a sounding region); in the recorder only the path of a recording without a single frame changed, and a saved sample's WAV is held by
+the storage worker (read from the diff; `changelogs/sdk-0.1.10-to-0.1.11-changes.md`). Chrome, the Playwright browser, the tab
+visible, a fresh `node_modules`, **the Mac's output device at 44.1 kHz** (the built-in speakers as default output).
+
+### Single tape
+
+| file | rate | rows | error rows | cells `aligned` | finalized | netted medians |
+|---|---|---|---|---|---|---|
+| `recaudit-summary-1798046615883.json` | 48000 | 60 | 0 | 10 of 10 | 60 of 60 | +1.10…+1.17 ms |
+| `recaudit-summary-1798047019477.json` | 44100 | 60 | 0 | 10 of 10 | 60 of 60 | +1.09…+1.19 ms |
+
+48 kHz 1.17 ×27, 1.15 ×15, 1.16 ×12, 1.10 ×6, the 0.1.10 tally bucket for bucket; 44.1 kHz 1.17 ×23, 1.18 ×20, 1.19 ×7, 1.09 ×6,
+1.16 ×4 (the same buckets, counts shifted between neighbours). Head deficit none. Tail deficit 0 of 60 at 48 kHz; at 44.1 kHz two
+rows, `janked-start/97.3` r2 0.05 ms and `countin-start/97.3` r1 0.11 ms, the intermittent sub-millisecond 44.1 kHz tail this
+register carries.
+
+### Multi-mic and forced
+
+| file | rows | error rows | netted, every row | cells | largest raw skew | clock discontinuities (stalls) |
+|---|---|---|---|---|---|---|
+| `recaudit-mt-summary-1798047422432.json` (`multitrack-all`) | 32 | 0 | +1.167 | both `aligned` | 0.00 | 3 (1) |
+| `recaudit-mt-summary-1798047550716.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.67 | 213 (116) |
+| `recaudit-mt-summary-1798047614906.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 231 (122) |
+| `recaudit-mt-summary-1798047679174.json` (`graphChurn=on`) | 16 | 0 | +1.167 | `aligned` | 0.00 | 188 (98) |
+
+The 0.67 ms raw skew is accounted for by the two source nodes' own delays (0.00 ms left over). No tail deficit. One-quantum events on
+0.1.11: **0 in 76** (stop-lead). Nothing moved.
+
 ## Standing sweep on 0.1.10 (2026-12-21)
 
 `@opendaw/studio-sdk@0.1.10` (`buildFeatures: ["recordingStart"]` → `release` profile). `engine.wasm` changed (solo, the

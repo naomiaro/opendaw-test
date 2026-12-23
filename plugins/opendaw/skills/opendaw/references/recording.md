@@ -331,6 +331,9 @@ const paintTake = (ctx: CanvasRenderingContext2D, region: AudioRegionBoxAdapter,
   `AudioFileBox` with its regions in the same call, and offers the audio as a WAV download through
   `UnstoredRecording.offerDownload` → `RuntimeNotifier.approve`. Inside the `"error"` callback the box is still
   attached; once it returns it is gone — do not expect the region afterwards.
+- A take whose input never delivered a frame is removed with its file at the stop, with one `RuntimeNotifier.info` ("Recording
+  Not Saved"); its loader goes to `"error"` with the reason `No recording data available`, and there is no WAV to offer
+  (read from the code: packages/studio/core/src/capture/RecordAudio.ts, RecordingWorklet.ts).
 - With no `RuntimeNotifier` installed the offer tries one save and resolves `false` after a refusal. With one
   installed it asks again after every refused save until the user discards. Install one (setup.md) so the user is
   asked at all.

@@ -348,36 +348,21 @@ The split between "prepare async work outside the transaction" and "do the box-g
 
 ### `toTimeStretch` — the only built-in detection trigger
 
+In outline (`detectPerFile` stands for the inlined detection):
+
 ```typescript
 export const toTimeStretch = async (adapters: ReadonlyArray<AudioContentBoxAdapter>): Promise<Exec> => {
     const audioAdapters = adapters.filter(adapter => adapter.asPlayModeTimeStretch.isEmpty())
     if (audioAdapters.length === 0) {return EmptyExec}
     const handler = RuntimeNotifier.progress({headline: "Detecting Transients..."})
-    const tasks = await Promise.all(audioAdapters.map(async adapter => {
-        if (adapter.file.transients.length() === 0) {
-            return {
-                adapter,
-                transients: await Workers.Transients.detect(await adapter.file.audioData)
-            }
-        }
-        return {adapter}
-    }))
+    // one detection per distinct file that has no transients yet
+    const detected: Map<AudioFileBoxAdapter, ReadonlyArray<number>> = await detectPerFile(audioAdapters)
     handler.terminate()
-    return () => tasks.forEach(({adapter, transients}) => {
-        const optPrev: Option<AudioPlayMode> = adapter.observableOptPlayMode.map(mode => mode)
-        const boxGraph = adapter.box.graph
-        const timeStretch = AudioTimeStretchBox.create(boxGraph, UUID.generate())
-        adapter.box.playMode.refer(timeStretch)
-        const optMeasured = adoptWarpMarkers(optPrev, timeStretch, boxGraph, adapter)
-        if (isDefined(transients) && adapter.file.transients.length() === 0) {
-            const markersField = adapter.file.box.transientMarkers
-            transients.forEach(position => TransientMarkerBox.create(boxGraph, UUID.generate(), box => {
-                box.owner.refer(markersField)
-                box.position.setValue(position)
-            }))
-        }
-        switchTimeBaseToMusical(adapter, optMeasured)
-    })
+    return () => {
+        const written = new Set<AudioFileBoxAdapter>()
+        // per adapter: create the AudioTimeStretchBox, adopt the old warp markers,
+        // write the file's transients unless `written` has it, switch the time base
+    }
 }
 ```
 
@@ -385,10 +370,10 @@ Six things this function does, in order:
 
 1. **Filter to adapters that aren't already TimeStretch.** Flipping a region into a mode it's already in is a no-op.
 2. **Open a progress notification.** Transient detection can take several seconds on long files.
-3. **Resolve detection promises in parallel.** Each adapter without existing transients gets a `Workers.Transients.detect` call; existing-transients adapters skip the worker round trip entirely. This is the first idempotency check.
+3. **Resolve detection promises in parallel.** Each distinct file without transients gets one `Workers.Transients.detect` call, however many of the regions share it; a file that has them skips the worker round trip entirely. This is the first idempotency check.
 4. **Return a synchronous `Exec` callback.** The caller does `editing.modify(() => exec())`.
 5. **Per adapter inside the transaction:** create the `AudioTimeStretchBox`, point the region at it, and let the shared `adoptWarpMarkers` helper migrate warp markers from any prior stretch mode (re-own if exclusive, copy if shared) or seed defaults if there was none (see below).
-6. **Write transient markers** *only if the file still has none* — second idempotency check, defending against a race where two `toTimeStretch` calls for the same file ran in parallel and both wrote markers. The double-check is cheap and the alternative (duplicate-position panic from `EventCollection`) is fatal.
+6. **Write transient markers** once per file, *only if the file still has none* — second idempotency check, defending against a race where two `toTimeStretch` calls for the same file ran in parallel and both wrote markers. The double-check is cheap and the alternative (duplicate-position panic from `EventCollection`) is fatal.
 
 The `RuntimeNotifier.progress({headline: "Detecting Transients..."})` toast is studio-app surface; if you call `toTimeStretch` from another context the toast still fires through the notifier. If you don't want it, call `Workers.Transients.detect` directly and write `TransientMarkerBox` entries yourself — the chapter 18 demo does exactly this in `src/lib/transientDetection.ts`.
 

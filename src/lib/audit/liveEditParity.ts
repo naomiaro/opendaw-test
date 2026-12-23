@@ -25,6 +25,11 @@ const PITCH_WINDOW_SECONDS = [0.02, 0.1] as const;
  */
 export const ROUNDING_FLOOR_DB = -200;
 const ONSET_SILENCE_DB = -60;
+/** The detector takes a burst already sounding when the span begins for an onset; what is left of it has no attack and too few cycles */
+const ALREADY_SOUNDING_SECONDS = 0.01;
+/** How far the sound before the first onset may differ: cut by the span, so looser than a whole burst */
+const LEAD_IN_LEVEL_DB = 3;
+const PAST_REGION = "past the stretched region";
 
 export type Fault = "incremental" | "save-load" | "offline-worker" | "harness" | "unlocated";
 
@@ -43,6 +48,8 @@ export interface RowPolicy {
   jumpSettleSeconds?: number;
   /** Before the jump: sample for sample, by onsets, pitch and level (a running stretcher), or not at all (another tempo) */
   runningOn: "exact" | "onsets" | "skip";
+  /** With "onsets": where in the song the stretched region ends. From there to the jump the comparison is sample for sample */
+  onsetsUntilSeconds?: number;
   bystander: "untouched" | "affected";
   /** The edit must change nothing; the row named here makes the same kind of edit audibly */
   inaudibleTwin?: string;
@@ -113,9 +120,14 @@ export function locateFault(reads: { liveIsFresh: boolean; copyIsFresh: boolean;
 const rms = (channel: Float32Array): number => Math.sqrt(channel.reduce((sum, x) => sum + x * x, 0) / channel.length);
 const median = (values: readonly number[]): number => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
 
-/** Cycles a second just after an onset, off the rising zero crossings; NaN where there are too few */
-function pitchAfter(channel: Float32Array, onsetSeconds: number, rate: number): number {
+/** Cycles a second just after an onset */
+const pitchAfter = (channel: Float32Array, onsetSeconds: number, rate: number): number => {
   const [from, to] = PITCH_WINDOW_SECONDS.map((into) => Math.min(channel.length, Math.round((onsetSeconds + into) * rate)));
+  return pitchWithin(channel, from, to, rate);
+};
+
+/** Cycles a second off the rising zero crossings; NaN where there are too few */
+function pitchWithin(channel: Float32Array, from: number, to: number, rate: number): number {
   const crossings: number[] = [];
   for (let i = Math.max(1, from); i < to; i++) {
     if (channel[i - 1] < 0 && channel[i] >= 0) crossings.push(i - 1 + channel[i - 1] / (channel[i - 1] - channel[i]));
@@ -123,12 +135,28 @@ function pitchAfter(channel: Float32Array, onsetSeconds: number, rate: number): 
   return crossings.length < 4 ? NaN : (crossings.length - 1) * rate / (crossings[crossings.length - 1] - crossings[0]);
 }
 
+/** The frame after the last one within 20 dB of the peak: past it only a ring-out is left, whose crossings are not the burst's */
+const soundingUntil = (channel: Float32Array): number => {
+  const floor = channel.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0) / 10;
+  return channel.findLastIndex((x) => Math.abs(x) >= floor) + 1;
+};
+
+/** What sounds before the first onset both renders keep. A burst the span cuts has no onset, so it is held to its level and, where both can be read, its pitch */
+function compareLeadIn(a: Float32Array, b: Float32Array, until: number, rate: number): { ok: boolean; detail: string } {
+  const [leadA, leadB] = [a, b].map((channel) => channel.subarray(0, until));
+  const [levelA, levelB] = [leadA, leadB].map((lead) => Math.max(ONSET_SILENCE_DB, toDb(rms(lead))));
+  const pitch = Math.abs(12 * Math.log2(pitchWithin(leadB, 0, soundingUntil(leadB), rate) / pitchWithin(leadA, 0, soundingUntil(leadA), rate)));
+  const detail = `lead-in of ${until} frames ${showDb(levelA)} / ${showDb(levelB)} dB${Number.isFinite(pitch) ? `, pitch ${pitch.toFixed(2)} semitones apart` : ""}`;
+  return { ok: Math.abs(levelB - levelA) <= LEAD_IN_LEVEL_DB && !(pitch > ONSET_PITCH_SEMITONES), detail };
+}
+
 /** A running stretcher's phases carry its past, so its bursts are compared by place, pitch and level */
 export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): { ok: boolean; detail: string } {
   const [levelA, levelB] = [toDb(rms(a)), toDb(rms(b))];
   if (!(levelA > ONSET_SILENCE_DB && levelB > ONSET_SILENCE_DB)) return { ok: false, detail: `silent (${showDb(levelA)} / ${showDb(levelB)} dB)` };
-  const [onsetsA, onsetsB] = [detectOnsets(a, rate), detectOnsets(b, rate)];
+  const [onsetsA, onsetsB] = [a, b].map((channel) => detectOnsets(channel, rate).filter((onset) => onset > ALREADY_SOUNDING_SECONDS));
   const level = levelB - levelA;
+  if (onsetsA.length === 0 && onsetsB.length === 0) return { ok: false, detail: "no onsets to compare" };
   if (onsetsA.length !== onsetsB.length) return { ok: false, detail: `${onsetsA.length} onsets against ${onsetsB.length}` };
   const offsets = onsetsA.map((onset, index) => Math.round((onsetsB[index] - onset) * rate));
   const offset = median(offsets);
@@ -138,8 +166,9 @@ export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): {
   const unread = pitches.filter((x) => !Number.isFinite(x)).length;
   if (unread > 0) return { ok: false, detail: `${unread} of ${onsetsA.length} onsets have no readable pitch` };
   const pitch = Math.max(...pitches);
-  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, pitch at most ${pitch.toFixed(2)} semitones apart, level ${level.toFixed(2)} dB apart`;
-  return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate
+  const lead = compareLeadIn(a, b, Math.max(1, Math.round((Math.min(onsetsA[0], onsetsB[0]) - ALREADY_SOUNDING_SECONDS) * rate)), rate);
+  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, pitch at most ${pitch.toFixed(2)} semitones apart, level ${level.toFixed(2)} dB apart, ${lead.detail}`;
+  return { ok: lead.ok && Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate
     && pitch <= ONSET_PITCH_SEMITONES && Math.abs(level) <= ONSET_LEVEL_DB, detail };
 }
 
@@ -181,9 +210,16 @@ export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
 
   const jump = JUMP_QUANTUM * QUANTUM - lag;
   const end = END_QUANTUM * QUANTUM - lag;
-  const running = { name: "running on", from: input.lastEdit * QUANTUM + Math.round(policy.settleSeconds * rate), to: jump, mode: policy.runningOn };
+  const settled = input.lastEdit * QUANTUM + Math.round(policy.settleSeconds * rate);
+  const running = { name: "running on", from: settled, to: jump, mode: policy.runningOn };
   const after = { name: "after the jump", from: jump + Math.round((policy.jumpSettleSeconds ?? JUMP_SETTLE_SECONDS) * rate), to: end, mode: "exact" as const };
-  const spans = running.mode === "skip" ? [after] : [running, after];
+  const regionEnd = policy.onsetsUntilSeconds === undefined ? null : Math.round(policy.onsetsUntilSeconds * rate);
+  if ((regionEnd !== null) !== (running.mode === "onsets")) return error("onsets are compared up to where the stretched region ends, and nothing else is");
+  const spans = running.mode === "skip" ? [after] : regionEnd === null ? [running, after] : [
+    { ...running, to: regionEnd },
+    { name: PAST_REGION, from: regionEnd + Math.round(JUMP_SETTLE_SECONDS * rate), to: jump, mode: "exact" as const },
+    after,
+  ];
   for (const { from, to, name } of spans) if (to - from < rate) return error(`${name}: only ${to - from} frames to compare, under 1 s`);
 
   // asked of fresh, so an edit the live engine ignores is a difference and not an inaudible edit
@@ -191,7 +227,8 @@ export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
   if (policy.inaudibleTwin === undefined) {
     for (const { name, from, to } of spans) {
       const change = readSpan(unedited, fresh, from, uneditedTo(to)).peakDb;
-      if (!(change > AUDIBLE_CHANGE_DB)) return error(`${name}: the edit is inaudible (${showDb(change)} dBFS of change)`);
+      // what follows the stretched region is not edited: it must sound and agree, not change
+      if (name !== PAST_REGION && !(change > AUDIBLE_CHANGE_DB)) return error(`${name}: the edit is inaudible (${showDb(change)} dBFS of change)`);
       // the edited track alone: the bystander sounds whatever the edit did
       const level = peakDbOf([fresh[EDITED_CHANNEL]], from, to);
       const sounds = level > SOUNDING_DB;
@@ -237,8 +274,8 @@ export function judgeRow(input: RowRenders, policy: RowPolicy): RowJudgement {
 
   // where live and fresh last differed before the jump: the settle time the row really needs
   if (running.mode === "exact") {
-    const settled = readSpan(fresh, live, input.lastEdit * QUANTUM, jump, lag).lastDiff;
-    notes.push(settled === null ? "settled at once" : `settled ${settled - input.lastEdit * QUANTUM + 1} frames after the last edit`);
+    const lastDiff = readSpan(fresh, live, input.lastEdit * QUANTUM, jump, lag).lastDiff;
+    notes.push(lastDiff === null ? "settled at once" : `settled ${lastDiff - input.lastEdit * QUANTUM + 1} frames after the last edit`);
   }
   if (findings.length === 0) return { verdict: "same", fault: null, detail: notes.join("; ") };
   let fault: Fault | null = null;

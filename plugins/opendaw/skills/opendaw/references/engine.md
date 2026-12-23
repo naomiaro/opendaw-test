@@ -88,20 +88,18 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 ## DSP load
 
 - Measuring perturbs the audio thread, so it is OFF by default: `preferences.settings.debug.dspLoadMeasurement`.
-  While on, the engine node leases a high-resolution clock worker (a worker spinning `performance.now()` into shared
-  memory, one core busy); with fewer than four hardware threads the lease is empty and the meter reads nothing.
+  While on, the engine node leases a high-resolution clock worker (a worker spinning the epoch time,
+  `performance.timeOrigin + performance.now()`, into shared memory, one core busy); with fewer than four hardware threads the lease is empty and the meter reads nothing.
 - `engine.cpuLoad` (`ObservableValue<number>`) is already an integer percent of the block budget — the worst block
   of the last second, updated once a second, above 100 on an overrun. Do not multiply by 100. `project.engine` is a
   facade that re-subscribes to each new engine node, so a subscription to its `cpuLoad` survives a worklet restart
   (upstream: packages/studio/core/src/EngineFacade.ts at the 0.1.10 tag). `engine.perfBuffer` /
   `perfIndex` hold the per-block milliseconds.
-- The DSP-load clock is a worker that writes epoch time into shared memory while any engine holds a lease; releasing
-  the last lease and taking one again (preference off and on, `releaseWorklet()` then `startAudioWorklet()`) starts a
-  new worker, and `cpuLoad` reads normally across it (measured:
-  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md). After a pause
-  longer than about two seconds one of three runs read a single block about a second long (one `cpuLoad` update in the
-  tens of thousands of percent): treat one absurd reading right after the measurement comes back on as noise (measured
-  once: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md).
+- The DSP-load clock is one worker that writes epoch time into shared memory while any engine holds a lease. When the last
+  lease ends it writes 0 and sleeps until the next one (preference off and on, `releaseWorklet()` then
+  `startAudioWorklet()`), and `cpuLoad` reads normally across the pause, however long (measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md and
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md).
 - With measurement on, 30 consecutive overrunning blocks put the engine to sleep (playback stops, a notice through
   `RuntimeNotifier.notify`) while the studio preference `engine["stop-playback-when-overloading"]` is true, its
   default. (upstream: packages/studio/core/src/EngineWorklet.ts, project/Project.ts `handleCpuOverload`)
@@ -191,7 +189,7 @@ origin: setup.md. Paths and defaults:
 ## How an audio region is read
 
 For a region without warp markers the engine reseats its read position only at a discontinuity (region entry,
-loop wrap, transport jump):
+loop wrap, transport jump) or when `waveformOffset` is edited:
 `readFrame = (tempoMap.intervalToSeconds(cycle.rawStart, cycle.resultStart) + waveformOffset) × sourceSampleRate`
 and from there reads forward at the native rate, frame after frame, with linear interpolation (the integer part of
 the read position picks the frame). Within one loop cycle the read free-runs, locked to the output clock, so tempo

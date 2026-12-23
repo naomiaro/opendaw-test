@@ -40,7 +40,7 @@ console.log(`DSP load: ${load}%`);
 - **50 – 90** — running hot; investigate.
 - **≥ 100** — the audio thread is overrunning. You will hear dropouts.
 
-The meter reads a worker that spins `performance.now()` into a `SharedArrayBuffer` while the measurement is on ([internals/03 — HRClock](./internals/03-cross-thread-protocols.md#hrclock--high-resolution-timing-from-a-spinning-clock-worker)); on a machine with fewer than four hardware threads the worker is not started and the meter reports nothing.
+The meter reads a worker that spins the epoch time into a `SharedArrayBuffer` while the measurement is on ([internals/03 — HRClock](./internals/03-cross-thread-protocols.md#hrclock--high-resolution-timing-from-a-spinning-clock-worker)); on a machine with fewer than four hardware threads the worker is not started and the meter reports nothing.
 
 ### Step 2: bisect the chain
 

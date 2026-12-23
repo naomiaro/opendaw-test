@@ -1,7 +1,8 @@
 // Repro for debug/2026-12-15-dsp-load-clock-restart/note.md (openDAW#644).
 //
 // With `debug.dspLoadMeasurement` on, the engine times every block on a clock that a worker writes into shared memory
-// (`HRClockWorker`). Releasing the last lease terminates that worker; the next lease starts another one. This page
+// (`HRClockWorker`). Releasing the last lease stops the clock; the next lease starts it again (one worker that pauses since
+// openDAW#652's fix; before it, each lease terminated the worker and the next made another). This page
 // restarts the clock in several ways while a project plays, reads the engine's own per-block milliseconds
 // (`engine.perfBuffer`) in the order the SDK reads them, and judges them against the wall time: blocks run one after
 // another, so a window whose blocks add up to more time than passed was not timed by one clock.
@@ -18,8 +19,8 @@
 // through, with "stop-playback-when-overloading" at its default, true. Verdict: `judge` in dspLoadClock.ts.
 //
 // `?probe=long-off` runs only the control, one 300 ms toggle and `&repeats=` (default 5) toggles of `&offMs=` (default
-// 10 000) ms, and reads the shared slot's age just before the preference comes back on, the delay to the new worker's
-// first write, and the longest block after (debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md). Verdict:
+// 10 000) ms, and reads the shared slot's age just before the preference comes back on, the delay to the clock's
+// next write, and the longest block after (debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md). Verdict:
 // `judgeProbe`. The standing run is unchanged.
 import React, { useCallback, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -61,6 +62,7 @@ const FIRST_WRITE_WAIT_MS = 1000;
 // worker's first write more often lands inside a render. 0 leaves the project as it is.
 const PROBE_RENDER_MS = Math.max(0, Math.min(2, Number(params.get("renderMs") ?? 0) || 0));
 const SLOT_BURST_MS = 1;
+const CLOCK_BUFFER_BYTES = [8, 16];
 const BURN_MS = 4;
 const burnScript = (ms: number) => `class Processor {
   process({src, out}, {s0, s1}) {
@@ -103,9 +105,9 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
     window.Worker = class extends NativeWorker {
       #clock: { createdAt: number; terminatedAt: number | null } | null = null;
       override postMessage(message: unknown, ...rest: unknown[]): void {
-        // the clock worker's only message is its 8-byte shared buffer
-        if (message instanceof SharedArrayBuffer && message.byteLength === Float64Array.BYTES_PER_ELEMENT) {
-          slot = new Float64Array(message);
+        // the clock worker's only message is its shared buffer: the slot, and since openDAW#652's fix a run flag behind it
+        if (message instanceof SharedArrayBuffer && CLOCK_BUFFER_BYTES.includes(message.byteLength)) {
+          slot = new Float64Array(message, 0, 1);
           this.#clock = { createdAt: performance.now(), terminatedAt: null };
           workers.push(this.#clock);
         }
@@ -253,7 +255,7 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       const recovery = await collect(RECOVERY_MS);
       const last = workersBefore > 0 ? workers[workersBefore - 1] : undefined;
       const next = workers[workersBefore];
-      const probe = slotOnToggle === null ? null : { ...slotOnToggle, workerStarted: next !== undefined, afterMaxMs: after.maxMs };
+      const probe = slotOnToggle === null ? null : { ...slotOnToggle, afterMaxMs: after.maxMs, afterCoverage: after.coverage };
       slotOnToggle = null;
       const row: Row = {
         arm, label, before: beforeStats, after, recovery, overloadCalls: calls, playingAtEnd, isPlayingAtEnd, cpuLoad: [...loads], probe,
@@ -270,8 +272,8 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       debug.dspLoadMeasurement = true;
       return offMs;
     };
-    // The workers share one slot (`HRClockWorker.sab`): its age just before the preference comes back on is the stale
-    // start the next block can read, whichever way the race between the flag and the new worker's first write goes.
+    // The clock's slot (`HRClockWorker.sab`): its age just before the preference comes back on is the stale
+    // start the next block can read, whichever way the race between the flag and the clock's next write goes.
     let slotOnToggle: Pick<ProbeReading, "offMs" | "slotAgeMs" | "firstWriteMs"> | null = null;
     const probeToggle = async (offMs: number) => {
       debug.dspLoadMeasurement = false;
@@ -356,12 +358,13 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
     await sleep(500);
     const workersHeld = workers.length;
     await runArm("toggle-leased", `preference off ${SHORT_OFF_MS} ms, then on, a second engine holding a lease (control)`, () => toggle(SHORT_OFF_MS));
+    // The SDK keeps one paused worker, so this holds with or without the lease.
     if (workers.length !== workersHeld) throw new Error("the clock restarted although a second engine held a lease");
     holder.engine.releaseWorklet();
     holder.terminate();
     await sleep(500);
 
-    // each restart adds a worker that writes for a while: the run of over-budget blocks is what could stop playback
+    // restarts in quick succession: a run of over-budget blocks is what could stop playback
     await runArm("toggle-burst", "eight toggles, 100 ms off, 100 ms on", async () => {
       for (let n = 0; n < 8; n++) { await toggle(100); await sleep(100); }
       return 800;
@@ -431,7 +434,7 @@ const App: React.FC = () => {
             {state === "running" && <Badge color="amber">running: {current}</Badge>}
             {final !== null && (
               <Badge id="verdict" data-verdict={final.verdict} data-upload={upload} size="2"
-                color={final.verdict === "BUG PRESENT" ? "red" : final.verdict === "FIXED" ? "green" : "gray"}>{final.verdict}</Badge>
+                color={final.verdict === "BUG PRESENT" ? "red" : final.verdict === "FIXED" || final.verdict === "SLOT FRESH" ? "green" : "gray"}>{final.verdict}</Badge>
             )}
           </Flex>
           {final !== null && <Text size="2" id="message">{final.reason}</Text>}
@@ -459,7 +462,7 @@ const App: React.FC = () => {
                     <Table.Cell>{row.lingerMs === null ? "—" : Math.round(row.lingerMs)}</Table.Cell>
                     <Table.Cell>{row.overloadCalls === 0 ? "not called" : `called ${row.overloadCalls}×${row.playingAtEnd ? "" : ", playback stopped"}`}</Table.Cell>
                     <Table.Cell>{num(row.recovery.maxMs)}</Table.Cell>
-                    {PROBE && <Table.Cell>{row.probe?.slotAgeMs == null ? "—" : num(row.probe.slotAgeMs)}</Table.Cell>}
+                    {PROBE && <Table.Cell>{row.probe === null ? "—" : row.probe.slotAgeMs === null ? "0 (no clock)" : num(row.probe.slotAgeMs)}</Table.Cell>}
                     {PROBE && <Table.Cell>{row.probe?.firstWriteMs == null ? "—" : num(row.probe.firstWriteMs)}</Table.Cell>}
                   </Table.Row>
                 ))}

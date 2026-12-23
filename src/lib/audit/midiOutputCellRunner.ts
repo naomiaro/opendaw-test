@@ -7,7 +7,7 @@
  * names the stage. Browser-only; no unit tests by repo convention.
  */
 import { BAR_PPQN } from "./auditExpectations";
-import { contextSecAtPosition, perfMsAtHeardContextSec, pulsesToMs, type OutputStampPair, type RecordingAnchor } from "./midiClockMap";
+import { contextSecAtPosition, perfMsAtHeardContextSec, pulsesToMs, readOutputStampPair, type RecordingAnchor } from "./midiClockMap";
 import { quantumMs } from "./midiInputAlignment";
 import { FrameWatch, waitForNotRecording, waitForRecordingStart, waitUntilPerf } from "./midiInputCellRunner";
 import type { MidiLoopbackSender } from "./midiLoopback";
@@ -142,12 +142,8 @@ export async function runOutputRepeat(options: OutputRepeatOptions): Promise<Out
     row.anchor = anchor;
 
     at("pair");
-    const rawPair = audioContext.getOutputTimestamp();
-    if (rawPair.contextTime === undefined || rawPair.performanceTime === undefined
-      || !Number.isFinite(rawPair.contextTime) || !Number.isFinite(rawPair.performanceTime) || rawPair.performanceTime === 0) {
-      throw new Error(`getOutputTimestamp gave no usable pair (${JSON.stringify(rawPair)}; AudioContext ${audioContext.state})`);
-    }
-    const pair: OutputStampPair = { contextTime: rawPair.contextTime, performanceTime: rawPair.performanceTime };
+    const pair = await readOutputStampPair(audioContext);
+    assertCurrent(token, "pair");
     row.heardLagMs = (audioContext.currentTime - pair.contextTime) * 1000 - (performance.now() - pair.performanceTime);
     row.outputLatencyMs = audioContext.outputLatency * 1000;
     row.compensationLatencyMs = project.engine.compensationLatency.getValue() * 1000;

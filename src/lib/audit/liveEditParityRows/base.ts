@@ -16,7 +16,7 @@ import { QUANTUM, uuidCounter } from "../liveEditParityRun";
 import type { BaseId, BaseRefs } from "./types";
 
 export const BASE_BPM = 120;
-const PULSES_PER_SECOND = 1920;
+export const PULSES_PER_SECOND = 1920;
 /** Where the edited track's first region ends and its second begins: both sound before and after the jump */
 export const REGION_SPLIT = 5760;
 export const SONG_END = 30_720;

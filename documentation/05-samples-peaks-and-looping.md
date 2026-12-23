@@ -566,6 +566,8 @@ sampleIndex = (elapsedSeconds + waveformOffset) * sampleRate
 
 Where `elapsedSeconds` is the time elapsed since the start of the current loop cycle (always starts at 0 for each tile).
 
+Writing `waveformOffset` while the region plays is heard at once: the old place fades into the new one over 5 ms. An offset that puts the read position before the start of the file is silent until the file begins.
+
 ### Example: Skip 30 Seconds of Silence
 
 ```typescript

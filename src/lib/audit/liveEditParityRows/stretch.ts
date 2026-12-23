@@ -4,8 +4,8 @@ import {
 } from "@opendaw/studio-boxes";
 import type { Project } from "@opendaw/studio-core";
 import { all } from "./effects";
-import { LATE_SOURCE_POSITION, setWaveformOffset } from "./regions";
-import { BURST_SECONDS, find, SAMPLE_PULSES, SAMPLE_SECONDS } from "./base";
+import { setWaveformOffset } from "./regions";
+import { BURST_SECONDS, find, PULSES_PER_SECOND, REGION_SPLIT, SAMPLE_PULSES, SAMPLE_SECONDS } from "./base";
 import { exact, single, type BaseRefs, type Build, type ParityRow } from "./types";
 
 const PLAY_MODES = { varispeed: AudioPitchStretchBox, signalsmith: AudioSignalsmithBox, timestretch: AudioTimeStretchBox } as const;
@@ -49,7 +49,7 @@ export const markTransients: Build = (project, refs) => void project.editing.mod
 const VOICE = "a region's voice fades over a few milliseconds where its content jumps";
 const row = (id: string, label: string, apply: Build, setup?: Build, runningOn: "exact" | "onsets" = "exact"): ParityRow =>
   single("stretch", "audio", id, label, apply, exact(runningOn === "exact" ? VOICE : "a running stretcher carries its past", {
-    runningOn, settleSeconds: runningOn === "exact" ? 0.05 : 0.25,
+    runningOn, ...(runningOn === "exact" ? {} : { settleSeconds: 0.25, onsetsUntilSeconds: REGION_SPLIT / PULSES_PER_SECOND }),
   }), setup);
 
 export const STRETCH_ROWS: readonly ParityRow[] = [
@@ -58,10 +58,8 @@ export const STRETCH_ROWS: readonly ParityRow[] = [
   row("signalsmith-off", "Signalsmith → no play mode", (project, refs) => void project.editing.modify(() => playModeOf(project, refs).delete()), stretch("signalsmith")),
   row("signalsmith-transpose", "Signalsmith transposed 5 semitones up", (project, refs) => void project.editing.modify(() =>
     (playModeOf(project, refs) as AudioSignalsmithBox).transpose.setValue(5)), stretch("signalsmith"), "onsets"),
-  { ...row("signalsmith-marker-move", "a warp marker moved under Signalsmith", moveMarker, stretch("signalsmith"), "onsets"),
-    // it takes up the speed, not the place: source-position-edit-debug-demo.html reads which
-    knownFinding: { ...LATE_SOURCE_POSITION, live: "keeps its level" } },
-  { ...row("signalsmith-waveform-offset", "the waveform offset 0 → 0.6 s under Signalsmith", setWaveformOffset, stretch("signalsmith"), "onsets"), knownFinding: LATE_SOURCE_POSITION },
+  row("signalsmith-marker-move", "a warp marker moved under Signalsmith", moveMarker, stretch("signalsmith"), "onsets"),
+  row("signalsmith-waveform-offset", "the waveform offset 0 → 0.6 s under Signalsmith", setWaveformOffset, stretch("signalsmith"), "onsets"),
   single("stretch", "audio", "timestretch-rate", "time stretch playback rate 1 → 1.5", (project, refs) => void project.editing.modify(() =>
     (playModeOf(project, refs) as AudioTimeStretchBox).playbackRate.setValue(1.5)),
     exact("a slice already sounding keeps the rate it started with", { settleSeconds: 0.5 }), all(markTransients, stretch("timestretch"))),
