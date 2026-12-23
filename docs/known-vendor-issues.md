@@ -408,6 +408,10 @@ on the two Bugzillas): the SDK's `MidiDevices` is a Web MIDI client, and the MID
   - **At 48 000 on both:** one hole of exactly 480 frames (10 ms) about 32 s in, 3 of 3 with both outputs
     silent and once more with only the generator dithered. The recording
     context's output dither removes it; the generator's alone does not.
+- **The delay moves too:** a dropped block shortens the node's path by one block, a block of silence lengthens it
+  (`debug/2026-12-22-mic-path-step/note.md`). One missing block reads as 59 or 60 exact zeros on a 44.1 kHz context with a 48 kHz
+  microphone, so look for runs well under 128. Silent, microphone-free and exact: `stream-source-fifo-debug-demo.html` (Chrome 159: a lasting
+  480-frame step at 0.505 s with no stall at all, on one node and not on a second node on the same stream).
 - **Where it bites here:** any recording through a `MediaStreamAudioSourceNode`. An 80 ms render-thread
   stall cost about 32 ms of input. The sink's buffer of about 48 ms is inferred from where the zeros
   start, not measured, since only 80 ms stalls were run. A long WASM compile, a large message handled on
@@ -1019,10 +1023,14 @@ upstream tracker, or are by design.
 
 ### Chrome — each `MediaStreamAudioSourceNode` delivers its stream with a delay of its own
 
-- **Tracker:** none; measured behaviour, not reported (a node's delay is set when it starts).
+- **Tracker:** none; measured behaviour, not reported.
 - **Symptom:** two source nodes on the same stream clone, created in one task, are a render quantum
   apart in a third to a half of the pairs; nodes started at different moments differ by up to 12 ms; at
-  44.1 kHz a node's delay can step by 441 frames (10 ms) in its first second. Two tapes recorded together
+  44.1 kHz a node's delay can step by 441 frames (10 ms) in its first second. Rarely a node's delay
+  also steps in the middle of a capture: +117 frames (2.65 ms, 128 frames at the microphone's 48 kHz) 34.5 s in, in one of six runs
+  under main-thread blocks and graph work, a second node on the same stream unmoved. The buffer behind each node drops a whole block
+  when full and plays a block of silence when empty (Chromium 40103985's buffer), and each moves the delay by one block: a 47 ms stall of
+  the audio thread provoked −118 and +118 frames on one node, a few hundred ms apart. Two tapes recorded together
   therefore carry a raw skew of 0 to 4 quanta that is the browser's, not the SDK's.
 - **Where it bites here:** the multi-mic recording-alignment rows; any two-input recording.
 - **Workaround:** none in the SDK: it cannot see a node's delay, and two takes recorded together sit
@@ -1032,7 +1040,7 @@ upstream tracker, or are by design.
   netted skew; a raw multi-mic skew is never quoted as an SDK finding. A worklet module must be loaded
   before the first take (a load still running delays that take's first frame, 117 ms measured).
 - **Evidence:** `debug/2026-09-02-recording-start-alignment/note.md` (stream-tap measurement, repo PRs [#136](https://github.com/naomiaro/opendaw-test/pull/136) and [#138](https://github.com/naomiaro/opendaw-test/pull/138)).
-- **Last checked:** 2026-11-06 (SDK 0.0.182 sweep: 32 multi-mic rows, largest raw skew 0.67 ms on the janked cell, 5.33 ms on a forced run, 0.00 left over after the node delays, 12.0–21.3 ms). 2026-11-04 (SDK 0.0.181 sweep, the same figures as the 0.0.180 sweep: 32 multi-mic rows, raw skew 0.00 on all 16 repeats, node delays 12.0–21.3 ms;
+- **Last checked:** 2026-12-22 (Chrome 159: the mid-capture step, `debug/2026-12-22-mic-path-step/note.md`, probe `mic-path-step-debug-demo.html?jank=1&graph=1`). 2026-11-06 (SDK 0.0.182 sweep: 32 multi-mic rows, largest raw skew 0.67 ms on the janked cell, 5.33 ms on a forced run, 0.00 left over after the node delays, 12.0–21.3 ms). 2026-11-04 (SDK 0.0.181 sweep, the same figures as the 0.0.180 sweep: 32 multi-mic rows, raw skew 0.00 on all 16 repeats, node delays 12.0–21.3 ms;
   the SDK now rebuilds a live input's source node 250 ms after another stream opens, and the taps saw one node per tape per
   repeat on 29 of 32 tapes, as on 0.0.179). 2026-10-29 (SDK 0.0.179 sweep: one janked repeat read −9.33 ms raw, 0.00 left over).
 
