@@ -933,13 +933,24 @@ upstream tracker, or are by design.
 
 ## Chromium
 
+### Chrome — `getOutputTimestamp()` holds `contextTime` at 0 until a fresh context's first frame is out
+
+- **Tracker:** none searched; measured behaviour, not reported.
+- **Where it bites here:** a page that maps two clocks through one pair read in the first 30 ms or so of a context puts the heard clock
+  early by what is left of the output latency (up to 11 ms on the MIDI input audit's repeat 1), since `performanceTime` moves on.
+- **Workaround:** wait for a pair with `contextTime` above 0 (`readOutputStampPair`, `src/lib/audit/midiClockMap.ts`).
+- **Evidence:** three fresh contexts at 44.1 kHz, `contextTime` 0 up to `currentTime` 29 ms, 1:1 from 34.8 ms (Chrome 159, macOS);
+  `debug/2026-10-20-midi-input-alignment/note.md`, "SDK 0.1.11".
+- **Last checked:** 2026-12-23.
+
 ### Chrome — a worker in an endless loop runs for two more seconds after `terminate()`
 
 - **Tracker:** none searched; measured behaviour, not reported.
-- **Where it bites here:** the SDK's DSP-load clock is a worker spinning `performance.now()` into shared memory. A second
-  one started within those two seconds writes the same slot, and `engine.cpuLoad` reads hundreds of thousands of percent.
-- **Workaround:** start a new project's engine before releasing the old project's, so the clock never restarts; on one project
-  (which cannot run two engines) wait more than two seconds.
+- **Where it bites here:** nowhere now. The SDK's DSP-load clock was such a worker, terminated and remade with the
+  measurement, and `engine.cpuLoad` read hundreds of thousands of percent (openDAW#644, #652). The SDK keeps one worker that
+  pauses on a shared flag instead.
+- **Workaround:** for a spinning worker of your own, stop it through a shared flag it checks and let it write its last value
+  itself; do not rely on `terminate()` to stop its writes.
 - **Evidence:** 1.98 to 2.00 s after `terminate()` in each of the 8 rows that restart the clock (Chrome 159, macOS),
   `dsp-load-clock-restart-debug-demo.html`, `debug/2026-12-15-dsp-load-clock-restart/note.md`.
 - **Last checked:** 2026-12-18.

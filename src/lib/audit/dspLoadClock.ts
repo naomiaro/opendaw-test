@@ -115,19 +115,17 @@ export function judge(arms: readonly ArmResult[]): { verdict: Verdict; reason: s
 }
 
 /**
- * The `?probe=long-off` mode (debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md). The clock workers share one
- * slot of epoch time; a terminated worker goes on writing for about two seconds, then the slot keeps its last value.
- * Prediction: after the preference is off for longer than that, the slot is stale by about `off − linger` when it comes
- * back on, and a block that starts on the stale value before the new worker's first write measures about that long.
+ * The `?probe=long-off` mode (debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md). The clock writes
+ * epoch time into one slot. A slot that keeps an old time while the preference is off is stale when it comes back on, and
+ * a block that starts on the stale value before the clock's first write measures about that long (openDAW#652: the worker
+ * was terminated and went on writing for two seconds, past the main thread's 0). A clock that pauses leaves 0, "no clock".
  */
 export interface ProbeReading {
   readonly offMs: number;
   /** epoch now minus the slot, read just before the preference goes back on; null when the slot held 0 (no clock) */
   readonly slotAgeMs: number | null;
-  /** from the preference going back on to the slot's first change; null when it did not change within the wait */
+  /** from the preference going back on to the slot's first change; null when it did not change within the wait: no clock came back */
   readonly firstWriteMs: number | null;
-  /** a new clock worker was made by the toggle */
-  readonly workerStarted: boolean;
   /** the longest block in the window after the toggle */
   readonly afterMaxMs: number;
 }
@@ -146,23 +144,28 @@ export type ProbeVerdict = "STALE BLOCK" | "STALE SLOT ONLY" | "SLOT FRESH" | "I
 /**
  * STALE BLOCK: the slot was stale on every long arm and at least one read a block of about its age (the prediction holds).
  * STALE SLOT ONLY: stale on every long arm, no matching block (the race never went that way). SLOT FRESH: a long arm's slot
- * was not stale (the mechanism is wrong). The short arm is the control: the old worker still writes, so its slot is fresh
- * and no block is long.
+ * was not stale, and no block was long. The controls: the short arm's slot is not stale and its blocks are short, and the
+ * clock writes again after every toggle.
  */
 export function judgeProbe(short: readonly ProbeReading[], long: readonly ProbeReading[]): { verdict: ProbeVerdict; reason: string } {
   const broken: string[] = [];
   if (short.length === 0 || long.length === 0) return { verdict: "INCONCLUSIVE", reason: "a probe arm did not run" };
-  if (short.some((r) => r.slotAgeMs === null || r.slotAgeMs >= STALE_SLOT_MS || r.afterMaxMs >= STALE_SLOT_MS)) {
+  if (short.some((r) => (r.slotAgeMs !== null && r.slotAgeMs >= STALE_SLOT_MS) || r.afterMaxMs >= CLEAN_MAX_MS)) {
     broken.push("the short-off control read a stale slot or a long block");
   }
-  if ([...short, ...long].some((r) => !r.workerStarted)) broken.push("a toggle made no new clock worker");
+  if ([...short, ...long].some((r) => r.firstWriteMs === null)) broken.push("the clock did not write again after a toggle");
   if (broken.length > 0) return { verdict: "INCONCLUSIVE", reason: `control: ${broken.join("; ")}` };
-  const fresh = long.filter((r) => r.slotAgeMs === null || r.slotAgeMs < STALE_SLOT_MS);
-  if (fresh.length > 0) return { verdict: "SLOT FRESH", reason: `${fresh.length} of ${long.length} long arms found the slot not stale` };
   const hits = long.filter(blockMatchesStaleSlot);
   const ages = long.map((r) => Math.round(r.slotAgeMs ?? 0)).join(", ");
   if (hits.length > 0) {
     return { verdict: "STALE BLOCK", reason: `${hits.length} of ${long.length} long arms read a block of the slot's age (slot ${ages} ms old)` };
+  }
+  const unexplained = long.filter((r) => r.afterMaxMs >= CLEAN_MAX_MS);
+  if (unexplained.length > 0) return { verdict: "INCONCLUSIVE", reason: `${unexplained.length} of ${long.length} long arms read a long block that is not the slot's age` };
+  const fresh = long.filter((r) => r.slotAgeMs === null || r.slotAgeMs < STALE_SLOT_MS);
+  if (fresh.length > 0) {
+    const cleared = fresh.filter((r) => r.slotAgeMs === null).length;
+    return { verdict: "SLOT FRESH", reason: `${fresh.length} of ${long.length} long arms found the slot not stale (${cleared} at 0, no clock) and no block was long` };
   }
   return { verdict: "STALE SLOT ONLY", reason: `the slot was stale on all ${long.length} long arms (${ages} ms) and no block matched` };
 }

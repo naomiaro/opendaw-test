@@ -1,6 +1,6 @@
 # Versions and upgrading
 
-This skill is verified against **`@opendaw/studio-sdk` 0.1.10**. `scripts/check-sdk.sh` compares the installed
+This skill is verified against **`@opendaw/studio-sdk` 0.1.11**. `scripts/check-sdk.sh` compares the installed
 version with that stamp.
 
 ## On a different SDK version
@@ -17,7 +17,23 @@ version with that stamp.
 
 ## Per release
 
-### 0.1.10 (the stamp)
+### 0.1.11 (the stamp)
+
+Nothing that stops compiling, unless the app extends `Storage` (`saveEntry` takes `Storage.EntryFile` objects, not
+`[name, bytes]` pairs) or calls `PluginStorage.install` (it returns an `Installation`, not the package; `PluginPackages.install`
+is unchanged). Behaviour an app may rely on changed:
+- A sounding region follows a `waveformOffset` edit and a moved Signalsmith warp marker at once, no longer at the next jump, and a
+  playing clip follows its warp markers, transpose and play mode (playback.md, clips.md). A workaround that jumps the transport
+  to make the edit heard can go.
+- A place before the start of the file is silent (playback.md).
+- `cpuLoad` no longer reads one block as long as the pause when the measurement comes back on (engine.md).
+- A recording that never received a frame is removed with its file, with a notice (recording.md).
+- MIDI files with SysEx messages decode, and the events after one keep their time (midi.md).
+
+New: `project.editing.history` (the applied undo steps with their updates), `Clipboard.tryWriteText` (whether it was copied),
+`BrowserMidiInput.borrow` (one observer takes the keyboard's note-ons until it is terminated).
+
+### 0.1.10
 
 Nothing that stops compiling (`BoxGraph` gains `subscribeValidation` and `assertWritable`). Behaviour an app may rely on
 changed:

@@ -385,10 +385,10 @@ Six things this function does, in order:
 
 1. **Filter to adapters that aren't already TimeStretch.** Flipping a region into a mode it's already in is a no-op.
 2. **Open a progress notification.** Transient detection can take several seconds on long files.
-3. **Resolve detection promises in parallel.** Each adapter without existing transients gets a `Workers.Transients.detect` call; existing-transients adapters skip the worker round trip entirely. This is the first idempotency check.
+3. **Resolve detection promises in parallel.** Each distinct file without transients gets one `Workers.Transients.detect` call, however many of the regions share it; a file that has them skips the worker round trip entirely. This is the first idempotency check.
 4. **Return a synchronous `Exec` callback.** The caller does `editing.modify(() => exec())`.
 5. **Per adapter inside the transaction:** create the `AudioTimeStretchBox`, point the region at it, and let the shared `adoptWarpMarkers` helper migrate warp markers from any prior stretch mode (re-own if exclusive, copy if shared) or seed defaults if there was none (see below).
-6. **Write transient markers** *only if the file still has none* — second idempotency check, defending against a race where two `toTimeStretch` calls for the same file ran in parallel and both wrote markers. The double-check is cheap and the alternative (duplicate-position panic from `EventCollection`) is fatal.
+6. **Write transient markers** once per file, *only if the file still has none* — second idempotency check, defending against a race where two `toTimeStretch` calls for the same file ran in parallel and both wrote markers. The double-check is cheap and the alternative (duplicate-position panic from `EventCollection`) is fatal.
 
 The `RuntimeNotifier.progress({headline: "Detecting Transients..."})` toast is studio-app surface; if you call `toTimeStretch` from another context the toast still fires through the notifier. If you don't want it, call `Workers.Transients.detect` directly and write `TransientMarkerBox` entries yourself — the chapter 18 demo does exactly this in `src/lib/transientDetection.ts`.
 

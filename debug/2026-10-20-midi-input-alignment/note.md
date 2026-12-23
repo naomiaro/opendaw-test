@@ -430,6 +430,31 @@ The same reading as without an effect: the recorder takes the capture's raw note
 MIDI effect chain, so an Arpeggio or a Pitch on the unit changes neither which notes are recorded nor
 where. (On 0.0.176 the arm read the same as its no-effect cell too, then inside the +32 ms band.)
 
+## SDK 0.1.11 (2026-12-23)
+
+`midiaudit-summary-1798048189485.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser, the IAC Driver Bus 1, a
+44 100 Hz context, the Mac's output device at 44.1 kHz, 2 repeats, no effect. The range does not touch how a note is placed (read
+from the diff; `BrowserMidiInput` gains `borrow`).
+
+All 18 cells `aligned`, all 36 rows; nothing missing, extra, stuck or collapsed. Loop-wrap, five repeats (`1798048575124`):
+`aligned`, medians 0.00.
+
+**Effect arms, and the early repeat 1 of 0.1.10 explained: the page's clock read, not the SDK.** Both arms read `investigate` at
+first, repeat 1 early by 8.33 ms (`1798048632303`, arpeggio) and 7.82 ms (`1798048653436`, pitch), repeat 2 at 0.00, on a freshly
+started dev server.
+
+- The page maps the notes through one `getOutputTimestamp()` pair read at the recording anchor. On a fresh context Chrome holds
+  `contextTime` at 0 until the output latency has passed while `performanceTime` moves on, so a pair read in that window puts the heard
+  clock early. Measured without the SDK, three contexts: `contextTime` 0 up to `currentTime` 29 ms, 3.5 ms at 34.8 ms, 1:1 from there.
+- Every stored run of the current envelope format fits: each one off by more than 1 ms at repeat 1 read the pair at `currentTime` 15–23 ms with a heard lag of
+  13.8–22.1 ms, and every run that read it at 26 ms or later (lag about 24–25 ms) is at 0.00. The error is the missing lag.
+- A page left to load before the click starts its context with that click, so the anchor comes this early; that is what went with the
+  long-running server on 0.1.10, whose dependencies were already loaded (inferred).
+- `readOutputStampPair` (`src/lib/audit/midiClockMap.ts`) now waits for a pair with `contextTime` above 0, here and in the MIDI output
+  audit. Four runs after it, loaded the same way (two per effect, the last `1798050288679`): `aligned`, 0.00 on both repeats, 48 of 48 notes.
+
+The recorder reads its own clock when a note arrives, seconds later, and is not affected (read from the code, `BrowserContextClock.ts`).
+
 ## SDK 0.1.10 (2026-12-21)
 
 `midiaudit-summary-1797878394151.json`: `?scenario=all&bpm=all`, a real click from the Playwright browser, the IAC Driver
@@ -463,7 +488,7 @@ The last row is the reading: the same release, the same origin and its stored da
 once the dev server process was replaced. So the origin's storage does not carry the offset, and 0.1.10 alone does not.
 0.1.9 was never served by the old process, so 0.1.10 together with that process (a dependency pre-bundle from before the
 upgrade, say) is not ruled out; what in the old process moved the first take's notes was not found. Open: a repeat on a
-freshly started server would make it an SDK reading.
+freshly started server would make it an SDK reading. **Answered on 0.1.11, above: the page read its clock pair too early.**
 
 ## SDK 0.1.9 (2026-12-18)
 

@@ -20,7 +20,7 @@ import {
 } from "./midiInputCalibration";
 import { buildPattern, countInSchedule, patternEndPpqn, patternOriginPpqn, type PatternNote } from "./midiInputPattern";
 import {
-  contextSecAtPosition, heardContextSecAt, isFreshAnchor, perfMsAtHeardContextSec, positionAtContextSec, renderPpqnFromHeard,
+  contextSecAtPosition, heardContextSecAt, isFreshAnchor, perfMsAtHeardContextSec, positionAtContextSec, readOutputStampPair, renderPpqnFromHeard,
   type OutputStampPair, type RecordingAnchor,
 } from "./midiClockMap";
 import {
@@ -413,12 +413,8 @@ async function repeatBody(options: MidiCellRepeatOptions): Promise<MidiCellRepea
   onStage("anchor");
   const anchor = await waitForRecordingStart(project, recordRequestContextTime, 30_000);
   assertCurrent(token, "anchor");
-  const rawPair = audioContext.getOutputTimestamp();
-  if (rawPair.contextTime === undefined || rawPair.performanceTime === undefined
-    || !Number.isFinite(rawPair.contextTime) || !Number.isFinite(rawPair.performanceTime) || rawPair.performanceTime === 0) {
-    throw new Error(`getOutputTimestamp gave no usable pair (${JSON.stringify(rawPair)}; AudioContext ${audioContext.state})`);
-  }
-  const pair: OutputStampPair = { contextTime: rawPair.contextTime, performanceTime: rawPair.performanceTime };
+  const pair = await readOutputStampPair(audioContext);
+  assertCurrent(token, "anchor");
   const heardLagMs = (audioContext.currentTime - pair.contextTime) * 1000 - (performance.now() - pair.performanceTime);
   const outputLatencyMs = audioContext.outputLatency * 1000;
   const baseLatencyMs = audioContext.baseLatency * 1000;

@@ -242,9 +242,7 @@ function FreezeBounceDemo() {
       project.terminate();
       throw reason;
     }
-    // Released only now, after the new engine has leased the DSP-load clock: a fresh engine reads one or more absurd
-    // `cpuLoad` figures (a block measured in seconds) when the old engine's clock lease is released first
-    // (debug/2026-12-15-dsp-load-clock-restart/note.md).
+    // Released only now, when the new engine is ready, so a start that fails leaves the old session usable.
     old.project.engine.releaseWorklet();
     old.project.terminate();
     const next = { project, units, generation: old.generation + 1 };

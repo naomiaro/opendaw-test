@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  contextSecAtPosition, heardContextSecAt, isFreshAnchor, perfMsAtHeardContextSec, positionAtContextSec, pulsesToMs,
+  contextSecAtPosition, heardContextSecAt, isFreshAnchor, perfMsAtHeardContextSec, positionAtContextSec, pulsesToMs, readOutputStampPair,
   renderPpqnFromHeard,
 } from "./midiClockMap";
 
@@ -28,5 +28,23 @@ describe("midiClockMap", () => {
   });
   it("offsets the heard position by the output latency for the render column", () => {
     expect(renderPpqnFromHeard(3840, 0.023, 120)).toBeCloseTo(3840 + 44.16, 1);
+  });
+});
+
+describe("readOutputStampPair", () => {
+  const contextGiving = (...contextTimes: number[]) => {
+    let reads = 0;
+    return {
+      state: "running" as const,
+      getOutputTimestamp: () => ({ contextTime: contextTimes[Math.min(reads++, contextTimes.length - 1)], performanceTime: 5000 + reads }),
+    };
+  };
+
+  it("passes over the pairs of a context whose first frame is not out yet", async () => {
+    expect(await readOutputStampPair(contextGiving(0, 0, 0.0035))).toEqual({ contextTime: 0.0035, performanceTime: 5003 });
+  });
+
+  it("throws when the clock never leaves 0", async () => {
+    await expect(readOutputStampPair(contextGiving(0), 20)).rejects.toThrow(/no usable pair/);
   });
 });

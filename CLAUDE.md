@@ -406,11 +406,10 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   real click on Run audit once "Ready" shows, offline, silent, no hardware, Chrome, about 42 seconds per rate (85 rows). Each
   row edits a project while the engine worklet plays it (on an `OfflineAudioContext` suspended on the edit's frame) and compares
   the sound, sample for sample, with a copy of the edited project (the export path) and with a project that held the edit from the
-  start. Expect `data-counts="82,0,0,3"` (ok, not ok, errored, known finding): the three known rows are a `waveformOffset` edit with
-  no play mode and under Signalsmith, and a warp marker moved under Signalsmith. A not-OK or errored row is the finding, its fault
-  named (`incremental`, `save-load`, `offline-worker`, `harness`); "no longer reproducing" in the status line is a fix landing, or
-  a row that stopped exposing it. A control that does not fail its own way makes the run void. The finding's own page is
-  `source-position-edit-debug-demo.html` (then `?rate=44100`, about five seconds): BUG PRESENT while it stands. Summary
+  start. Expect `data-counts="85,0,0,0"` (ok, not ok, errored, known finding). A not-OK or errored row is the finding, its fault
+  named (`incremental`, `save-load`, `offline-worker`, `harness`). A control that does not fail its own way makes the run void. The page of its one finding so
+  far (openDAW#656, fixed) is `source-position-edit-debug-demo.html` (then `?rate=44100`, about five seconds): expect FIXED, BUG PRESENT
+  is the defect back. Summary
   `.verify-output/live-edit-parity-summary-<token>.json`, rows `src/lib/audit/liveEditParityRows.ts` and `liveEditParityRows/`, judges
   `src/lib/audit/liveEditParity.ts`, note `debug/2026-12-22-live-edit-parity/note.md`.
 - After SDK upgrades, also run the instrument contract audit: `instrument-contract-audit-debug-demo.html` then
@@ -520,10 +519,9 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   `dsp-load-clock-restart-debug-demo.html` once (real click, about 80 seconds, silent, no hardware). It restarts the
   clock behind a playing engine and judges the measured blocks against the wall time. Expect FIXED (openDAW#644,
   fixed in 0.1.10); BUG PRESENT is the defect back, INCONCLUSIVE a control that failed. Note
-  `debug/2026-12-15-dsp-load-clock-restart/note.md`. Also read the "preference off 3 s" arm, which the verdict does not
-  judge: one block of about a second there is the stale clock (openDAW#652) in `debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md`,
-  whose probe is `?probe=long-off&renderMs=2&repeats=10` (the burn makes the stale block frequent, about 2 arms in 5: expect
-  STALE BLOCK while it stands; STALE SLOT ONLY is still consistent with it, SLOT FRESH means it changed).
+  `debug/2026-12-15-dsp-load-clock-restart/note.md`. Then `?probe=long-off&renderMs=2&repeats=10` (about three minutes): expect
+  SLOT FRESH, the clock reading 0 while the measurement is off (openDAW#652, fixed,
+  `debug/2026-12-21-cpuload-stale-clock-after-long-off/note.md`); STALE BLOCK is that defect back, STALE SLOT ONLY half of it.
 - After an SDK upgrade that touches `engine.sleep()` / `wake()` or the engine state, run
   `engine-sleep-is-playing-debug-demo.html` once (real click, about 20 seconds, silent, no hardware). Expect FIXED
   (openDAW#645, fixed in 0.1.10); BUG PRESENT (a sleeping engine reads `isPlaying` true) is the defect back. Note

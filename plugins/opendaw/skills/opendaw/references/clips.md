@@ -31,6 +31,8 @@ const clip = project.editing.modify(() => {
 - `waveformOffset` (seconds) shifts the read position into the file. A stem that starts with a silent
   lead-in loops that silence while every notification reports "playing"; set `waveformOffset` to the
   content start, and use the same offset when drawing the clip's waveform.
+- A playing clip takes up an edit of its `waveformOffset`, warp markers, transpose or play mode at once and keeps playing
+  (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-22-live-source-position-edit/note.md).
 - The SDK's builders are `AudioContentFactory.create{NotStretched,PitchStretched,TimeStretched,Signalsmith}Clip`
   (`@opendaw/studio-core`). `createPitchStretchedClip` creates an `AudioTimeStretchBox`, not a pitch-stretch
   box (upstream: packages/studio/core/src/project/audio/AudioContentFactory.ts); check

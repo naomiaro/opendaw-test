@@ -1,7 +1,7 @@
 # Live edit parity: does an edit made while playing sound like the same project booted fresh, and like its copy?
 
-**Status:** measured on SDK 0.1.10, 2026-12-22. One finding, in its own folder:
-[live-source-position-edit](../2026-12-22-live-source-position-edit/note.md). Everything else holds.
+**Status:** on SDK 0.1.11 (2026-12-23) every row holds. Measured first on 0.1.10, 2026-12-22, with one finding, fixed since, in its own
+folder: [live-source-position-edit](../2026-12-22-live-source-position-edit/note.md).
 
 An app built on the SDK usually keeps one project whose box graph it edits while the engine runs, and exports from
 `project.copy()`, which saves the project to bytes and loads it back. Playback goes through the engine's incremental
@@ -37,7 +37,25 @@ throughout. A sequence also checks that each step changes the sound; the quiet s
 | `harness` (an error) | the edit built different boxes in the two projects |
 | `unlocated` | read by hand |
 
-## Measured
+## On 0.1.11
+
+**Expected: `data-counts="85,0,0,0"` at both rates.**
+
+| rate | run | ok | not ok | errored | known finding |
+|---|---|---|---|---|---|
+| 48000 | 1798045649726 | 85 | 0 | 0 | 0 |
+| 44100 | 1798045651129 | 85 | 0 | 0 | 0 |
+
+The three rows known on 0.1.10 pass and their labels are gone. The two Signalsmith rows (offset, marker) read each onset within 264 frames of
+fresh, the median within 37, the pitch within 0.02 semitones.
+
+The first runs on 0.1.11 read 84,0,0,1 and 83,1,0,1. That was the judge, not the SDK: no Signalsmith row had passed its onset
+comparison with a marker moved before, and it cut a burst at the start of the span, and set its threshold by the unstretched second region, whose attacks are
+sharper. The onset rows now start 0.25 s after the edit, drop a burst already sounding there, compare onsets up to the end of the
+stretched region and compare the rest sample for sample. Control: 0.1.10 under the new judge still fails the marker and offset rows
+(`differs`, fault `incremental`) at both rates.
+
+## Measured on 0.1.10
 
 SDK 0.1.10, Chrome 159, macOS 15.6.1. 85 rows.
 
@@ -49,11 +67,10 @@ SDK 0.1.10, Chrome 159, macOS 15.6.1. 85 rows.
 Five earlier runs with looser judges gave the same counts (48 kHz: 1797980169624, 1797980594811, 1797981406989; 44.1 kHz:
 1797980230727, 1797981466047). The first two have the same detail in every row.
 
-**Expected: `data-counts="82,0,0,3"` at both rates.** The three known rows are `regions-waveform-offset`,
-`stretch-signalsmith-waveform-offset` and `stretch-signalsmith-marker-move`. When one of them reads `same`, the status line
-names it under "no longer reproducing": the fix has landed, or the row stopped exposing the finding. A row counts as known only
-while it has the finding's shape: until the jump the two offset rows are identical to the unedited render, and the marker row
-(which takes up the speed, not the place) is within 1 dB of fresh. The marker row's place is read by `source-position-edit-debug-demo.html`,
+The three known rows are `regions-waveform-offset`,
+`stretch-signalsmith-waveform-offset` and `stretch-signalsmith-marker-move`. A row counted as known only
+while it had the finding's shape: until the jump the two offset rows identical to the unedited render, the marker row
+(which took up the speed, not the place) within 1 dB of fresh. The marker row's place is read by `source-position-edit-debug-demo.html`,
 so run that page too.
 
 - Every copy equals its fresh project: no edit in this list was lost or changed by a save and load.

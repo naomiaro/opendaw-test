@@ -374,6 +374,19 @@ the MIDI output rows are read in the user's Chrome from here on (root CLAUDE.md)
 as a failure, not as a known defect); `MIDI_OUT_KNOWN_DEFECTS` is empty, and the test file pins the
 2026-10-23 figures as `investigate` and run B's fixed figures as `on-time`.
 
+### SDK 0.1.11 (2026-12-23) on the 44.1 kHz device: Runs A, B and C
+
+The user's Chrome 159 through claude-in-chrome, real clicks, the tab visible at every read, the IAC bus, the Mac's output device at
+44.1 kHz, `frameDriver=hidden-safe`. The page now waits for a clock pair whose `contextTime` has left 0 (`readOutputStampPair`).
+
+- **Run A** `1798050393259`: PAGE cells `bus-true`; both engine cells `on-time` (live medians 10.00 / 10.00 and 10.09 / 10.11 ms).
+- **Run B** (`jank=mid`) `1798050477198`: PAGE cells `bus-true`; both engine cells `on-time`, inside-block medians 9.97 / 10.62 and
+  10.42 / 10.95 ms, live medians 10.00–10.08 ms.
+- **Run C** `1798050551612`: every PAGE cell `bus-true`, every engine cell `on-time` (live medians 9.96–10.02 ms, live max deviation at most
+  2.51 ms, pair drift −6.15..7.22 ms).
+
+0 missing / extra / stuck / velocity on every row of run C. As on 0.1.10.
+
 ### SDK 0.1.10 (2026-12-22) on the 44.1 kHz device: Runs A, B and C
 
 The user's Chrome 159 through claude-in-chrome, real clicks, a freshly started dev server, the IAC bus, the Mac's output device at

@@ -57,7 +57,7 @@ import {HRClock} from "../../core-processors/src/HRClock"
 import {PeakBroadcaster} from "../../core-processors/src/PeakBroadcaster"
 ```
 
-`HRClock` exists because an AudioWorklet has no `performance.now()` and cannot block: a Worker spins `performance.now()` into one shared float while the measurement is leased, and the clock reads it before and after the pass; a start read of 0 (the worker not running) yields no measurement rather than a spike.
+`HRClock` exists because an AudioWorklet has no `performance.now()` and cannot block: a Worker spins the epoch time into one shared float while the measurement is leased, and the clock reads it before and after the pass; a start read of 0 (the worker not running) yields no measurement rather than a spike.
 
 The main thread never hardcodes that name. `EngineWorklet` (`packages/studio/core/src/EngineWorklet.ts`) asks `EngineVariant.current()` for it:
 

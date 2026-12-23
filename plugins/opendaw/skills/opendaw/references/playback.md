@@ -97,10 +97,12 @@ A file the user drops: give your loader a blob URL (`URL.createObjectURL(file)`)
   sampleRate` (upstream crate: crates/engine/src/audio_region_player.rs `render_region`). Use it to skip a
   silent lead-in or a count-in; use `loopOffset` to move content within the region. For drawing, the peaks
   frame range comes from both: `loopOffset` (converted to seconds) plus `waveformOffset`.
-- A region that is SOUNDING does not take up a `waveformOffset` edit until the transport jumps, when it has no play mode or uses
-  Signalsmith; under Signalsmith a moved warp marker changes the speed at once and the place only at the jump. A copy or an
-  export has the new place from the start. Varispeed, time stretch and a `loopOffset` edit are heard at once (measured on
-  0.1.10: `source-position-edit-debug-demo.html`).
+- An edit of `waveformOffset`, `loopOffset` or a warp marker is heard at once on a region that is SOUNDING, in every play mode, and
+  plays what a copy or an export of the edited project plays. (measured:
+  https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-22-live-source-position-edit/note.md) With no play mode and
+  under Signalsmith the old place fades into the new one over 5 ms (upstream crate: crates/engine/src/audio_region_player.rs).
+- A `waveformOffset` that puts the place before the start of the file is silent until the file begins (measured with no play
+  mode: the same note).
 - Prefer the adapter's setters (`project.boxAdapters.adapterFor(box, AudioRegionBoxAdapter)`): `position`,
   `duration`, `loopOffset`, `loopDuration` are settable on the adapter and convert PPQN → seconds for a
   Seconds region; `duration =` also scales the fades down when they no longer fit; `loopOffset =` wraps the

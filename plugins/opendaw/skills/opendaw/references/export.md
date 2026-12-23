@@ -231,8 +231,7 @@ the faders at 0 dB, master Maximizer removed; the mix peaks at −4.2 dBFS and r
   the measured runs Bounce saved about as much as Freeze: the muted source region produces no notes and the source
   unit adds next to nothing on silence. Measured on one machine and one browser (Chrome, 12 hardware threads); other
   hardware is not measured.
-- A fresh engine reads one or more absurd `cpuLoad` figures (a block measured in seconds) when the old engine's clock
-  lease is released first; start the new project's engine before releasing the old one's (engine.md, DSP load).
+- `cpuLoad` reads normally on a fresh engine whether it starts before or after the old one is released (engine.md, DSP load).
   (measured: https://github.com/naomiaro/opendaw-test/blob/main/debug/2026-12-15-dsp-load-clock-restart/note.md)
 - Audit: 13 of 13 rows read `as-source` at both page rates, among them a level row (the project rendered offline
   peaks between −20 and −1 dBFS, so the comparisons cannot pass on near-silence), a range's pre-roll cut landing on the frame, a

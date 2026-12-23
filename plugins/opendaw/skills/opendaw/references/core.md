@@ -41,6 +41,8 @@ const { audioUnitBox, trackBox } = project.editing
   rolls the whole transaction back — throw on a failed precondition mid-build.
 - `editing.append(() => …)` commits separately but folds into the previous undo step: the way to do a second
   transaction (one that must see the first one's results, below) without a second undo entry.
+- `editing.history` lists the applied undo steps, oldest first, each an array of `{updates}`; undone steps are not in it
+  (read from the code: packages/lib/box/src/editing.ts).
 - `editing.modify(fn, false)` commits without closing an undo step: its writes stay pending and fold into the
   next marked `modify`, or into a step of their own when `editing.mark()` is called — the shape of a drag
   gesture (many unmarked writes, one `mark()` on release; see automation.md).

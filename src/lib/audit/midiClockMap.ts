@@ -23,6 +23,28 @@ export interface RecordingAnchor {
   position: number;
 }
 
+/**
+ * The first `getOutputTimestamp()` pair that maps the two clocks. Until its first frame leaves the device a fresh context
+ * reports `contextTime` 0 with a moving `performanceTime`, so a pair read then puts the heard clock early by what is left
+ * of the output latency (up to 11 ms measured on a page whose context starts with the Run click).
+ */
+export async function readOutputStampPair(
+  context: Pick<AudioContext, "getOutputTimestamp" | "state">, deadlineMs = 2000,
+): Promise<OutputStampPair> {
+  const giveUpAt = performance.now() + deadlineMs;
+  for (;;) {
+    const { contextTime, performanceTime } = context.getOutputTimestamp();
+    if (contextTime !== undefined && performanceTime !== undefined && Number.isFinite(contextTime)
+      && Number.isFinite(performanceTime) && contextTime > 0 && performanceTime > 0) {
+      return { contextTime, performanceTime };
+    }
+    if (performance.now() >= giveUpAt) {
+      throw new Error(`getOutputTimestamp gave no usable pair in ${deadlineMs} ms (${JSON.stringify({ contextTime, performanceTime })}; AudioContext ${context.state})`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2));
+  }
+}
+
 export function heardContextSecAt(pair: OutputStampPair, perfMs: number): number {
   return pair.contextTime + (perfMs - pair.performanceTime) / 1000;
 }

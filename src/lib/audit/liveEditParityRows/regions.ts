@@ -25,8 +25,6 @@ export const split = (gainDb: number): Build => (project, refs) => void project.
   half.loopOffset.setValue(CUT);
   half.gain.setValue(gainDb);
 });
-/** Where a sounding region reads its sample is edited, and the engine reads on from the old place */
-export const LATE_SOURCE_POSITION = { note: "debug/2026-12-22-live-source-position-edit/note.md", live: "ignores the edit" } as const;
 /** No whole number of bursts, so an onset in the old place cannot pass for the new one */
 const WAVEFORM_OFFSET = 0.6;
 export const setWaveformOffset = region(0, (box) => box.waveformOffset.setValue(WAVEFORM_OFFSET));
@@ -51,7 +49,7 @@ export const REGION_ROWS: readonly ParityRow[] = [
   row("mute", "the sounding region muted", region(0, (box) => box.mute.setValue(true))),
   row("unmute", "the region under the playhead un-muted", region(0, (box) => box.mute.setValue(false)), region(0, (box) => box.mute.setValue(true))),
   row("loop-length", "the sounding region's loop a quarter as long", region(0, (box) => box.loopDuration.setValue(SAMPLE_PULSES / 4))),
-  { ...row("waveform-offset", "the sounding region's waveform offset 0 → 0.6 s", setWaveformOffset), knownFinding: LATE_SOURCE_POSITION },
+  row("waveform-offset", "the sounding region's waveform offset 0 → 0.6 s", setWaveformOffset),
   row("gain", "the sounding region 12 dB down", region(0, (box) => box.gain.setValue(-12))),
   row("fade-out", "a fade-out over the sounding region's second half", region(0, (box) => box.fading.out.setValue(REGION_SPLIT / 2))),
 ];
