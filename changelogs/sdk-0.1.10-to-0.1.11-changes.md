@@ -66,9 +66,10 @@ notes.
   - Live edit parity: no Signalsmith row had got through its onset comparison with a moved marker before, and the comparison was wrong
     in two ways (a burst cut by the start of the span; a threshold set by the unstretched second region). The first 0.1.11 runs read
     84 and 83 of 85 for that reason. Now 85 of 85; 0.1.10 under the new judge still fails the marker and offset rows. The three
-    `knownFinding` labels are gone.
+    `knownFinding` labels are gone. What sounds before the first compared onset is held to its level and pitch as well, so a dropout or
+    a wrong burst right after the edit fails the row.
   - The long-off probe required a new clock worker per toggle and an 8-byte buffer, so it read INCONCLUSIVE; it now asks that the clock wrote again
-    and takes a slot at 0 as "no clock".
+    and that the engine measured its blocks again, takes a slot at 0 as "no clock", and reads SLOT FRESH only when no long arm was stale.
 - **Sweeps:** the full hardware-free set, since `engine.wasm` changed. Chrome 159, the Playwright browser, the tab visible, **the Mac's
   output device at 44.1 kHz**; every row read against its register:
   - sample-rate **240 of 240**, every family maximum as on 0.1.10 (the dip −3.1 dB);
@@ -95,7 +96,7 @@ notes.
   - not run: the hidden-page `cover` row (it needs a hand), the 48 kHz device pass, and the vendor rows
     (`chromium-watched-issues-debug-demo.html`, not part of an SDK upgrade).
 - **The MIDI audits wait for a usable clock pair** (`readOutputStampPair`, `src/lib/audit/midiClockMap.ts`). This also explains the early
-  repeat 1 left open on 0.1.10: every stored run fits, and the long-running dev server was not the cause.
+  repeat 1 left open on 0.1.10: every stored run on 0.1.10 and 0.1.11 fits, and the long-running dev server was not the cause.
 - **Docs:** chapters 05 (an offset edit while playing), 14, 15, internals 01, 03 (the clock worker), 08 (transients once per file); the
   vendor register's "a worker in an endless loop runs for two more seconds" (no longer bites here). Root `CLAUDE.md` and the
   `/sdk-upgrade` skill: parity `85,0,0,0`, the source-position page and the long-off probe expect the fixed reading. The skill moves to the

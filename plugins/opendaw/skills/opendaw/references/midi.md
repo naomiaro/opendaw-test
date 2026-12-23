@@ -28,8 +28,9 @@ Grooves and notes
 - `MidiDevices.subscribeMessageEvents(observer, channel?)` gives raw `MIDIMessageEvent`s; it waits for access if
   none yet. `findInputDeviceById(id)` / `findOutputDeviceById(id)` return `Option`s.
 - `BrowserMidiInput.instance.borrow(deviceId, observer)` (`@opendaw/studio-core`) gives one observer the note-ons (for a
-  preview or a learn mode): until its subscription ends, armed captures and every other subscriber hear only the note-offs, so
-  a key held before still goes up. `deviceId` is an `Option<string>`, `Option.None` for every input (read from the code:
+  preview or a learn mode): until its subscription ends, armed captures and other `BrowserMidiInput.subscribe` listeners get everything
+  except note-ons, so a key held before still goes up; `MidiDevices.subscribeMessageEvents` is not affected. `deviceId` is an
+  `Option<string>`, `Option.None` for every input; an unknown id falls back to every input with a console warning (read from the code:
   packages/studio/core/src/io/browser/BrowserMidiInput.ts).
 - Note names: `MidiKeys.toFullString(60)` is `"C3"` (`@opendaw/lib-dsp`; octave = `floor(note / 12) − 2`). Print
   names with it so labels agree with the SDK's.

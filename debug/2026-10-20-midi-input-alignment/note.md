@@ -446,7 +446,7 @@ started dev server.
 - The page maps the notes through one `getOutputTimestamp()` pair read at the recording anchor. On a fresh context Chrome holds
   `contextTime` at 0 until the output latency has passed while `performanceTime` moves on, so a pair read in that window puts the heard
   clock early. Measured without the SDK, three contexts: `contextTime` 0 up to `currentTime` 29 ms, 3.5 ms at 34.8 ms, 1:1 from there.
-- Every stored run of the current envelope format fits: each one off by more than 1 ms at repeat 1 read the pair at `currentTime` 15–23 ms with a heard lag of
+- Every stored run on 0.1.10 and 0.1.11 fits: each one off by more than 1 ms at repeat 1 read the pair at `currentTime` 15–23 ms with a heard lag of
   13.8–22.1 ms, and every run that read it at 26 ms or later (lag about 24–25 ms) is at 0.00. The error is the missing lag.
 - A page left to load before the click starts its context with that click, so the anchor comes this early; that is what went with the
   long-running server on 0.1.10, whose dependencies were already loaded (inferred).

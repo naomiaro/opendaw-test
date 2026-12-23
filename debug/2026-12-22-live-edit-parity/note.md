@@ -43,8 +43,8 @@ throughout. A sequence also checks that each step changes the sound; the quiet s
 
 | rate | run | ok | not ok | errored | known finding |
 |---|---|---|---|---|---|
-| 48000 | 1798045649726 | 85 | 0 | 0 | 0 |
-| 44100 | 1798045651129 | 85 | 0 | 0 | 0 |
+| 48000 | 1798051399714 | 85 | 0 | 0 | 0 |
+| 44100 | 1798051447370 | 85 | 0 | 0 | 0 |
 
 The three rows known on 0.1.10 pass and their labels are gone. The two Signalsmith rows (offset, marker) read each onset within 264 frames of
 fresh, the median within 37, the pitch within 0.02 semitones.
@@ -52,8 +52,11 @@ fresh, the median within 37, the pitch within 0.02 semitones.
 The first runs on 0.1.11 read 84,0,0,1 and 83,1,0,1. That was the judge, not the SDK: no Signalsmith row had passed its onset
 comparison with a marker moved before, and it cut a burst at the start of the span, and set its threshold by the unstretched second region, whose attacks are
 sharper. The onset rows now start 0.25 s after the edit, drop a burst already sounding there, compare onsets up to the end of the
-stretched region and compare the rest sample for sample. Control: 0.1.10 under the new judge still fails the marker and offset rows
-(`differs`, fault `incremental`) at both rates.
+stretched region and compare the rest sample for sample. The sound before the first compared onset is held to its level (3 dB) and, while it
+is within 20 dB of its peak, its pitch: a dropout or a wrong burst there would otherwise pass. All four rows read at most 0.1 dB and 0.00
+semitones apart there. Control (before the lead-in rule, which only adds a way to fail): 0.1.10 under the new judge still fails the marker and offset rows
+(`differs`, fault `incremental`) at both rates: runs `1798045698399` (48 kHz) and `1798045706172` (44.1 kHz) of the stretch family,
+`1798045620641` for the region offset at 48 kHz, served from a second checkout with the whole 0.1.10 install.
 
 ## Measured on 0.1.10
 

@@ -27,6 +27,8 @@ export const ROUNDING_FLOOR_DB = -200;
 const ONSET_SILENCE_DB = -60;
 /** The detector takes a burst already sounding when the span begins for an onset; what is left of it has no attack and too few cycles */
 const ALREADY_SOUNDING_SECONDS = 0.01;
+/** How far the sound before the first onset may differ: cut by the span, so looser than a whole burst */
+const LEAD_IN_LEVEL_DB = 3;
 const PAST_REGION = "past the stretched region";
 
 export type Fault = "incremental" | "save-load" | "offline-worker" | "harness" | "unlocated";
@@ -118,14 +120,34 @@ export function locateFault(reads: { liveIsFresh: boolean; copyIsFresh: boolean;
 const rms = (channel: Float32Array): number => Math.sqrt(channel.reduce((sum, x) => sum + x * x, 0) / channel.length);
 const median = (values: readonly number[]): number => [...values].sort((x, y) => x - y)[Math.floor(values.length / 2)];
 
-/** Cycles a second just after an onset, off the rising zero crossings; NaN where there are too few */
-function pitchAfter(channel: Float32Array, onsetSeconds: number, rate: number): number {
+/** Cycles a second just after an onset */
+const pitchAfter = (channel: Float32Array, onsetSeconds: number, rate: number): number => {
   const [from, to] = PITCH_WINDOW_SECONDS.map((into) => Math.min(channel.length, Math.round((onsetSeconds + into) * rate)));
+  return pitchWithin(channel, from, to, rate);
+};
+
+/** Cycles a second off the rising zero crossings; NaN where there are too few */
+function pitchWithin(channel: Float32Array, from: number, to: number, rate: number): number {
   const crossings: number[] = [];
   for (let i = Math.max(1, from); i < to; i++) {
     if (channel[i - 1] < 0 && channel[i] >= 0) crossings.push(i - 1 + channel[i - 1] / (channel[i - 1] - channel[i]));
   }
   return crossings.length < 4 ? NaN : (crossings.length - 1) * rate / (crossings[crossings.length - 1] - crossings[0]);
+}
+
+/** The frame after the last one within 20 dB of the peak: past it only a ring-out is left, whose crossings are not the burst's */
+const soundingUntil = (channel: Float32Array): number => {
+  const floor = channel.reduce((peak, x) => Math.max(peak, Math.abs(x)), 0) / 10;
+  return channel.findLastIndex((x) => Math.abs(x) >= floor) + 1;
+};
+
+/** What sounds before the first onset both renders keep. A burst the span cuts has no onset, so it is held to its level and, where both can be read, its pitch */
+function compareLeadIn(a: Float32Array, b: Float32Array, until: number, rate: number): { ok: boolean; detail: string } {
+  const [leadA, leadB] = [a, b].map((channel) => channel.subarray(0, until));
+  const [levelA, levelB] = [leadA, leadB].map((lead) => Math.max(ONSET_SILENCE_DB, toDb(rms(lead))));
+  const pitch = Math.abs(12 * Math.log2(pitchWithin(leadB, 0, soundingUntil(leadB), rate) / pitchWithin(leadA, 0, soundingUntil(leadA), rate)));
+  const detail = `lead-in of ${until} frames ${showDb(levelA)} / ${showDb(levelB)} dB${Number.isFinite(pitch) ? `, pitch ${pitch.toFixed(2)} semitones apart` : ""}`;
+  return { ok: Math.abs(levelB - levelA) <= LEAD_IN_LEVEL_DB && !(pitch > ONSET_PITCH_SEMITONES), detail };
 }
 
 /** A running stretcher's phases carry its past, so its bursts are compared by place, pitch and level */
@@ -144,8 +166,9 @@ export function compareOnsets(a: Float32Array, b: Float32Array, rate: number): {
   const unread = pitches.filter((x) => !Number.isFinite(x)).length;
   if (unread > 0) return { ok: false, detail: `${unread} of ${onsetsA.length} onsets have no readable pitch` };
   const pitch = Math.max(...pitches);
-  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, pitch at most ${pitch.toFixed(2)} semitones apart, level ${level.toFixed(2)} dB apart`;
-  return { ok: Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate
+  const lead = compareLeadIn(a, b, Math.max(1, Math.round((Math.min(onsetsA[0], onsetsB[0]) - ALREADY_SOUNDING_SECONDS) * rate)), rate);
+  const detail = `${onsetsA.length} onsets, median ${offset} frames apart, at most ${furthest}, pitch at most ${pitch.toFixed(2)} semitones apart, level ${level.toFixed(2)} dB apart, ${lead.detail}`;
+  return { ok: lead.ok && Math.abs(offset) <= ONSET_LIMIT_FRAMES && furthest <= ONSET_EACH_SECONDS * rate
     && pitch <= ONSET_PITCH_SEMITONES && Math.abs(level) <= ONSET_LEVEL_DB, detail };
 }
 

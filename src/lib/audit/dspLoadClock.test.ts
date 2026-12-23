@@ -69,7 +69,7 @@ describe("judge", () => {
 
 describe("judgeProbe", () => {
   const reading = (rest: Partial<ProbeReading>): ProbeReading =>
-    ({ offMs: 10_000, slotAgeMs: 8000, firstWriteMs: 20, afterMaxMs: 0.2, ...rest });
+    ({ offMs: 10_000, slotAgeMs: 8000, firstWriteMs: 20, afterMaxMs: 0.2, afterCoverage: 1, ...rest });
   const short = [reading({ offMs: 300, slotAgeMs: 0.01 })];
   it("a block of the slot's age is the stale start", () => {
     expect(blockMatchesStaleSlot(reading({ afterMaxMs: 7990 }))).toBe(true);
@@ -80,9 +80,15 @@ describe("judgeProbe", () => {
     expect(judgeProbe(short, [reading({}), reading({ afterMaxMs: 8005 })]).verdict).toBe("STALE BLOCK"));
   it("reads STALE SLOT ONLY when the slot is stale and no block matches", () =>
     expect(judgeProbe(short, [reading({}), reading({})]).verdict).toBe("STALE SLOT ONLY"));
-  it("reads SLOT FRESH when a long arm's slot is not stale, or held 0", () => {
-    expect(judgeProbe(short, [reading({}), reading({ slotAgeMs: 3 })]).verdict).toBe("SLOT FRESH");
+  it("reads SLOT FRESH only when no long arm's slot is stale", () => {
+    expect(judgeProbe(short, [reading({}), reading({ slotAgeMs: 3 })]).verdict).toBe("STALE SLOT ONLY");
+    expect(judgeProbe(short, [reading({ slotAgeMs: null }), reading({ slotAgeMs: 3 })]).verdict).toBe("SLOT FRESH");
     expect(judgeProbe(short, [reading({ slotAgeMs: null })]).verdict).toBe("SLOT FRESH");
+  });
+  it("refuses a toggle after which the engine measured no blocks", () => {
+    const fresh = reading({ slotAgeMs: null });
+    expect(judgeProbe(short, [fresh, { ...fresh, afterMaxMs: 0, afterCoverage: 0 }]).verdict).toBe("INCONCLUSIVE");
+    expect(judgeProbe([{ ...short[0], afterCoverage: 0 }], [fresh]).verdict).toBe("INCONCLUSIVE");
   });
   it("a paused clock leaves 0 on the short arm too", () =>
     expect(judgeProbe([reading({ offMs: 300, slotAgeMs: null })], [reading({ slotAgeMs: null })]).verdict).toBe("SLOT FRESH"));

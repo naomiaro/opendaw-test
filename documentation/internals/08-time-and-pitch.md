@@ -348,36 +348,21 @@ The split between "prepare async work outside the transaction" and "do the box-g
 
 ### `toTimeStretch` — the only built-in detection trigger
 
+In outline (`detectPerFile` stands for the inlined detection):
+
 ```typescript
 export const toTimeStretch = async (adapters: ReadonlyArray<AudioContentBoxAdapter>): Promise<Exec> => {
     const audioAdapters = adapters.filter(adapter => adapter.asPlayModeTimeStretch.isEmpty())
     if (audioAdapters.length === 0) {return EmptyExec}
     const handler = RuntimeNotifier.progress({headline: "Detecting Transients..."})
-    const tasks = await Promise.all(audioAdapters.map(async adapter => {
-        if (adapter.file.transients.length() === 0) {
-            return {
-                adapter,
-                transients: await Workers.Transients.detect(await adapter.file.audioData)
-            }
-        }
-        return {adapter}
-    }))
+    // one detection per distinct file that has no transients yet
+    const detected: Map<AudioFileBoxAdapter, ReadonlyArray<number>> = await detectPerFile(audioAdapters)
     handler.terminate()
-    return () => tasks.forEach(({adapter, transients}) => {
-        const optPrev: Option<AudioPlayMode> = adapter.observableOptPlayMode.map(mode => mode)
-        const boxGraph = adapter.box.graph
-        const timeStretch = AudioTimeStretchBox.create(boxGraph, UUID.generate())
-        adapter.box.playMode.refer(timeStretch)
-        const optMeasured = adoptWarpMarkers(optPrev, timeStretch, boxGraph, adapter)
-        if (isDefined(transients) && adapter.file.transients.length() === 0) {
-            const markersField = adapter.file.box.transientMarkers
-            transients.forEach(position => TransientMarkerBox.create(boxGraph, UUID.generate(), box => {
-                box.owner.refer(markersField)
-                box.position.setValue(position)
-            }))
-        }
-        switchTimeBaseToMusical(adapter, optMeasured)
-    })
+    return () => {
+        const written = new Set<AudioFileBoxAdapter>()
+        // per adapter: create the AudioTimeStretchBox, adopt the old warp markers,
+        // write the file's transients unless `written` has it, switch the time base
+    }
 }
 ```
 

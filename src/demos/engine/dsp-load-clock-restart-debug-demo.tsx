@@ -255,7 +255,7 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
       const recovery = await collect(RECOVERY_MS);
       const last = workersBefore > 0 ? workers[workersBefore - 1] : undefined;
       const next = workers[workersBefore];
-      const probe = slotOnToggle === null ? null : { ...slotOnToggle, afterMaxMs: after.maxMs };
+      const probe = slotOnToggle === null ? null : { ...slotOnToggle, afterMaxMs: after.maxMs, afterCoverage: after.coverage };
       slotOnToggle = null;
       const row: Row = {
         arm, label, before: beforeStats, after, recovery, overloadCalls: calls, playingAtEnd, isPlayingAtEnd, cpuLoad: [...loads], probe,
@@ -364,7 +364,7 @@ async function measure(stage: (name: string) => void, onRow: (row: Row) => void)
     holder.terminate();
     await sleep(500);
 
-    // each restart adds a worker that writes for a while: the run of over-budget blocks is what could stop playback
+    // restarts in quick succession: a run of over-budget blocks is what could stop playback
     await runArm("toggle-burst", "eight toggles, 100 ms off, 100 ms on", async () => {
       for (let n = 0; n < 8; n++) { await toggle(100); await sleep(100); }
       return 800;

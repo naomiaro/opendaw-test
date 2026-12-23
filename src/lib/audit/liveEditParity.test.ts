@@ -182,6 +182,13 @@ describe("judgeRow", () => {
     const over = (live: number) => judgeRow(row({ live: regionOnly(live), copy: regionOnly(0.5), fresh: regionOnly(0.5) }), stretched).verdict;
     expect(over(0.5)).toBe("same");
     expect(over(0.4)).toBe("differs");
+    // wrong in the stretched region alone: only the onset part can see it
+    const settled = (EDIT_QUANTUM + 1) * 128;
+    const region = regionOnly(0.5).map((c, i) => { c.set(heard(0.4)[i].subarray(settled, Math.round(until * RATE)), settled); return c; });
+    const inRegion = judgeRow(row({ live: region, copy: regionOnly(0.5), fresh: regionOnly(0.5) }), stretched);
+    expect(inRegion.verdict).toBe("differs");
+    expect(inRegion.detail).toContain("running on");
+    expect(inRegion.detail).not.toContain("after the jump");
     expect(judgeRow(row(), policy({ runningOn: "onsets" })).verdict).toBe("error");
     expect(judgeRow(row(), policy({ onsetsUntilSeconds: until })).verdict).toBe("error");
   });
@@ -251,9 +258,19 @@ describe("compareOnsets", () => {
       out.fill(0.5, 0, frames);
       return out;
     };
-    expect(compareOnsets(bursts(0), cut(400), RATE).ok).toBe(true);
+    expect(compareOnsets(cut(380), cut(400), RATE).ok).toBe(true);
+    // on one side only it is a dropout or a wrong burst, not a cut one
+    expect(compareOnsets(bursts(0), cut(400), RATE).ok).toBe(false);
+    // a cut burst at another pitch, its ring-out left out of the reading
+    const tail = (hz: number, ring: number): Float32Array => {
+      const out = bursts(0);
+      for (let i = 0; i < 5000; i++) out[i] = i < 1500 ? 0.4 * Math.sin(2 * Math.PI * hz * i / RATE) : 0.002 * Math.sin(2 * Math.PI * ring * i / RATE);
+      return out;
+    };
+    expect(compareOnsets(tail(440, 100), tail(440, 900), RATE).ok).toBe(true);
+    expect(compareOnsets(tail(440, 100), tail(554, 100), RATE).ok).toBe(false);
     const later = bursts(0);
-    later.fill(0.5, 1000, 1400);
+    later.fill(0.5, 600, 1000);
     expect(compareOnsets(bursts(0), later, RATE).ok).toBe(false);
     const tone = new Float32Array(96_000).fill(0.5);
     expect(compareOnsets(tone, tone, RATE)).toMatchObject({ ok: false, detail: "no onsets to compare" });

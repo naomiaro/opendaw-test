@@ -128,6 +128,8 @@ export interface ProbeReading {
   readonly firstWriteMs: number | null;
   /** the longest block in the window after the toggle */
   readonly afterMaxMs: number;
+  /** the share of that window's blocks that were measured: with none, no block was long because none was read */
+  readonly afterCoverage: number;
 }
 
 /** A slot older than this is stale, not the old worker still writing. */
@@ -142,10 +144,10 @@ export const blockMatchesStaleSlot = (reading: ProbeReading): boolean =>
 export type ProbeVerdict = "STALE BLOCK" | "STALE SLOT ONLY" | "SLOT FRESH" | "INCONCLUSIVE";
 
 /**
- * STALE BLOCK: the slot was stale on every long arm and at least one read a block of about its age (the prediction holds).
- * STALE SLOT ONLY: stale on every long arm, no matching block (the race never went that way). SLOT FRESH: a long arm's slot
- * was not stale, and no block was long. The controls: the short arm's slot is not stale and its blocks are short, and the
- * clock writes again after every toggle.
+ * STALE BLOCK: at least one long arm read a block of about its stale slot's age. STALE SLOT ONLY: at least one long arm's slot
+ * was stale, no block matched (the race never went that way). SLOT FRESH: no long arm's slot was stale, and no block was long.
+ * The controls: the short arm's slot is not stale and its blocks are short, the clock writes again after every toggle and the
+ * engine measures its blocks again.
  */
 export function judgeProbe(short: readonly ProbeReading[], long: readonly ProbeReading[]): { verdict: ProbeVerdict; reason: string } {
   const broken: string[] = [];
@@ -154,6 +156,7 @@ export function judgeProbe(short: readonly ProbeReading[], long: readonly ProbeR
     broken.push("the short-off control read a stale slot or a long block");
   }
   if ([...short, ...long].some((r) => r.firstWriteMs === null)) broken.push("the clock did not write again after a toggle");
+  if ([...short, ...long].some((r) => !(r.afterCoverage >= MIN_COVERAGE))) broken.push("the engine measured too few blocks after a toggle");
   if (broken.length > 0) return { verdict: "INCONCLUSIVE", reason: `control: ${broken.join("; ")}` };
   const hits = long.filter(blockMatchesStaleSlot);
   const ages = long.map((r) => Math.round(r.slotAgeMs ?? 0)).join(", ");
@@ -162,10 +165,8 @@ export function judgeProbe(short: readonly ProbeReading[], long: readonly ProbeR
   }
   const unexplained = long.filter((r) => r.afterMaxMs >= CLEAN_MAX_MS);
   if (unexplained.length > 0) return { verdict: "INCONCLUSIVE", reason: `${unexplained.length} of ${long.length} long arms read a long block that is not the slot's age` };
-  const fresh = long.filter((r) => r.slotAgeMs === null || r.slotAgeMs < STALE_SLOT_MS);
-  if (fresh.length > 0) {
-    const cleared = fresh.filter((r) => r.slotAgeMs === null).length;
-    return { verdict: "SLOT FRESH", reason: `${fresh.length} of ${long.length} long arms found the slot not stale (${cleared} at 0, no clock) and no block was long` };
-  }
-  return { verdict: "STALE SLOT ONLY", reason: `the slot was stale on all ${long.length} long arms (${ages} ms) and no block matched` };
+  const stale = long.filter((r) => r.slotAgeMs !== null && r.slotAgeMs >= STALE_SLOT_MS).length;
+  if (stale > 0) return { verdict: "STALE SLOT ONLY", reason: `the slot was stale on ${stale} of ${long.length} long arms (${ages} ms) and no block matched` };
+  const cleared = long.filter((r) => r.slotAgeMs === null).length;
+  return { verdict: "SLOT FRESH", reason: `no slot was stale on ${long.length} long arms (${cleared} at 0, no clock) and no block was long` };
 }

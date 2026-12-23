@@ -82,7 +82,8 @@ slot itself before it sleeps (read from the source, `HRClockWorker.ts` at the 0.
 worker per toggle and an 8-byte buffer, so it read INCONCLUSIVE there, as the maintainer noted on the issue. It now requires that the clock
 wrote again after every toggle, finds the buffer at either size, and counts a slot at 0 ("no clock") as fresh.
 
-`?probe=long-off&renderMs=2&repeats=10`, Chrome 159 through Playwright, the 44.1 kHz page context, the same judge on both:
+`?probe=long-off&renderMs=2&repeats=10`, Chrome 159 through Playwright, the 44.1 kHz page context, the same judge on both; the control run is
+`dsp-load-clock-restart-probe-1798046224385.json`, served from a second checkout with the whole 0.1.10 install:
 
 | SDK | verdict | slot at on | first write after on, ms | longest block | long arms with a block of the slot's age |
 |---|---|---|---|---|---|

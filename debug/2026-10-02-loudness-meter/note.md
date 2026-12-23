@@ -1408,7 +1408,7 @@ Whether that is the cause was not tested.
 
 ### SDK 0.1.11, 48 kHz, 2026-12-23, Chrome on macOS
 
-Run `loudness-audit-1798049472756.json`, 28 of 28 `pass`; every judged figure as on 0.1.10; the unjudged LRA readouts of four 3341 rows moved by 0.1 LU. The output device at 44.1 kHz.
+Run `loudness-audit-1798049472756.json`, 28 of 28 `pass`; every judged figure as on 0.1.10; the unjudged LRA readouts of `3341-2` and `3341-16` moved by 0.1 LU. The output device at 44.1 kHz.
 
 | Row | Verdict | Meter (error) | 5 s after the end |
 |---|---|---|---|

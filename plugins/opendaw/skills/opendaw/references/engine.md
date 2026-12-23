@@ -88,8 +88,8 @@ Live streams · Loudness · Metronome · Engine preferences · How an audio regi
 ## DSP load
 
 - Measuring perturbs the audio thread, so it is OFF by default: `preferences.settings.debug.dspLoadMeasurement`.
-  While on, the engine node leases a high-resolution clock worker (a worker spinning `performance.now()` into shared
-  memory, one core busy); with fewer than four hardware threads the lease is empty and the meter reads nothing.
+  While on, the engine node leases a high-resolution clock worker (a worker spinning the epoch time,
+  `performance.timeOrigin + performance.now()`, into shared memory, one core busy); with fewer than four hardware threads the lease is empty and the meter reads nothing.
 - `engine.cpuLoad` (`ObservableValue<number>`) is already an integer percent of the block budget — the worst block
   of the last second, updated once a second, above 100 on an overrun. Do not multiply by 100. `project.engine` is a
   facade that re-subscribes to each new engine node, so a subscription to its `cpuLoad` survives a worklet restart
