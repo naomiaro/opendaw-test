@@ -1,4 +1,4 @@
-Not posted. Target: andremichelle/openDAW, a new issue.
+POSTED 2026-12-22 as openDAW#656: https://github.com/andremichelle/openDAW/issues/656. The body below is as posted, but for line wrapping.
 Title: A sounding region does not take up a `waveformOffset` edit, or a moved Signalsmith warp marker, until the next jump
 
 ---

@@ -175,7 +175,7 @@ const App: React.FC = () => {
             <MoisesLogo />
             <Heading size="7">Source Position Edit While Playing</Heading>
           </Flex>
-          <DebugLinkBar links={[{ label: "Note: debug/2026-12-22-live-source-position-edit/note.md", href: NOTE_URL, kind: "note" }]} />
+          <DebugLinkBar links={[{ label: "Note: debug/2026-12-22-live-source-position-edit/note.md", href: NOTE_URL, kind: "note" }, { label: "openDAW#656", href: "https://github.com/andremichelle/openDAW/issues/656", kind: "note" }]} />
           <Text size="2" color="gray">
             The sample is a rising sweep, so the pitch heard names the sample second being read. Each row edits that place while the
             engine plays the region, at {EDIT_AT.toFixed(2)} s, and jumps the transport at {JUMP_AT.toFixed(2)} s. The numbers are sample
