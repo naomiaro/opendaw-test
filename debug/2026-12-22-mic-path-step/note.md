@@ -3,7 +3,7 @@
 **Status:** measured 2026-12-22, no SDK involved. In Chrome it can, rarely: one lasting step in six loaded runs, on one source node
 only. The same one-block changes were then provoked on purpose, and they come from the buffer behind each source node, the one in
 [Chromium 40103985](https://issues.chromium.org/issues/40103985). A silent page without a microphone shows it to the frame, a lasting
-step without any stall included. A comment for that issue waits for a read in [`drafts/`](drafts/); nothing is posted.
+step without any stall included. Posted there as [comment #57](https://issues.chromium.org/issues/40103985#comment57).
 
 The combined MIDI and audio audit twice read a round trip that changed by 117 frames (2.65 ms) between two calibration clicks and
 stayed there ([its note](../2026-10-20-midi-audio-combined/note.md)). This page asks where such a step comes from.
