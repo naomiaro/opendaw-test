@@ -1,6 +1,6 @@
 # A sounding region does not take up an edit of its source position (`waveformOffset`, a Signalsmith warp marker) until the next jump
 
-**Status:** measured on SDK 0.1.10, 2026-12-22. Not filed; draft in `drafts/TO-REVIEW-openDAW-live-source-position-edit.md`.
+**Status:** measured on SDK 0.1.10, 2026-12-22. Filed as [openDAW#656](https://github.com/andremichelle/openDAW/issues/656); as posted in `drafts/posted-openDAW-656-live-source-position-edit.md`.
 Found by the [live edit parity audit](../2026-12-22-live-edit-parity/note.md).
 
 ## The page
