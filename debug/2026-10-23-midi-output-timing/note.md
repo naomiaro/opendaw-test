@@ -374,6 +374,24 @@ the MIDI output rows are read in the user's Chrome from here on (root CLAUDE.md)
 as a failure, not as a known defect); `MIDI_OUT_KNOWN_DEFECTS` is empty, and the test file pins the
 2026-10-23 figures as `investigate` and run B's fixed figures as `on-time`.
 
+### SDK 0.1.10 (2026-12-22) on the 44.1 kHz device: Runs A, B and C
+
+The user's Chrome 159 through claude-in-chrome, real clicks, a freshly started dev server, the IAC bus, the Mac's output device at
+44.1 kHz (a 44 100 Hz context), `frameDriver=hidden-safe`. The tab was visible and focused at every click; the visibility log of
+runs A and B holds one hidden spell each (some time between the page's load and the read after the run), run C and the repeat none.
+
+- **Run A** `1797974707412`: both PAGE cells `bus-true`; both engine cells `on-time` (live medians 10.00 / 10.00 and 9.99 / 9.99 ms;
+  live max deviation 2.80 and 0.59 ms; engine pair drift −0.77..2.27 ms).
+- **Run B** (`jank=mid`) `1797974797152`: both PAGE cells `bus-true`; both engine cells `on-time`, inside-block medians 9.97 and
+  9.99 ms, live medians 10.00 / 10.00 and 9.99 / 10.00 ms (engine pair drift −3.42..2.80 ms).
+- **Run C** `1797974884590`: every PAGE cell `bus-true`; the 120 and 140 bpm engine cells `on-time` (live medians 10.00–10.03 ms);
+  the 90 bpm engine cell **`investigate`**: live medians 10.00 / 10.01 ms, on the delay, but a live spread of 5.80 ms on repeat 2
+  against a 2.90 ms quantum, with the pair drifting −6.00..0.46 ms.
+- **The 90 bpm cell alone, three repeats** `1797975359487` (`?bpm=90&density=both&repeats=3`): `on-time`, live medians 10.00 / 10.10 /
+  10.03 ms, live max deviation 0.78 ms, pair drift −2.54..0.43 ms. A one-off clock-relation excursion by the recipe.
+
+0 missing / extra / stuck / velocity on every row. As on 0.1.9.
+
 ### SDK 0.1.9 (2026-12-18) on the 44.1 kHz device: Runs A, B and C
 
 `midi_output.rs`, its wiring and `MIDIReceiver` are unchanged since 0.1.7 (read from the diff; the engine's changes are solo,

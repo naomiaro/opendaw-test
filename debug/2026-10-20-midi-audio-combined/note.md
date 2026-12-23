@@ -237,6 +237,27 @@ cell. Calibration: round trip 86.80 ms (spread 0.00), input part 63.80 ms at out
   this run, or did not change the delay; the multi-mic recording sweep is the one that watches nodes.
 - The jitter the 0.0.176 cells carried (7–10 ms, all the MIDI recorder's) is gone: max deviation 0.01 ms.
 
+## SDK 0.1.10 (2026-12-22), on the 44.1 kHz device
+
+`combined-summary-1797975456885.json`: `?scenario=all&bpm=120&frameDriver=hidden-safe`, a real click in the user's Chrome 159
+(claude-in-chrome), the MacBook Pro built-in microphone (48 kHz) and speakers (44.1 kHz, the default output), the IAC Driver
+Bus 1, a 44 100 Hz context, 3 repeats per cell, the tab visible from load to the end. Calibration: round trip **87.78 ms**, spread
+0.00, input part 64.78 ms at output latency 23.0 ms.
+
+| scenario | state | parts apart (per repeat) | MIDI median | audio median | max dev | clicks found / missing / extra |
+|---|---|---|---|---|---|---|
+| nominal-start | default | −64.78 ×3 | 0.00 | 64.78 | 0.01 | 144 / 0 / 0 |
+| nominal-start | calibrated | 0.00 ×3 | 0.00 | 0.00 | 0.01 | 144 / 0 / 0 |
+| countin-start | default | −62.13 / −62.13 / −62.12 | 0.00 | 62.12–62.13 | 2.64 | 144 / 0 / 0 |
+| countin-start | calibrated | 2.65 ×3 | 0.00 | −2.65 | 0.05 | 144 / 0 / 0 |
+| janked-mid | default | −62.12 ×3 | 0.00 | 62.12 | 0.05 | 144 / 0 / 0 |
+| janked-mid | calibrated | 2.65 ×3 | 0.00 | −2.65 | 0.04 | 144 / 0 / 0 |
+
+**Reading:** calibrated `together` in every scenario, default `matches-known-defect`, the MIDI side 0.00 on every row. The
+microphone path shortened by 2.65 ms at the start of `countin-start` (its default cell's max deviation of 2.64 ms places the step
+inside a take) and held there to the end. The same step as on 2026-10-20 and, during calibration, on 0.0.184: always shorter, once
+per run, about 128 frames at the microphone's 48 kHz (2.67 ms). On the audio side only, so not in the MIDI recorder; not attributed.
+
 ## SDK 0.1.9 (2026-12-18), on the 44.1 kHz device
 
 `combined-summary-1797619802105.json`: `?scenario=all&bpm=120&frameDriver=hidden-safe`, a real click in the user's Chrome
