@@ -402,6 +402,17 @@ A clientWidth mismatch skews the playhead x-mapping; border-box also prevents a
   frame off, a freeze rule changed) and an `error` row is a harness failure. Rows and judges
   `src/lib/audit/freezeBounce.ts`, note `debug/2026-12-15-freeze-vs-bounce/note.md`. The demo page's own figures (sound
   check, DSP load) are measured in the same note, not part of the sweep.
+- After SDK upgrades, also run the live edit parity audit: `live-edit-parity-audit-debug-demo.html` then `?rate=44100` — a
+  real click on Run audit once "Ready" shows, offline, silent, no hardware, Chrome, about 42 seconds per rate (85 rows). Each
+  row edits a project while the engine worklet plays it (on an `OfflineAudioContext` suspended on the edit's frame) and compares
+  the sound, sample for sample, with a copy of the edited project (the export path) and with a project that held the edit from the
+  start. Expect `data-counts="82,0,0,3"` (ok, not ok, errored, known finding): the three known rows are a `waveformOffset` edit with
+  no play mode and under Signalsmith, and a warp marker moved under Signalsmith. A not-OK or errored row is the finding, its fault
+  named (`incremental`, `save-load`, `offline-worker`, `harness`); "no longer reproducing" in the status line is a fix landing, or
+  a row that stopped exposing it. A control that does not fail its own way makes the run void. The finding's own page is
+  `source-position-edit-debug-demo.html` (then `?rate=44100`, about five seconds): BUG PRESENT while it stands. Summary
+  `.verify-output/live-edit-parity-summary-<token>.json`, rows `src/lib/audit/liveEditParityRows.ts` and `liveEditParityRows/`, judges
+  `src/lib/audit/liveEditParity.ts`, note `debug/2026-12-22-live-edit-parity/note.md`.
 - After SDK upgrades, also run the instrument contract audit: `instrument-contract-audit-debug-demo.html` then
   `?rate=44100` — a real click on Run audit once "Ready" shows, offline, silent, no hardware, about 34 seconds per
   rate (259 rows). One shared contract (idle silence, onset on a beat and at a fractional frame, pitch, tune, project tuning,
