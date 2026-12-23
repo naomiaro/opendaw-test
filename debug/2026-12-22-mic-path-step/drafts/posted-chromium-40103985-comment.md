@@ -1,8 +1,9 @@
-# TO REVIEW: comment on Chromium 40103985 (Webaudio inserts zero filled parts into buffers supplied by getUserMedia)
+# POSTED: comment #57 on Chromium 40103985 (Webaudio inserts zero filled parts into buffers supplied by getUserMedia)
 
-Target: https://issues.chromium.org/issues/40103985 (open, P3). Not posted. To be posted by the user from their Chrome, in the tracker's
-Markdown mode. The issue asks for an AudioWorklet reproduction (#33) and its last technical comment (#56) names `ProvideInput`.
-The snippet is `../repro-snippet.js`, run as written in Chrome 159, and with `STALL_MS = 0`. The page link works once PR #295 is merged.
+Posted 2026-12-22 by the user from their Chrome: https://issues.chromium.org/issues/40103985#comment57. The issue is open, P3, unassigned. It
+asked for an AudioWorklet reproduction (#33), and its last technical comment (#56) names `ProvideInput`; that author's change (6155216) was
+abandoned in May 2025. The code block as rendered is identical to [`repro-snippet.js`](../repro-snippet.js). The body below is as posted, but for
+line wrapping.
 
 ---
 
@@ -72,4 +73,4 @@ The same with a real microphone (built-in, 48 kHz, context at 44.1 kHz): 47 ms s
 `getUserMedia` stream by -118 and +118 frames, one 128-frame buffer at 48 kHz, while the other stayed. Two inputs recorded together
 can drift apart this way, and nothing in the API says so.
 
-The two-node version with a table: https://opendaw-test.pages.dev/stream-source-fifo-debug-demo (`?stallMs=0` for no stall, `?rate=44100`).
+The two-node version as a page: https://opendaw-test.pages.dev/stream-source-fifo-debug-demo (`?stallMs=0` for no stall, `?rate=44100`).
